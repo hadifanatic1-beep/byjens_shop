@@ -3,7 +3,10 @@ pub mod ports;
 pub mod use_cases;
 
 pub use dtos::ProductAttributeValueInput;
-pub use ports::{ProductRepository, ProductRepositoryError};
+pub use ports::{
+    AttributeCatalog, AttributeCatalogError, AttributeOptionSnapshot, AttributeSnapshot,
+    AttributeValueKind, ProductRepository, ProductRepositoryError,
+};
 pub use use_cases::{
     CreateProduct, CreateProductCommand, CreateProductError, DeleteProduct, DeleteProductError,
     GetProductById, GetProductByIdError, GetProductBySlug, GetProductBySlugError, ListProducts,
@@ -14,4 +17,4 @@ pub use use_cases::{
 };
 
 #[cfg(test)]
-pub use ports::MockProductRepository;
+pub use ports::{MockAttributeCatalog, MockProductRepository};

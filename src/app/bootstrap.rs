@@ -18,7 +18,8 @@ use crate::{
             state::CategoryState,
         },
         product::{
-            application::ports::ProductRepository, infrastructure::PostgresProductRepository,
+            application::ports::{AttributeCatalog, ProductRepository},
+            infrastructure::{AttributeCatalogAdapter, PostgresProductRepository},
             state::ProductState,
         },
     },
@@ -80,7 +81,11 @@ fn build_app(pool: DbPool) -> Router {
     let attribute_state = AttributeState::new(Arc::clone(&attribute_repository));
     let attribute_reader_state = AttributeReaderState::new(attribute_read_repository);
 
-    let product_state = ProductState::new(product_repository, attribute_repository);
+    let attribute_catalog: Arc<dyn AttributeCatalog> = Arc::new(AttributeCatalogAdapter::new(
+        Arc::clone(&attribute_repository),
+    ));
+
+    let product_state = ProductState::new(product_repository, attribute_catalog);
 
     let state = AppState::new(
         category_state,
