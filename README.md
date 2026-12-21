@@ -54,6 +54,9 @@ Cross-feature rules:
   `infrastructure` (anti-corruption adapter) and translates its domain
   models into the consumer's validated outcomes, so provider domain models never
   leak into the consumer feature.
+- Cross-feature contract models shared by a port and its provider
+  (candidates, validated outcomes, rejections) are defined once in
+  `src/shared` application models, never duplicated per feature.
 - Application layers never import another feature's `application` or
   `infrastructure`. The only shared types are value-object IDs
   (e.g. product references attributes by `AttributeId`).
