@@ -1,0 +1,34 @@
+use axum::{
+    Router,
+    routing::{get, patch, post},
+};
+
+use crate::{
+    app::AppState,
+    features::category::presentation::http::handlers::{
+        create_category::create_category, delete_category::delete_category,
+        get_category_by_id::get_category_by_id, get_category_by_slug::get_category_by_slug,
+        get_category_children::get_category_children, get_category_subtree::get_category_subtree,
+        get_category_tree::get_category_tree, get_root_categories::get_root_categories,
+        move_category_to_parent::move_category_to_parent, reorder_category::reorder_category,
+        update_category_details::update_category_details,
+    },
+};
+
+pub fn category_routes() -> Router<AppState> {
+    Router::new()
+        .route("/", post(create_category))
+        .route("/root", get(get_root_categories))
+        .route("/tree", get(get_category_tree))
+        .route("/slug/{slug}", get(get_category_by_slug))
+        .route(
+            "/{id}",
+            get(get_category_by_id)
+                .delete(delete_category)
+                .patch(update_category_details),
+        )
+        .route("/{id}/move", patch(move_category_to_parent))
+        .route("/{id}/sort", patch(reorder_category))
+        .route("/{id}/children", get(get_category_children))
+        .route("/{id}/subtree", get(get_category_subtree))
+}

@@ -1,0 +1,93 @@
+use std::sync::Arc;
+
+use anyhow::{Context, Result};
+use axum::{Router, serve};
+use tokio::net::TcpListener;
+use tracing_subscriber::{EnvFilter, fmt};
+
+use crate::{
+    app::{AppState, config::Config, router::app_router},
+    features::{
+        attribute::{
+            application::ports::{AttributeReadRepository, AttributeRepository},
+            infrastructure::{PostgresAttributeReadRepository, PostgresAttributeRepository},
+            state::{AttributeReaderState, AttributeState},
+        },
+        category::{
+            application::ports::CategoryRepository, infrastructure::PostgresCategoryRepository,
+            state::CategoryState,
+        },
+        product::{
+            application::ports::ProductRepository, infrastructure::PostgresProductRepository,
+            state::ProductState,
+        },
+    },
+    shared::database::{DbPool, create_pool},
+};
+
+pub async fn run() -> Result<()> {
+    dotenvy::dotenv().ok();
+    init_tracing();
+
+    let config = Config::load()?;
+
+    let pool = create_pool(&config.database_url)
+        .map_err(|err| anyhow::anyhow!("Failed to create database connection pool: {err:?}"))?;
+
+    let app = build_app(pool);
+
+    let listener = TcpListener::bind(config.server_address)
+        .await
+        .with_context(|| format!("Failed to bind TCP listener on {}", config.server_address))?;
+
+    tracing::info!(
+        address = %config.server_address,
+        "HTTP server started successfully"
+    );
+
+    serve(listener, app)
+        .await
+        .context("HTTP server terminated unexpectedly")?;
+
+    Ok(())
+}
+
+fn init_tracing() {
+    let filter = EnvFilter::try_from_default_env()
+        .unwrap_or_else(|_| EnvFilter::new("info,byjens_shop=debug,tower_http=info"));
+
+    fmt()
+        .with_env_filter(filter)
+        .with_target(true)
+        .compact()
+        .init();
+}
+
+fn build_app(pool: DbPool) -> Router {
+    let category_repository: Arc<dyn CategoryRepository> =
+        Arc::new(PostgresCategoryRepository::new(pool.clone()));
+
+    let attribute_repository: Arc<dyn AttributeRepository> =
+        Arc::new(PostgresAttributeRepository::new(pool.clone()));
+
+    let attribute_read_repository: Arc<dyn AttributeReadRepository> =
+        Arc::new(PostgresAttributeReadRepository::new(pool.clone()));
+
+    let product_repository: Arc<dyn ProductRepository> =
+        Arc::new(PostgresProductRepository::new(pool));
+
+    let category_state = CategoryState::new(category_repository);
+    let attribute_state = AttributeState::new(attribute_repository);
+    let attribute_reader_state = AttributeReaderState::new(attribute_read_repository);
+
+    let product_state = ProductState::new(product_repository);
+
+    let state = AppState::new(
+        category_state,
+        attribute_state,
+        attribute_reader_state,
+        product_state,
+    );
+
+    app_router(state)
+}

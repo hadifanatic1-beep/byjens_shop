@@ -1,0 +1,3 @@
+mod postgres_product_repository;
+
+pub use postgres_product_repository::PostgresProductRepository;

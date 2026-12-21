@@ -1,0 +1,15 @@
+services:
+  postgres:
+    image: postgres:18
+    container_name: byjens_shop
+    environment:
+      POSTGRES_USER: byjens_shop
+      POSTGRES_PASSWORD: 44561584a
+      POSTGRES_DB: byjens_shop
+    ports:
+      - "5432:5432"
+    volumes:
+      - byjens_shop:/var/lib/postgresql
+
+volumes:
+  byjens_shop:

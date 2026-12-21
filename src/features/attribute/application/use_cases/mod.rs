@@ -1,0 +1,13 @@
+pub mod activate_attribute;
+pub mod activate_attribute_option;
+pub mod add_attribute_option;
+pub mod archive_attribute;
+pub mod change_attribute_unit;
+pub mod create_attribute;
+pub mod deactivate_attribute_option;
+pub mod get_attribute_by_code;
+pub mod get_attribute_by_id;
+pub mod list_attributes;
+pub mod reorder_attribute_options;
+pub mod update_attribute_details;
+pub mod update_attribute_option_details;

@@ -1,0 +1,256 @@
+use std::collections::HashMap;
+
+use async_trait::async_trait;
+use diesel::{
+    pg::Pg,
+    prelude::*,
+    sql_query,
+    sql_types::{Array, BigInt, Uuid as SqlUuid},
+};
+use diesel_async::{AsyncPgConnection, RunQueryDsl};
+use uuid::Uuid;
+
+use crate::{
+    features::attribute::{
+        application::{
+            dtos::AttributeListFilter,
+            ports::{AttributeReadRepository, AttributeReadRepositoryError},
+            read_models::AttributeListItem,
+        },
+        domain::value_objects::AttributeId,
+        infrastructure::persistence::{
+            mapping::{
+                attribute_data_type::{attribute_data_type_from_db, attribute_data_type_to_db},
+                attribute_status::{attribute_status_from_db, attribute_status_to_db},
+                database_error_mapper::map_attribute_read_storage_error,
+            },
+            models::AttributeRow,
+        },
+    },
+    schema::attributes,
+    shared::{database::DbPool, pagination::PaginatedResult},
+};
+
+pub struct PostgresAttributeReadRepository {
+    pool: DbPool,
+}
+
+impl PostgresAttributeReadRepository {
+    pub fn new(pool: DbPool) -> Self {
+        Self { pool }
+    }
+
+    fn filtered_query<'a>(filter: &'a AttributeListFilter) -> attributes::BoxedQuery<'a, Pg> {
+        let mut query = attributes::table.into_boxed::<Pg>();
+
+        if let Some(search) = filter.search.as_deref() {
+            let search = search.trim();
+
+            if !search.is_empty() {
+                let pattern = format!("%{search}%");
+
+                query = query.filter(
+                    attributes::code
+                        .ilike(pattern.clone())
+                        .or(attributes::title_fa.ilike(pattern.clone()))
+                        .or(attributes::title_en.ilike(pattern)),
+                );
+            }
+        }
+
+        if let Some(status) = filter.status {
+            query = query.filter(attributes::status.eq(attribute_status_to_db(status)));
+        }
+
+        if let Some(data_type) = filter.data_type {
+            query = query.filter(attributes::data_type.eq(attribute_data_type_to_db(data_type)));
+        }
+
+        query
+    }
+
+    async fn load_option_counts(
+        conn: &mut AsyncPgConnection,
+        attribute_ids: &[Uuid],
+    ) -> Result<HashMap<Uuid, OptionCounts>, AttributeReadRepositoryError> {
+        if attribute_ids.is_empty() {
+            return Ok(HashMap::new());
+        }
+
+        let rows = sql_query(
+            r#"
+            SELECT
+                attribute_id,
+                COUNT(id) AS total_count,
+                COUNT(id) FILTER (WHERE is_active = TRUE) AS active_count
+            FROM attribute_options
+            WHERE attribute_id = ANY($1)
+            GROUP BY attribute_id
+            "#,
+        )
+        .bind::<Array<SqlUuid>, _>(attribute_ids.to_vec())
+        .load::<AttributeOptionCountsRow>(conn)
+        .await
+        .map_err(map_attribute_read_storage_error)?;
+
+        Ok(rows
+            .into_iter()
+            .map(|row| {
+                (
+                    row.attribute_id,
+                    OptionCounts {
+                        total: row.total_count,
+                        active: row.active_count,
+                    },
+                )
+            })
+            .collect())
+    }
+
+    fn map_row(
+        row: AttributeRow,
+        counts: &HashMap<Uuid, OptionCounts>,
+    ) -> Result<AttributeListItem, AttributeReadRepositoryError> {
+        let option_counts = counts.get(&row.id).copied().unwrap_or_default();
+
+        let options_count = usize::try_from(option_counts.total).map_err(|_| {
+            AttributeReadRepositoryError::InvalidStoredData("Invalid options count".to_owned())
+        })?;
+
+        let active_options_count = usize::try_from(option_counts.active).map_err(|_| {
+            AttributeReadRepositoryError::InvalidStoredData(
+                "Invalid active options count".to_owned(),
+            )
+        })?;
+
+        let data_type = attribute_data_type_from_db(&row.data_type)
+            .map_err(|error| AttributeReadRepositoryError::InvalidStoredData(error.to_string()))?;
+
+        let status = attribute_status_from_db(&row.status)
+            .map_err(|error| AttributeReadRepositoryError::InvalidStoredData(error.to_string()))?;
+
+        Ok(AttributeListItem {
+            id: AttributeId::from_uuid(row.id),
+            code: row.code,
+            title_fa: row.title_fa,
+            title_en: row.title_en,
+            data_type,
+            status,
+            options_count,
+            active_options_count,
+            created_at: row.created_at,
+            updated_at: row.updated_at,
+        })
+    }
+}
+
+#[async_trait]
+impl AttributeReadRepository for PostgresAttributeReadRepository {
+    async fn list(
+        &self,
+        filter: AttributeListFilter,
+    ) -> Result<PaginatedResult<AttributeListItem>, AttributeReadRepositoryError> {
+        let mut connection = self
+            .pool
+            .get()
+            .await
+            .map_err(map_attribute_read_storage_error)?;
+
+        let pagination = filter.pagination;
+
+        let result = connection
+            .build_transaction()
+            .repeatable_read()
+            .read_only()
+            .run::<_, ReadTransactionError, _>(async |conn| {
+                // 1. Count matching attributes.
+                let total: i64 = Self::filtered_query(&filter)
+                    .count()
+                    .get_result(conn)
+                    .await?;
+
+                let total = u64::try_from(total).map_err(|_| {
+                    AttributeReadRepositoryError::InvalidStoredData(
+                        "Invalid attribute count".to_owned(),
+                    )
+                })?;
+
+                // 2. Load the requested page.
+                let rows = Self::filtered_query(&filter)
+                    .select(AttributeRow::as_select())
+                    .order((attributes::created_at.desc(), attributes::id.asc()))
+                    .limit(i64::from(pagination.per_page()))
+                    .offset(pagination.offset() as i64)
+                    .load::<AttributeRow>(conn)
+                    .await?;
+
+                // 3. Collect IDs of attributes in this page.
+                let attribute_ids = rows.iter().map(|row| row.id).collect::<Vec<_>>();
+
+                // 4. Load total and active option counts.
+                let option_counts = Self::load_option_counts(conn, &attribute_ids).await?;
+
+                // 5. Map database rows to read models.
+                let items = rows
+                    .into_iter()
+                    .map(|row| Self::map_row(row, &option_counts))
+                    .collect::<Result<Vec<_>, _>>()?;
+
+                Ok(PaginatedResult {
+                    items,
+                    total,
+                    page: pagination.page(),
+                    per_page: pagination.per_page(),
+                })
+            })
+            .await;
+
+        result.map_err(map_read_transaction_error)
+    }
+}
+
+// --------------------------------------------------
+// Private read model for aggregated option counts
+// --------------------------------------------------
+
+#[derive(Debug, Clone, Copy, Default)]
+struct OptionCounts {
+    total: i64,
+    active: i64,
+}
+
+// --------------------------------------------------
+// Raw SQL result mapping
+// --------------------------------------------------
+
+#[derive(Debug, QueryableByName)]
+struct AttributeOptionCountsRow {
+    #[diesel(sql_type = SqlUuid)]
+    attribute_id: Uuid,
+
+    #[diesel(sql_type = BigInt)]
+    total_count: i64,
+
+    #[diesel(sql_type = BigInt)]
+    active_count: i64,
+}
+
+// --------------------------------------------------
+// Transaction error mapping
+// --------------------------------------------------
+
+#[derive(Debug, thiserror::Error)]
+enum ReadTransactionError {
+    #[error(transparent)]
+    Diesel(#[from] diesel::result::Error),
+
+    #[error(transparent)]
+    Repository(#[from] AttributeReadRepositoryError),
+}
+
+fn map_read_transaction_error(error: ReadTransactionError) -> AttributeReadRepositoryError {
+    match error {
+        ReadTransactionError::Diesel(error) => map_attribute_read_storage_error(error),
+        ReadTransactionError::Repository(error) => error,
+    }
+}

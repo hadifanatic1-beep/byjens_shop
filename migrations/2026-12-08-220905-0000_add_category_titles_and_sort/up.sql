@@ -1,0 +1,5 @@
+-- Your SQL goes here
+ALTER TABLE categories
+ADD COLUMN title_fa TEXT,
+ADD COLUMN title_en TEXT,
+ADD COLUMN sort INTEGER NOT NULL DEFAULT 0;

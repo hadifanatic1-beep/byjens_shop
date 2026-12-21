@@ -1,0 +1,71 @@
+// @generated automatically by Diesel CLI.
+
+diesel::table! {
+    attribute_options (id) {
+        id -> Uuid,
+        attribute_id -> Uuid,
+        #[max_length = 100]
+        code -> Varchar,
+        #[max_length = 100]
+        title_fa -> Varchar,
+        #[max_length = 100]
+        title_en -> Varchar,
+        sort_order -> Int4,
+        is_active -> Bool,
+    }
+}
+
+diesel::table! {
+    attributes (id) {
+        id -> Uuid,
+        #[max_length = 100]
+        code -> Varchar,
+        #[max_length = 100]
+        title_fa -> Varchar,
+        #[max_length = 100]
+        title_en -> Varchar,
+        description -> Nullable<Text>,
+        #[max_length = 20]
+        data_type -> Varchar,
+        #[max_length = 16]
+        unit -> Nullable<Varchar>,
+        #[max_length = 20]
+        status -> Varchar,
+        created_at -> Timestamptz,
+        updated_at -> Timestamptz,
+    }
+}
+
+diesel::table! {
+    categories (id) {
+        id -> Uuid,
+        #[max_length = 120]
+        slug -> Varchar,
+        description -> Nullable<Text>,
+        parent_id -> Nullable<Uuid>,
+        created_at -> Timestamptz,
+        updated_at -> Timestamptz,
+        title_fa -> Text,
+        title_en -> Text,
+        sort -> Int4,
+    }
+}
+
+diesel::table! {
+    products (id) {
+        id -> Uuid,
+        #[max_length = 100]
+        title_fa -> Varchar,
+        #[max_length = 100]
+        title_en -> Varchar,
+        #[max_length = 120]
+        slug -> Varchar,
+        description -> Nullable<Text>,
+        created_at -> Timestamptz,
+        updated_at -> Timestamptz,
+    }
+}
+
+diesel::joinable!(attribute_options -> attributes (attribute_id));
+
+diesel::allow_tables_to_appear_in_same_query!(attribute_options, attributes, categories, products,);
