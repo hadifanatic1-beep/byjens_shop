@@ -13,12 +13,13 @@ use crate::features::{
     },
 };
 
-/// Adapts the attribute feature's repository to the catalog port defined
-/// by the product feature.
+/// Implements the product-defined `AttributeCatalog` port on the
+/// attribute side.
 ///
-/// This is the only product-side component that knows about the attribute
-/// repository and the `Attribute` aggregate; it translates the aggregate
-/// into the snapshot product validation works with.
+/// The attribute feature answers product's query here: it loads the
+/// `Attribute` aggregate through its own repository and translates it
+/// into the snapshot product defined. Product therefore never sees the
+/// attribute domain model or its repository port.
 pub struct AttributeCatalogAdapter {
     attribute_repository: Arc<dyn AttributeRepository>,
 }
