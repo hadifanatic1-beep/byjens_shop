@@ -190,11 +190,14 @@ mod tests {
             .times(1)
             .returning(move |_| Ok(Some(attribute.clone())));
 
-        repository.expect_update().times(1).returning(|product| {
-            assert_eq!(product.attribute_values().len(), 1);
-            assert_eq!(product.attribute_values()[0].option_id(), Some(option_id));
-            Ok(product)
-        });
+        repository
+            .expect_update()
+            .times(1)
+            .returning(move |product| {
+                assert_eq!(product.attribute_values().len(), 1);
+                assert_eq!(product.attribute_values()[0].option_id(), Some(option_id));
+                Ok(product)
+            });
 
         let use_case =
             SetProductAttributeValue::new(Arc::new(repository), Arc::new(attribute_repository));
@@ -245,11 +248,14 @@ mod tests {
             .times(1)
             .returning(move |_| Ok(Some(attribute.clone())));
 
-        repository.expect_update().times(1).returning(|product| {
-            assert_eq!(product.attribute_values().len(), 1);
-            assert_eq!(product.attribute_values()[0].option_id(), Some(option_id));
-            Ok(product)
-        });
+        repository
+            .expect_update()
+            .times(1)
+            .returning(move |product| {
+                assert_eq!(product.attribute_values().len(), 1);
+                assert_eq!(product.attribute_values()[0].option_id(), Some(option_id));
+                Ok(product)
+            });
 
         let use_case =
             SetProductAttributeValue::new(Arc::new(repository), Arc::new(attribute_repository));
