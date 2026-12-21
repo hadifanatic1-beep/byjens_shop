@@ -54,6 +54,9 @@ impl UpdateProductDetails {
             .map_err(|error| match error {
                 ProductRepositoryError::NotFound => UpdateProductDetailsError::ProductNotFound,
                 ProductRepositoryError::DuplicateSlug => UpdateProductDetailsError::DuplicateSlug,
+                ProductRepositoryError::Conflict => {
+                    UpdateProductDetailsError::ConcurrentModification
+                }
                 other => UpdateProductDetailsError::Unexpected(other),
             })
     }
@@ -75,6 +78,9 @@ pub enum UpdateProductDetailsError {
     #[error("Product slug already exists")]
     DuplicateSlug,
 
+    #[error("Product was modified concurrently")]
+    ConcurrentModification,
+
     #[error(transparent)]
     Domain(#[from] ProductError),
 
@@ -88,7 +94,9 @@ mod tests {
     use mockall::predicate::eq;
 
     use super::*;
-    use crate::features::product::application::MockProductRepository;
+    use crate::features::product::application::{
+        MockProductRepository, ports::ProductRepositoryError,
+    };
 
     fn product() -> Product {
         Product::create(
@@ -181,6 +189,34 @@ mod tests {
         assert!(matches!(
             result,
             Err(UpdateProductDetailsError::ProductNotFound)
+        ));
+    }
+
+    #[tokio::test]
+    async fn should_return_concurrent_modification_when_product_was_modified() {
+        let product = product();
+        let product_id = product.id();
+
+        let mut repository = MockProductRepository::new();
+
+        repository
+            .expect_find_by_id()
+            .with(eq(product_id))
+            .times(1)
+            .returning(move |_| Ok(Some(product.clone())));
+
+        repository
+            .expect_update()
+            .times(1)
+            .returning(|_| Err(ProductRepositoryError::Conflict));
+
+        let use_case = UpdateProductDetails::new(Arc::new(repository));
+
+        let result = use_case.execute(command(product_id)).await;
+
+        assert!(matches!(
+            result,
+            Err(UpdateProductDetailsError::ConcurrentModification)
         ));
     }
 }

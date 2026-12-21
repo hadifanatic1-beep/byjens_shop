@@ -77,3 +77,8 @@ and be active (select-like attributes), and a free-form `value` must match
 the attribute data type (`number` values must be numeric, `boolean` values
 must be `true`/`false`). Exactly one of `option_id` / `value` is required,
 and each attribute can have at most one value per product.
+
+Product updates (including attribute-value changes) use optimistic locking
+on `updated_at`: if a product is modified concurrently, the later write
+fails with `409 PRODUCT_CONCURRENTLY_MODIFIED` instead of silently
+overwriting the earlier change.

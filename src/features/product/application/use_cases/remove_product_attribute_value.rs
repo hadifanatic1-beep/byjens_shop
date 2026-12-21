@@ -46,6 +46,9 @@ impl RemoveProductAttributeValue {
                 ProductRepositoryError::NotFound => {
                     RemoveProductAttributeValueError::ProductNotFound
                 }
+                ProductRepositoryError::Conflict => {
+                    RemoveProductAttributeValueError::ConcurrentModification
+                }
                 other => RemoveProductAttributeValueError::Unexpected(other),
             })
     }
@@ -64,6 +67,9 @@ pub enum RemoveProductAttributeValueError {
     #[error("Attribute value not found for this product")]
     AttributeValueNotFound,
 
+    #[error("Product was modified concurrently")]
+    ConcurrentModification,
+
     #[error(transparent)]
     Domain(#[from] ProductError),
 
@@ -78,7 +84,8 @@ mod tests {
 
     use super::*;
     use crate::features::product::{
-        application::MockProductRepository, domain::ProductAttributeValue,
+        application::{MockProductRepository, ports::ProductRepositoryError},
+        domain::ProductAttributeValue,
     };
 
     fn product_with_value(attribute_id: AttributeId) -> Product {
@@ -181,6 +188,40 @@ mod tests {
         assert!(matches!(
             result,
             Err(RemoveProductAttributeValueError::AttributeValueNotFound)
+        ));
+    }
+
+    #[tokio::test]
+    async fn should_return_concurrent_modification_when_product_was_modified() {
+        let attribute_id = AttributeId::new();
+        let product = product_with_value(attribute_id);
+        let product_id = product.id();
+
+        let mut repository = MockProductRepository::new();
+
+        repository
+            .expect_find_by_id()
+            .with(eq(product_id))
+            .times(1)
+            .returning(move |_| Ok(Some(product.clone())));
+
+        repository
+            .expect_update()
+            .times(1)
+            .returning(|_| Err(ProductRepositoryError::Conflict));
+
+        let use_case = RemoveProductAttributeValue::new(Arc::new(repository));
+
+        let result = use_case
+            .execute(RemoveProductAttributeValueCommand {
+                product_id,
+                attribute_id,
+            })
+            .await;
+
+        assert!(matches!(
+            result,
+            Err(RemoveProductAttributeValueError::ConcurrentModification)
         ));
     }
 }

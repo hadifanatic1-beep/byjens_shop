@@ -79,6 +79,11 @@ impl From<UpdateProductDetailsError> for ApiError {
                 Self::conflict("PRODUCT_SLUG_ALREADY_EXISTS", "Product slug already exists")
             }
 
+            UpdateProductDetailsError::ConcurrentModification => Self::conflict(
+                "PRODUCT_CONCURRENTLY_MODIFIED",
+                "Product was modified concurrently, please retry",
+            ),
+
             UpdateProductDetailsError::Domain(source) => source.into(),
 
             UpdateProductDetailsError::Unexpected(source) => {
@@ -160,6 +165,11 @@ impl From<SetProductAttributeValueError> for ApiError {
                 Self::not_found("PRODUCT_NOT_FOUND", PRODUCT_NOT_FOUND_DETAIL)
             }
 
+            SetProductAttributeValueError::ConcurrentModification => Self::conflict(
+                "PRODUCT_CONCURRENTLY_MODIFIED",
+                "Product was modified concurrently, please retry",
+            ),
+
             SetProductAttributeValueError::AttributeValue(source) => source.into(),
 
             SetProductAttributeValueError::Unexpected(source) => {
@@ -175,6 +185,11 @@ impl From<RemoveProductAttributeValueError> for ApiError {
             RemoveProductAttributeValueError::ProductNotFound => {
                 Self::not_found("PRODUCT_NOT_FOUND", PRODUCT_NOT_FOUND_DETAIL)
             }
+
+            RemoveProductAttributeValueError::ConcurrentModification => Self::conflict(
+                "PRODUCT_CONCURRENTLY_MODIFIED",
+                "Product was modified concurrently, please retry",
+            ),
 
             RemoveProductAttributeValueError::AttributeValueNotFound => Self::not_found(
                 "PRODUCT_ATTRIBUTE_VALUE_NOT_FOUND",

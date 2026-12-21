@@ -122,7 +122,16 @@ impl<'a> ProductFixtures<'a> {
         self.product_repository.insert(product.clone()).await?;
         self.created_product_ids.push(product.id());
 
-        Ok(product)
+        // Reload so the returned aggregate carries the timestamps exactly
+        // as stored (PostgreSQL rounds timestamptz to microseconds, and
+        // repository updates use updated_at for optimistic locking).
+        let loaded = self
+            .product_repository
+            .find_by_id(product.id())
+            .await?
+            .ok_or("Product should exist after insert")?;
+
+        Ok(loaded)
     }
 
     pub async fn create_text_attribute(&mut self) -> TestResult<Attribute> {

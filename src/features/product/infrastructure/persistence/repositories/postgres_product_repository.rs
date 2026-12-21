@@ -138,20 +138,41 @@ impl ProductRepository for PostgresProductRepository {
 
         let result = conn
             .transaction::<_, TransactionError, _>(async |conn| {
-                let updated = diesel::update(products::table.find(product_id))
-                    .set((
-                        products::title_fa.eq(product.title_fa().as_str()),
-                        products::title_en.eq(product.title_en().as_str()),
-                        products::slug.eq(product.slug().as_str()),
-                        products::description.eq(product.description()),
-                        products::updated_at.eq(now),
-                    ))
-                    .returning(ProductRow::as_returning())
-                    .get_result::<ProductRow>(conn)
-                    .await
-                    .optional()?;
+                // Optimistic locking: the update only applies when the row
+                // still carries the updated_at this aggregate was loaded
+                // with. Without it, a stale copy could silently overwrite
+                // a concurrent modification (including attribute values,
+                // which are replaced wholesale below).
+                let updated = diesel::update(
+                    products::table
+                        .find(product_id)
+                        .filter(products::updated_at.eq(product.updated_at())),
+                )
+                .set((
+                    products::title_fa.eq(product.title_fa().as_str()),
+                    products::title_en.eq(product.title_en().as_str()),
+                    products::slug.eq(product.slug().as_str()),
+                    products::description.eq(product.description()),
+                    products::updated_at.eq(now),
+                ))
+                .returning(ProductRow::as_returning())
+                .get_result::<ProductRow>(conn)
+                .await
+                .optional()?;
 
                 let Some(updated) = updated else {
+                    let exists = products::table
+                        .find(product_id)
+                        .select(products::id)
+                        .first::<Uuid>(conn)
+                        .await
+                        .optional()?
+                        .is_some();
+
+                    if exists {
+                        return Err(ProductRepositoryError::Conflict.into());
+                    }
+
                     return Err(ProductRepositoryError::NotFound.into());
                 };
 

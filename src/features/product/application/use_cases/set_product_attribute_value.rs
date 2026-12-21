@@ -60,6 +60,9 @@ impl SetProductAttributeValue {
             .await
             .map_err(|error| match error {
                 ProductRepositoryError::NotFound => SetProductAttributeValueError::ProductNotFound,
+                ProductRepositoryError::Conflict => {
+                    SetProductAttributeValueError::ConcurrentModification
+                }
                 other => SetProductAttributeValueError::Unexpected(other),
             })
     }
@@ -76,6 +79,9 @@ pub struct SetProductAttributeValueCommand {
 pub enum SetProductAttributeValueError {
     #[error("Product not found")]
     ProductNotFound,
+
+    #[error("Product was modified concurrently")]
+    ConcurrentModification,
 
     #[error(transparent)]
     AttributeValue(#[from] ProductAttributeValueValidationError),
@@ -98,7 +104,10 @@ mod tests {
                 AttributeOptionTitleEn, AttributeOptionTitleFa, AttributeTitleEn, AttributeTitleFa,
             },
         },
-        product::{application::MockProductRepository, domain::ProductAttributeValue},
+        product::{
+            application::{MockProductRepository, ports::ProductRepositoryError},
+            domain::ProductAttributeValue,
+        },
     };
 
     fn product() -> Product {
@@ -387,6 +396,58 @@ mod tests {
             Err(SetProductAttributeValueError::AttributeValue(
                 ProductAttributeValueValidationError::AttributeOptionNotActive
             ))
+        ));
+    }
+
+    #[tokio::test]
+    async fn should_return_concurrent_modification_when_product_was_modified() {
+        let product = product();
+        let product_id = product.id();
+
+        let attribute_id = AttributeId::new();
+        let attribute = select_attribute(
+            attribute_id,
+            vec![(
+                AttributeOptionId::new(),
+                AttributeOptionCode::new("red").unwrap(),
+                true,
+            )],
+        );
+        let option_id = attribute.options()[0].id();
+
+        let mut repository = MockProductRepository::new();
+        let mut attribute_repository = MockAttributeRepository::new();
+
+        repository
+            .expect_find_by_id()
+            .times(1)
+            .returning(move |_| Ok(Some(product.clone())));
+
+        attribute_repository
+            .expect_find_by_id()
+            .times(1)
+            .returning(move |_| Ok(Some(attribute.clone())));
+
+        repository
+            .expect_update()
+            .times(1)
+            .returning(|_| Err(ProductRepositoryError::Conflict));
+
+        let use_case =
+            SetProductAttributeValue::new(Arc::new(repository), Arc::new(attribute_repository));
+
+        let result = use_case
+            .execute(SetProductAttributeValueCommand {
+                product_id,
+                attribute_id,
+                option_id: Some(option_id),
+                value: None,
+            })
+            .await;
+
+        assert!(matches!(
+            result,
+            Err(SetProductAttributeValueError::ConcurrentModification)
         ));
     }
 }
