@@ -106,3 +106,43 @@ async fn should_return_not_found_when_updating_nonexistent_product() {
 
     assert!(matches!(result, Err(ProductRepositoryError::NotFound)));
 }
+
+#[tokio::test]
+async fn should_return_conflict_when_product_was_modified_since_it_was_loaded() {
+    let pool = database::setup()
+        .await
+        .expect("Failed to connect to test database");
+
+    let product_repository = PostgresProductRepository::new(pool.clone());
+    let attribute_repository = PostgresAttributeRepository::new(pool.clone());
+
+    let mut fixtures = ProductFixtures::new(&product_repository, &attribute_repository, pool);
+
+    let product = fixtures
+        .create_product()
+        .await
+        .expect("Failed to create product");
+
+    // Two copies loaded at the same version, as two concurrent requests
+    // would see the product.
+    let stale = product.clone();
+
+    let mut first = product;
+    first
+        .change_title_en("First Update")
+        .expect("Invalid English title");
+
+    product_repository
+        .update(first)
+        .await
+        .expect("First update should succeed");
+
+    let result = product_repository.update(stale).await;
+
+    assert!(matches!(result, Err(ProductRepositoryError::Conflict)));
+
+    fixtures
+        .cleanup()
+        .await
+        .expect("Failed to cleanup test products");
+}

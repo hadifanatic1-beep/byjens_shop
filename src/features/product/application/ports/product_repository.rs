@@ -15,6 +15,9 @@ pub enum ProductRepositoryError {
     #[error("Product not found")]
     NotFound,
 
+    #[error("Product was modified concurrently")]
+    Conflict,
+
     #[error("Invalid product data stored in database: {0}")]
     InvalidStoredData(String),
 
