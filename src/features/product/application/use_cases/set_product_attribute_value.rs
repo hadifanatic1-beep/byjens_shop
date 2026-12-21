@@ -90,7 +90,7 @@ pub enum SetProductAttributeValueError {
 #[cfg(test)]
 mod tests {
     use chrono::Utc;
-    use mockall::predicate::eq;
+    use mockall::predicate::{always, eq};
 
     use super::*;
     use crate::features::{
@@ -99,8 +99,8 @@ mod tests {
             application::{
                 MockAttributeCatalog, MockProductRepository,
                 ports::{
-                    AttributeOptionSnapshot, AttributeSnapshot, AttributeValueKind,
-                    ProductRepositoryError,
+                    AttributeCatalogError, AttributeValueRejection, ProductRepositoryError,
+                    ValidatedAttributeValue,
                 },
             },
             domain::ProductAttributeValue,
@@ -119,20 +119,6 @@ mod tests {
         .unwrap()
     }
 
-    fn select_snapshot(options: Vec<(AttributeOptionId, bool)>) -> AttributeSnapshot {
-        AttributeSnapshot {
-            is_active: true,
-            kind: AttributeValueKind::Options,
-            options: options
-                .into_iter()
-                .map(|(option_id, is_active)| AttributeOptionSnapshot {
-                    option_id,
-                    is_active,
-                })
-                .collect(),
-        }
-    }
-
     #[tokio::test]
     async fn should_set_option_value_on_product() {
         let product = product();
@@ -140,7 +126,6 @@ mod tests {
 
         let attribute_id = AttributeId::new();
         let option_id = AttributeOptionId::new();
-        let attribute = select_snapshot(vec![(option_id, true)]);
 
         let mut repository = MockProductRepository::new();
         let mut attribute_catalog = MockAttributeCatalog::new();
@@ -152,10 +137,10 @@ mod tests {
             .returning(move |_| Ok(Some(product.clone())));
 
         attribute_catalog
-            .expect_find_attribute()
-            .with(eq(attribute_id))
+            .expect_validate_attribute_value()
+            .with(eq(attribute_id), always())
             .times(1)
-            .returning(move |_| Ok(Some(attribute.clone())));
+            .returning(move |_, _| Ok(ValidatedAttributeValue::Option(option_id)));
 
         repository
             .expect_update()
@@ -193,7 +178,6 @@ mod tests {
         let product_id = product.id();
 
         let option_id = AttributeOptionId::new();
-        let attribute = select_snapshot(vec![(option_id, true)]);
 
         let mut repository = MockProductRepository::new();
         let mut attribute_catalog = MockAttributeCatalog::new();
@@ -204,9 +188,9 @@ mod tests {
             .returning(move |_| Ok(Some(product.clone())));
 
         attribute_catalog
-            .expect_find_attribute()
+            .expect_validate_attribute_value()
             .times(1)
-            .returning(move |_| Ok(Some(attribute.clone())));
+            .returning(move |_, _| Ok(ValidatedAttributeValue::Option(option_id)));
 
         repository
             .expect_update()
@@ -266,7 +250,6 @@ mod tests {
         let product_id = product.id();
 
         let attribute_id = AttributeId::new();
-        let attribute = select_snapshot(vec![(AttributeOptionId::new(), true)]);
 
         let mut repository = MockProductRepository::new();
         let mut attribute_catalog = MockAttributeCatalog::new();
@@ -277,9 +260,13 @@ mod tests {
             .returning(move |_| Ok(Some(product.clone())));
 
         attribute_catalog
-            .expect_find_attribute()
+            .expect_validate_attribute_value()
             .times(1)
-            .returning(move |_| Ok(Some(attribute.clone())));
+            .returning(|_, _| {
+                Err(AttributeCatalogError::Rejected(
+                    AttributeValueRejection::OptionRequired,
+                ))
+            });
 
         let use_case =
             SetProductAttributeValue::new(Arc::new(repository), Arc::new(attribute_catalog));
@@ -307,10 +294,7 @@ mod tests {
         let product_id = product.id();
 
         let attribute_id = AttributeId::new();
-        let active_option_id = AttributeOptionId::new();
         let inactive_option_id = AttributeOptionId::new();
-        let attribute =
-            select_snapshot(vec![(active_option_id, true), (inactive_option_id, false)]);
 
         let mut repository = MockProductRepository::new();
         let mut attribute_catalog = MockAttributeCatalog::new();
@@ -321,9 +305,13 @@ mod tests {
             .returning(move |_| Ok(Some(product.clone())));
 
         attribute_catalog
-            .expect_find_attribute()
+            .expect_validate_attribute_value()
             .times(1)
-            .returning(move |_| Ok(Some(attribute.clone())));
+            .returning(|_, _| {
+                Err(AttributeCatalogError::Rejected(
+                    AttributeValueRejection::AttributeOptionNotActive,
+                ))
+            });
 
         let use_case =
             SetProductAttributeValue::new(Arc::new(repository), Arc::new(attribute_catalog));
@@ -352,7 +340,6 @@ mod tests {
 
         let attribute_id = AttributeId::new();
         let option_id = AttributeOptionId::new();
-        let attribute = select_snapshot(vec![(option_id, true)]);
 
         let mut repository = MockProductRepository::new();
         let mut attribute_catalog = MockAttributeCatalog::new();
@@ -363,9 +350,9 @@ mod tests {
             .returning(move |_| Ok(Some(product.clone())));
 
         attribute_catalog
-            .expect_find_attribute()
+            .expect_validate_attribute_value()
             .times(1)
-            .returning(move |_| Ok(Some(attribute.clone())));
+            .returning(move |_, _| Ok(ValidatedAttributeValue::Option(option_id)));
 
         repository
             .expect_update()
@@ -396,11 +383,6 @@ mod tests {
         let product_id = product.id();
 
         let attribute_id = AttributeId::new();
-        let attribute = AttributeSnapshot {
-            is_active: true,
-            kind: AttributeValueKind::Boolean,
-            options: Vec::new(),
-        };
 
         let mut repository = MockProductRepository::new();
         let mut attribute_catalog = MockAttributeCatalog::new();
@@ -411,9 +393,9 @@ mod tests {
             .returning(move |_| Ok(Some(product.clone())));
 
         attribute_catalog
-            .expect_find_attribute()
+            .expect_validate_attribute_value()
             .times(1)
-            .returning(move |_| Ok(Some(attribute.clone())));
+            .returning(|_, _| Ok(ValidatedAttributeValue::FreeValue("true".to_owned())));
 
         repository.expect_update().times(1).returning(|product| {
             assert_eq!(product.attribute_values()[0].value(), Some("true"));
@@ -441,11 +423,6 @@ mod tests {
         let product_id = product.id();
 
         let attribute_id = AttributeId::new();
-        let attribute = AttributeSnapshot {
-            is_active: true,
-            kind: AttributeValueKind::Number,
-            options: Vec::new(),
-        };
 
         let mut repository = MockProductRepository::new();
         let mut attribute_catalog = MockAttributeCatalog::new();
@@ -456,9 +433,13 @@ mod tests {
             .returning(move |_| Ok(Some(product.clone())));
 
         attribute_catalog
-            .expect_find_attribute()
+            .expect_validate_attribute_value()
             .times(1)
-            .returning(move |_| Ok(Some(attribute.clone())));
+            .returning(|_, _| {
+                Err(AttributeCatalogError::Rejected(
+                    AttributeValueRejection::InvalidValue,
+                ))
+            });
 
         let use_case =
             SetProductAttributeValue::new(Arc::new(repository), Arc::new(attribute_catalog));

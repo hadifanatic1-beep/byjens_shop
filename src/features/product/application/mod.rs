@@ -4,8 +4,8 @@ pub mod use_cases;
 
 pub use dtos::ProductAttributeValueInput;
 pub use ports::{
-    AttributeCatalog, AttributeCatalogError, AttributeOptionSnapshot, AttributeSnapshot,
-    AttributeValueKind, ProductRepository, ProductRepositoryError,
+    AttributeCatalog, AttributeCatalogError, AttributeValueCandidate, AttributeValueRejection,
+    ProductRepository, ProductRepositoryError, ValidatedAttributeValue,
 };
 pub use use_cases::{
     CreateProduct, CreateProductCommand, CreateProductError, DeleteProduct, DeleteProductError,
