@@ -1,49 +1,14 @@
 use thiserror::Error;
 
-use crate::features::attribute::{
-    application::ports::{AttributeRepository, AttributeRepositoryError},
-    domain::{AttributeDataType, AttributeId, AttributeOptionId, AttributeStatus},
+use crate::{
+    features::attribute::{
+        application::ports::{AttributeRepository, AttributeRepositoryError},
+        domain::{AttributeDataType, AttributeId, AttributeStatus},
+    },
+    shared::attribute_values::{
+        AttributeValueCandidate, AttributeValueRejection, ValidatedAttributeValue,
+    },
 };
-
-/// A value offered for an attribute, before validation.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum AttributeValueCandidate {
-    Option(AttributeOptionId),
-    FreeValue(String),
-}
-
-/// A value that passed validation, in normalized form.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum ValidatedAttributeValue {
-    Option(AttributeOptionId),
-    FreeValue(String),
-}
-
-/// Why a candidate was rejected. These are attribute rules; consumers
-/// only translate them into their own errors.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
-pub enum AttributeValueRejection {
-    #[error("Attribute was not found")]
-    AttributeNotFound,
-
-    #[error("Attribute is not active")]
-    AttributeNotActive,
-
-    #[error("Attribute option was not found for this attribute")]
-    AttributeOptionNotFound,
-
-    #[error("Attribute option is not active")]
-    AttributeOptionNotActive,
-
-    #[error("Attribute does not support options")]
-    OptionsNotSupported,
-
-    #[error("Attribute requires an option value")]
-    OptionRequired,
-
-    #[error("Invalid attribute value for this attribute")]
-    InvalidValue,
-}
 
 #[derive(Debug, Error)]
 pub enum AttributeValueValidationError {
@@ -141,8 +106,8 @@ mod tests {
     use crate::features::attribute::{
         application::MockAttributeRepository,
         domain::{
-            Attribute, AttributeCode, AttributeOptionCode, AttributeOptionTitleEn,
-            AttributeOptionTitleFa, AttributeTitleEn, AttributeTitleFa,
+            Attribute, AttributeCode, AttributeOptionCode, AttributeOptionId,
+            AttributeOptionTitleEn, AttributeOptionTitleFa, AttributeTitleEn, AttributeTitleFa,
         },
     };
 

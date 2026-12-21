@@ -2,48 +2,12 @@ use async_trait::async_trait;
 use mockall::automock;
 use thiserror::Error;
 
-use crate::features::attribute::domain::{AttributeId, AttributeOptionId};
-
-/// A value offered for an attribute, before validation.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum AttributeValueCandidate {
-    Option(AttributeOptionId),
-    FreeValue(String),
-}
-
-/// A value that passed validation, in normalized form.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum ValidatedAttributeValue {
-    Option(AttributeOptionId),
-    FreeValue(String),
-}
-
-/// Why the providing feature rejected a candidate. The vocabulary is
-/// part of this port's contract; the decisions themselves are made (and
-/// the errors produced) by the attribute feature.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
-pub enum AttributeValueRejection {
-    #[error("Attribute was not found")]
-    AttributeNotFound,
-
-    #[error("Attribute is not active")]
-    AttributeNotActive,
-
-    #[error("Attribute option was not found for this attribute")]
-    AttributeOptionNotFound,
-
-    #[error("Attribute option is not active")]
-    AttributeOptionNotActive,
-
-    #[error("Attribute does not support options")]
-    OptionsNotSupported,
-
-    #[error("Attribute requires an option value")]
-    OptionRequired,
-
-    #[error("Invalid attribute value for this attribute")]
-    InvalidValue,
-}
+use crate::{
+    features::attribute::domain::AttributeId,
+    shared::attribute_values::{
+        AttributeValueCandidate, AttributeValueRejection, ValidatedAttributeValue,
+    },
+};
 
 #[derive(Debug, Error)]
 pub enum AttributeCatalogError {
@@ -56,10 +20,13 @@ pub enum AttributeCatalogError {
 
 /// Product's outbound port to the attribute feature.
 ///
-/// Product defines this port and depends only on it: all validation
-/// rules concerning attributes and their options live behind this port
-/// in the attribute feature. Product never sees the `Attribute`
-/// aggregate or the attribute feature's repository port.
+/// Product defines this port; the attribute feature implements it on
+/// its side (see the attribute infrastructure adapter). All validation
+/// rules concerning attributes and their options live behind this
+/// port in the attribute feature. The contract models (candidate,
+/// validated value, rejection) are shared application models defined
+/// once in `shared::attribute_values`, so product depends on neither
+/// the `Attribute` aggregate nor the attribute repository port.
 #[automock]
 #[async_trait]
 pub trait AttributeCatalog: Send + Sync {
