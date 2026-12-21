@@ -35,7 +35,8 @@ DATABASE_URL=postgres://byjens_shop:44561584a@localhost:5432/byjens_shop
 ```bash
 cargo test                                        # unit tests (domain, use cases, requests)
 TEST_DATABASE_URL=postgres://byjens_shop:44561584a@localhost:5432/byjens_shop_test \
-  cargo test --test category_repository --test product_repository
+  cargo test --test category_repository --test attribute_repository \
+    --test attribute_read_repository --test product_repository
 ```
 
 Integration tests expect a migrated `byjens_shop_test` database (see

@@ -198,24 +198,143 @@ impl<'a> ProductFixtures<'a> {
         }
 
         // Attributes cannot be deleted through the application layer, so
-        // remove the fixture rows directly (options first, because of the
-        // RESTRICT foreign key from attribute_options to attributes).
-        if !self.created_attribute_ids.is_empty() {
-            let mut connection = self.pool.get().await?;
-
-            for attribute_id in &self.created_attribute_ids {
-                sql_query("DELETE FROM attribute_options WHERE attribute_id = $1")
-                    .bind::<sql_types::Uuid, _>(attribute_id.value())
-                    .execute(&mut connection)
-                    .await?;
-
-                sql_query("DELETE FROM attributes WHERE id = $1")
-                    .bind::<sql_types::Uuid, _>(attribute_id.value())
-                    .execute(&mut connection)
-                    .await?;
-            }
-        }
+        // remove the fixture rows directly.
+        delete_attribute_rows(&self.pool, &self.created_attribute_ids).await?;
 
         Ok(())
+    }
+}
+
+async fn delete_attribute_rows(pool: &DbPool, attribute_ids: &[AttributeId]) -> TestResult<()> {
+    if attribute_ids.is_empty() {
+        return Ok(());
+    }
+
+    let mut connection = pool.get().await?;
+
+    // Options first, because of the RESTRICT foreign key from
+    // attribute_options to attributes.
+    for attribute_id in attribute_ids {
+        sql_query("DELETE FROM attribute_options WHERE attribute_id = $1")
+            .bind::<sql_types::Uuid, _>(attribute_id.value())
+            .execute(&mut connection)
+            .await?;
+
+        sql_query("DELETE FROM attributes WHERE id = $1")
+            .bind::<sql_types::Uuid, _>(attribute_id.value())
+            .execute(&mut connection)
+            .await?;
+    }
+
+    Ok(())
+}
+
+pub struct AttributeFixtures<'a> {
+    repository: &'a PostgresAttributeRepository,
+    pool: DbPool,
+    created_ids: Vec<AttributeId>,
+}
+
+impl<'a> AttributeFixtures<'a> {
+    pub fn new(repository: &'a PostgresAttributeRepository, pool: DbPool) -> Self {
+        Self {
+            repository,
+            pool,
+            created_ids: Vec::new(),
+        }
+    }
+
+    pub async fn create_attribute(&mut self) -> TestResult<Attribute> {
+        let unique_id = Uuid::new_v4().simple().to_string();
+        let now = Utc::now();
+
+        let attribute = Attribute::create(
+            AttributeId::new(),
+            AttributeCode::new(format!("test-attr-{unique_id}"))?,
+            AttributeTitleFa::new("گارانتی")?,
+            AttributeTitleEn::new("Warranty")?,
+            None,
+            AttributeDataType::Text,
+            None,
+            now,
+        )?;
+
+        self.repository.insert(attribute.clone()).await?;
+        self.created_ids.push(attribute.id());
+
+        Ok(attribute)
+    }
+
+    pub async fn create_active_text_attribute(&mut self) -> TestResult<Attribute> {
+        let unique_id = Uuid::new_v4().simple().to_string();
+        let now = Utc::now();
+
+        let mut attribute = Attribute::create(
+            AttributeId::new(),
+            AttributeCode::new(format!("test-attr-{unique_id}"))?,
+            AttributeTitleFa::new("گارانتی")?,
+            AttributeTitleEn::new("Warranty")?,
+            None,
+            AttributeDataType::Text,
+            None,
+            now,
+        )?;
+
+        attribute.activate(now)?;
+
+        self.repository.insert(attribute.clone()).await?;
+        self.created_ids.push(attribute.id());
+
+        Ok(attribute)
+    }
+
+    pub async fn create_active_select_attribute(
+        &mut self,
+    ) -> TestResult<(Attribute, Vec<AttributeOptionId>)> {
+        let unique_id = Uuid::new_v4().simple().to_string();
+        let now = Utc::now();
+
+        let mut attribute = Attribute::create(
+            AttributeId::new(),
+            AttributeCode::new(format!("test-attr-{unique_id}"))?,
+            AttributeTitleFa::new("رنگ")?,
+            AttributeTitleEn::new("Color")?,
+            None,
+            AttributeDataType::Select,
+            None,
+            now,
+        )?;
+
+        let option_specs = [
+            ("red", "قرمز", "Red"),
+            ("green", "سبز", "Green"),
+            ("blue", "آبی", "Blue"),
+        ];
+        let mut option_ids = Vec::new();
+
+        for (code, title_fa, title_en) in option_specs {
+            let option_id = AttributeOptionId::new();
+
+            attribute.add_option(
+                option_id,
+                AttributeOptionCode::new(code)?,
+                AttributeOptionTitleFa::new(title_fa)?,
+                AttributeOptionTitleEn::new(title_en)?,
+                now,
+            )?;
+
+            option_ids.push(option_id);
+        }
+
+        attribute.activate(now)?;
+
+        self.repository.insert(attribute.clone()).await?;
+        self.created_ids.push(attribute.id());
+
+        Ok((attribute, option_ids))
+    }
+
+    pub async fn cleanup(self) -> TestResult<()> {
+        delete_attribute_rows(&self.pool, &self.created_ids).await
     }
 }
