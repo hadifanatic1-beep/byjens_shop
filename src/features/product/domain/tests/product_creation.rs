@@ -99,7 +99,9 @@ fn should_change_product_fields() {
     product.change_title_fa("لپ‌تاپ").unwrap();
     product.change_title_en("Laptop").unwrap();
     product.change_slug("laptop").unwrap();
-    product.change_description(Some("A laptop".to_string()));
+    product
+        .change_description(Some("A laptop".to_string()))
+        .unwrap();
 
     assert_eq!(product.title_fa().as_str(), "لپ‌تاپ");
     assert_eq!(product.title_en().as_str(), "Laptop");
@@ -121,4 +123,84 @@ fn should_keep_previous_value_when_change_fails() {
 
     assert!(product.change_slug("Invalid Slug").is_err());
     assert_eq!(product.slug().as_str(), "smartphone");
+}
+
+#[test]
+fn should_trim_description_on_creation() {
+    let product = Product::create(
+        ProductId::new(),
+        "گوشی هوشمند",
+        "Smartphone",
+        "smartphone",
+        Some("  A smartphone  ".to_string()),
+        now(),
+    )
+    .unwrap();
+
+    assert_eq!(product.description(), Some("A smartphone"));
+}
+
+#[test]
+fn should_store_none_for_blank_description() {
+    let product = Product::create(
+        ProductId::new(),
+        "گوشی هوشمند",
+        "Smartphone",
+        "smartphone",
+        Some("   ".to_string()),
+        now(),
+    )
+    .unwrap();
+
+    assert_eq!(product.description(), None);
+}
+
+#[test]
+fn should_reject_description_exceeding_max_length() {
+    let result = Product::create(
+        ProductId::new(),
+        "گوشی هوشمند",
+        "Smartphone",
+        "smartphone",
+        Some("a".repeat(2001)),
+        now(),
+    );
+
+    assert!(matches!(
+        result,
+        Err(ProductError::DescriptionTooLong { max: 2000 })
+    ));
+}
+
+#[test]
+fn should_clear_description_when_changed_to_blank() {
+    let mut product = Product::create(
+        ProductId::new(),
+        "گوشی هوشمند",
+        "Smartphone",
+        "smartphone",
+        Some("A smartphone".to_string()),
+        now(),
+    )
+    .unwrap();
+
+    product.change_description(Some("   ".to_string())).unwrap();
+
+    assert_eq!(product.description(), None);
+}
+
+#[test]
+fn should_keep_previous_description_when_change_fails() {
+    let mut product = Product::create(
+        ProductId::new(),
+        "گوشی هوشمند",
+        "Smartphone",
+        "smartphone",
+        Some("A smartphone".to_string()),
+        now(),
+    )
+    .unwrap();
+
+    assert!(product.change_description(Some("a".repeat(2001))).is_err());
+    assert_eq!(product.description(), Some("A smartphone"));
 }

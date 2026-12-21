@@ -3,10 +3,13 @@ use serde::Deserialize;
 
 use crate::{
     features::product::{
-        application::CreateProductCommand,
-        presentation::requests::request_validations::{
-            validate_product_description, validate_product_slug, validate_product_title_en,
-            validate_product_title_fa,
+        application::{CreateProductCommand, ProductAttributeValueInput},
+        presentation::requests::{
+            ProductAttributeValueRequest,
+            request_validations::{
+                validate_product_attribute_values, validate_product_description,
+                validate_product_slug, validate_product_title_en, validate_product_title_fa,
+            },
         },
     },
     shared::http::request::fields::NullableField,
@@ -24,6 +27,11 @@ impl From<CreateProductRequest> for CreateProductCommand {
             title_en: request.title_en,
             slug: request.slug,
             description,
+            attribute_values: request
+                .attribute_values
+                .into_iter()
+                .map(ProductAttributeValueInput::from)
+                .collect(),
         }
     }
 }
@@ -42,6 +50,10 @@ pub struct CreateProductRequest {
     #[serde(default)]
     #[garde(custom(validate_product_description))]
     pub description: NullableField<String>,
+
+    #[serde(default)]
+    #[garde(custom(validate_product_attribute_values))]
+    pub attribute_values: Vec<ProductAttributeValueRequest>,
 }
 
 #[cfg(test)]
@@ -54,6 +66,7 @@ mod tests {
             title_en: "Smartphone".to_string(),
             slug: "smartphone".to_string(),
             description: NullableField::Missing,
+            attribute_values: Vec::new(),
         }
     }
 
@@ -106,6 +119,92 @@ mod tests {
     fn should_reject_description_exceeding_max_length() {
         let request = CreateProductRequest {
             description: NullableField::Value("a".repeat(2001)),
+            ..valid_request()
+        };
+
+        assert!(request.validate().is_err());
+    }
+
+    #[test]
+    fn should_accept_valid_attribute_values() {
+        let request = CreateProductRequest {
+            attribute_values: vec![
+                ProductAttributeValueRequest {
+                    attribute_id: uuid::Uuid::new_v4(),
+                    option_id: Some(uuid::Uuid::new_v4()),
+                    value: None,
+                },
+                ProductAttributeValueRequest {
+                    attribute_id: uuid::Uuid::new_v4(),
+                    option_id: None,
+                    value: Some("18 months warranty".to_string()),
+                },
+            ],
+            ..valid_request()
+        };
+
+        assert!(request.validate().is_ok());
+    }
+
+    #[test]
+    fn should_reject_attribute_value_with_both_option_and_value() {
+        let request = CreateProductRequest {
+            attribute_values: vec![ProductAttributeValueRequest {
+                attribute_id: uuid::Uuid::new_v4(),
+                option_id: Some(uuid::Uuid::new_v4()),
+                value: Some("red".to_string()),
+            }],
+            ..valid_request()
+        };
+
+        assert!(request.validate().is_err());
+    }
+
+    #[test]
+    fn should_reject_attribute_value_with_neither_option_nor_value() {
+        let request = CreateProductRequest {
+            attribute_values: vec![ProductAttributeValueRequest {
+                attribute_id: uuid::Uuid::new_v4(),
+                option_id: None,
+                value: None,
+            }],
+            ..valid_request()
+        };
+
+        assert!(request.validate().is_err());
+    }
+
+    #[test]
+    fn should_reject_duplicate_attribute_values() {
+        let attribute_id = uuid::Uuid::new_v4();
+
+        let request = CreateProductRequest {
+            attribute_values: vec![
+                ProductAttributeValueRequest {
+                    attribute_id,
+                    option_id: None,
+                    value: Some("one".to_string()),
+                },
+                ProductAttributeValueRequest {
+                    attribute_id,
+                    option_id: None,
+                    value: Some("two".to_string()),
+                },
+            ],
+            ..valid_request()
+        };
+
+        assert!(request.validate().is_err());
+    }
+
+    #[test]
+    fn should_reject_empty_attribute_value() {
+        let request = CreateProductRequest {
+            attribute_values: vec![ProductAttributeValueRequest {
+                attribute_id: uuid::Uuid::new_v4(),
+                option_id: None,
+                value: Some("   ".to_string()),
+            }],
             ..valid_request()
         };
 

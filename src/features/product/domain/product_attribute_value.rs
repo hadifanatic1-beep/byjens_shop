@@ -1,4 +1,7 @@
-use crate::features::attribute::domain::value_objects::{AttributeId, AttributeOptionId};
+use crate::{
+    features::attribute::domain::value_objects::{AttributeId, AttributeOptionId},
+    features::product::constraints::PRODUCT_ATTRIBUTE_VALUE_MAX_LENGTH,
+};
 
 use super::error::ProductError;
 
@@ -32,9 +35,16 @@ impl ProductAttributeValue {
         value: impl Into<String>,
     ) -> Result<Self, ProductError> {
         let value = value.into();
+        let value = value.trim().to_owned();
 
-        if value.trim().is_empty() {
+        if value.is_empty() {
             return Err(ProductError::EmptyAttributeValue);
+        }
+
+        if value.chars().count() > PRODUCT_ATTRIBUTE_VALUE_MAX_LENGTH {
+            return Err(ProductError::AttributeValueTooLong {
+                max: PRODUCT_ATTRIBUTE_VALUE_MAX_LENGTH,
+            });
         }
 
         Ok(Self {
@@ -42,6 +52,23 @@ impl ProductAttributeValue {
             option_id: None,
             value: Some(value),
         })
+    }
+
+    /// Reconstitutes a value from persisted data.
+    ///
+    /// Unlike the other constructors the input comes from storage, so the
+    /// "exactly one of option / free-form value" invariant is re-checked
+    /// here instead of being guaranteed by construction.
+    pub fn reconstitute(
+        attribute_id: AttributeId,
+        option_id: Option<AttributeOptionId>,
+        value: Option<String>,
+    ) -> Result<Self, ProductError> {
+        match (option_id, value) {
+            (Some(option_id), None) => Ok(Self::with_option(attribute_id, option_id)),
+            (None, Some(value)) => Self::with_value(attribute_id, value),
+            _ => Err(ProductError::InvalidAttributeValue),
+        }
     }
 
     pub fn attribute_id(&self) -> AttributeId {

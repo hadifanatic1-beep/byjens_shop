@@ -14,6 +14,15 @@ pub fn map_diesel_error(error: DieselError) -> ProductRepositoryError {
             }
         }
 
+        DieselError::DatabaseError(DatabaseErrorKind::ForeignKeyViolation, info) => {
+            tracing::error!(
+                constraint = ?info.constraint_name(),
+                "Foreign key constraint violation"
+            );
+
+            ProductRepositoryError::Storage("Foreign key constraint violation".into())
+        }
+
         DieselError::NotFound => ProductRepositoryError::NotFound,
 
         other => {

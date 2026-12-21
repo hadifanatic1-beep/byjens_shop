@@ -37,3 +37,6 @@ pub use use_cases::{
         UpdateAttributeOptionDetailsError,
     },
 };
+
+#[cfg(test)]
+pub use ports::MockAttributeRepository;

@@ -1,0 +1,10 @@
+mod common;
+
+mod product_repository {
+    mod create;
+    mod delete;
+    mod find_by_id;
+    mod find_by_slug;
+    mod list;
+    mod update;
+}

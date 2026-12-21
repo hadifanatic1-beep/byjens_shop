@@ -77,10 +77,10 @@ fn build_app(pool: DbPool) -> Router {
         Arc::new(PostgresProductRepository::new(pool));
 
     let category_state = CategoryState::new(category_repository);
-    let attribute_state = AttributeState::new(attribute_repository);
+    let attribute_state = AttributeState::new(Arc::clone(&attribute_repository));
     let attribute_reader_state = AttributeReaderState::new(attribute_read_repository);
 
-    let product_state = ProductState::new(product_repository);
+    let product_state = ProductState::new(product_repository, attribute_repository);
 
     let state = AppState::new(
         category_state,
