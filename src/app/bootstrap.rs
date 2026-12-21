@@ -10,7 +10,10 @@ use crate::{
     features::{
         attribute::{
             application::ports::{AttributeReadRepository, AttributeRepository},
-            infrastructure::{PostgresAttributeReadRepository, PostgresAttributeRepository},
+            infrastructure::{
+                AttributeCatalogAdapter, PostgresAttributeReadRepository,
+                PostgresAttributeRepository,
+            },
             state::{AttributeReaderState, AttributeState},
         },
         category::{
@@ -19,7 +22,7 @@ use crate::{
         },
         product::{
             application::ports::{AttributeCatalog, ProductRepository},
-            infrastructure::{AttributeCatalogAdapter, PostgresProductRepository},
+            infrastructure::PostgresProductRepository,
             state::ProductState,
         },
     },

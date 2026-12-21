@@ -42,6 +42,25 @@ TEST_DATABASE_URL=postgres://byjens_shop:44561584a@localhost:5432/byjens_shop_te
 Integration tests expect a migrated `byjens_shop_test` database (see
 `tests/common/database.rs`) and clean up the rows they create.
 
+## Architecture rules
+
+The codebase follows hexagonal (ports & adapters) architecture per
+feature (`domain` → `application` → `infrastructure`/`presentation`).
+Cross-feature rules:
+
+- A feature talks to another feature only through a port **defined by
+  the consuming feature** in its `application/ports`, returning snapshot
+  DTOs — never the other feature's domain models or repository ports.
+- The **providing** feature implements that port in its own
+  `infrastructure` (anti-corruption adapter) and translates its domain
+  models into the consumer's snapshots, so provider domain models never
+  leak into the consumer feature.
+- Application layers never import another feature's `application` or
+  `infrastructure`. The only shared types are value-object IDs
+  (e.g. product references attributes by `AttributeId`).
+- Concrete adapters are wired only in the composition root
+  (`src/app/bootstrap.rs`); feature states (`state.rs`) receive ports.
+
 ## Products
 
 | Method   | Path                                        | Description                                        |
