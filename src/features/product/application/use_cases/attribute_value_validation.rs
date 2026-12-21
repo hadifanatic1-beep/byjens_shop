@@ -7,7 +7,10 @@ use crate::features::{
     product::{
         application::{
             dtos::ProductAttributeValueInput,
-            ports::{AttributeCatalog, AttributeCatalogError, AttributeValueKind},
+            ports::{
+                AttributeCatalog, AttributeCatalogError, AttributeValueCandidate,
+                AttributeValueRejection, ValidatedAttributeValue,
+            },
         },
         domain::{ProductAttributeValue, ProductError},
     },
@@ -43,88 +46,57 @@ pub enum ProductAttributeValueValidationError {
     Unexpected(#[source] AttributeCatalogError),
 }
 
-/// Validates a single attribute value input against the snapshot returned
-/// by the product-defined `AttributeCatalog` port and builds the domain
-/// value. Product never touches the attribute aggregate itself.
+impl From<AttributeValueRejection> for ProductAttributeValueValidationError {
+    fn from(rejection: AttributeValueRejection) -> Self {
+        match rejection {
+            AttributeValueRejection::AttributeNotFound => Self::AttributeNotFound,
+            AttributeValueRejection::AttributeNotActive => Self::AttributeNotActive,
+            AttributeValueRejection::AttributeOptionNotFound => Self::AttributeOptionNotFound,
+            AttributeValueRejection::AttributeOptionNotActive => Self::AttributeOptionNotActive,
+            AttributeValueRejection::OptionsNotSupported => Self::OptionsNotSupported,
+            AttributeValueRejection::OptionRequired => Self::OptionRequired,
+            AttributeValueRejection::InvalidValue => Self::InvalidValue,
+        }
+    }
+}
+
+/// Builds a product attribute value from an input pair.
 ///
-/// Rules, in order:
-/// - exactly one of `option_id` / `value` must be present;
-/// - the attribute must exist and be active;
-/// - an option value requires an options-based attribute and an existing,
-///   active option of that attribute;
-/// - a free-form value requires a non-option attribute and must match its
-///   kind (`number` must parse as a finite number, `boolean` must be
-///   `true`/`false`; both are stored in normalized form).
+/// Product's own responsibilities are only these: the input must carry
+/// exactly one of `option_id` / `value` (its DTO shape), and the
+/// validated outcome is turned into the product domain value. Every
+/// rule concerning the attribute or its options — existence, activity,
+/// option membership, data-kind parsing and normalization — is decided
+/// by the attribute feature behind the `AttributeCatalog` port; product
+/// merely translates rejections into its own errors.
 pub(crate) async fn build_product_attribute_value(
     attribute_catalog: &dyn AttributeCatalog,
     attribute_id: AttributeId,
     option_id: Option<AttributeOptionId>,
     value: Option<String>,
 ) -> Result<ProductAttributeValue, ProductAttributeValueValidationError> {
-    if option_id.is_some() == value.is_some() {
-        return Err(ProductAttributeValueValidationError::InvalidValue);
-    }
-
-    let attribute = attribute_catalog
-        .find_attribute(attribute_id)
-        .await
-        .map_err(ProductAttributeValueValidationError::Unexpected)?
-        .ok_or(ProductAttributeValueValidationError::AttributeNotFound)?;
-
-    if !attribute.is_active {
-        return Err(ProductAttributeValueValidationError::AttributeNotActive);
-    }
-
-    if let Some(option_id) = option_id {
-        if attribute.kind != AttributeValueKind::Options {
-            return Err(ProductAttributeValueValidationError::OptionsNotSupported);
-        }
-
-        let option = attribute
-            .options
-            .iter()
-            .find(|option| option.option_id == option_id)
-            .ok_or(ProductAttributeValueValidationError::AttributeOptionNotFound)?;
-
-        if !option.is_active {
-            return Err(ProductAttributeValueValidationError::AttributeOptionNotActive);
-        }
-
-        return Ok(ProductAttributeValue::with_option(attribute_id, option_id));
-    }
-
-    let value = value.expect("exactly one of option_id / value is set");
-
-    if attribute.kind == AttributeValueKind::Options {
-        return Err(ProductAttributeValueValidationError::OptionRequired);
-    }
-
-    let value = match attribute.kind {
-        AttributeValueKind::Number => {
-            let parsed: f64 = value
-                .trim()
-                .parse()
-                .map_err(|_| ProductAttributeValueValidationError::InvalidValue)?;
-
-            if !parsed.is_finite() {
-                return Err(ProductAttributeValueValidationError::InvalidValue);
-            }
-
-            value
-        }
-        AttributeValueKind::Boolean => {
-            let parsed: bool = value
-                .trim()
-                .to_ascii_lowercase()
-                .parse()
-                .map_err(|_| ProductAttributeValueValidationError::InvalidValue)?;
-
-            parsed.to_string()
-        }
-        _ => value,
+    let candidate = match (option_id, value) {
+        (Some(option_id), None) => AttributeValueCandidate::Option(option_id),
+        (None, Some(value)) => AttributeValueCandidate::FreeValue(value),
+        _ => return Err(ProductAttributeValueValidationError::InvalidValue),
     };
 
-    Ok(ProductAttributeValue::with_value(attribute_id, value)?)
+    let validated = attribute_catalog
+        .validate_attribute_value(attribute_id, candidate)
+        .await
+        .map_err(|error| match error {
+            AttributeCatalogError::Rejected(rejection) => rejection.into(),
+            other => ProductAttributeValueValidationError::Unexpected(other),
+        })?;
+
+    Ok(match validated {
+        ValidatedAttributeValue::Option(option_id) => {
+            ProductAttributeValue::with_option(attribute_id, option_id)
+        }
+        ValidatedAttributeValue::FreeValue(value) => {
+            ProductAttributeValue::with_value(attribute_id, value)?
+        }
+    })
 }
 
 /// Validates a list of attribute value inputs, rejecting duplicates.

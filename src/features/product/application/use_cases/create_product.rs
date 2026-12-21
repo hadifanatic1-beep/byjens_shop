@@ -100,17 +100,12 @@ mod tests {
         attribute::domain::AttributeId,
         product::application::{
             MockAttributeCatalog, MockProductRepository,
-            ports::{AttributeSnapshot, AttributeValueKind, ProductRepositoryError},
+            ports::{
+                AttributeCatalogError, AttributeValueRejection, ProductRepositoryError,
+                ValidatedAttributeValue,
+            },
         },
     };
-
-    fn text_snapshot() -> AttributeSnapshot {
-        AttributeSnapshot {
-            is_active: true,
-            kind: AttributeValueKind::Text,
-            options: Vec::new(),
-        }
-    }
 
     fn command(attribute_values: Vec<ProductAttributeValueInput>) -> CreateProductCommand {
         CreateProductCommand {
@@ -142,15 +137,18 @@ mod tests {
     #[tokio::test]
     async fn should_create_product_with_validated_attribute_values() {
         let attribute_id = AttributeId::new();
-        let attribute = text_snapshot();
 
         let mut repository = MockProductRepository::new();
         let mut attribute_catalog = MockAttributeCatalog::new();
 
         attribute_catalog
-            .expect_find_attribute()
+            .expect_validate_attribute_value()
             .times(1)
-            .returning(move |_| Ok(Some(attribute.clone())));
+            .returning(|_, _| {
+                Ok(ValidatedAttributeValue::FreeValue(
+                    "18 months warranty".to_owned(),
+                ))
+            });
 
         repository.expect_insert().times(1).returning(|product| {
             assert_eq!(product.attribute_values().len(), 1);
@@ -179,9 +177,13 @@ mod tests {
         let mut attribute_catalog = MockAttributeCatalog::new();
 
         attribute_catalog
-            .expect_find_attribute()
+            .expect_validate_attribute_value()
             .times(1)
-            .returning(|_| Ok(None));
+            .returning(|_, _| {
+                Err(AttributeCatalogError::Rejected(
+                    AttributeValueRejection::AttributeNotFound,
+                ))
+            });
 
         let use_case = CreateProduct::new(Arc::new(repository), Arc::new(attribute_catalog));
 

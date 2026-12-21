@@ -2,8 +2,8 @@ mod attribute_catalog;
 mod product_repository;
 
 pub use attribute_catalog::{
-    AttributeCatalog, AttributeCatalogError, AttributeOptionSnapshot, AttributeSnapshot,
-    AttributeValueKind,
+    AttributeCatalog, AttributeCatalogError, AttributeValueCandidate, AttributeValueRejection,
+    ValidatedAttributeValue,
 };
 pub use product_repository::{ProductRepository, ProductRepositoryError};
 

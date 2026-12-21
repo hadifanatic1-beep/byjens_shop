@@ -4,22 +4,30 @@ use async_trait::async_trait;
 
 use crate::features::{
     attribute::{
-        application::ports::AttributeRepository,
-        domain::{AttributeDataType, AttributeId, AttributeStatus},
+        application::{
+            attribute_value_validation::{
+                AttributeValueCandidate as AttributeCandidate,
+                AttributeValueRejection as AttributeRejection, AttributeValueValidationError,
+                ValidatedAttributeValue as AttributeValidatedValue, validate_attribute_value,
+            },
+            ports::AttributeRepository,
+        },
+        domain::AttributeId,
     },
     product::application::ports::{
-        AttributeCatalog, AttributeCatalogError, AttributeOptionSnapshot, AttributeSnapshot,
-        AttributeValueKind,
+        AttributeCatalog, AttributeCatalogError, AttributeValueCandidate, AttributeValueRejection,
+        ValidatedAttributeValue,
     },
 };
 
 /// Implements the product-defined `AttributeCatalog` port on the
 /// attribute side.
 ///
-/// The attribute feature answers product's query here: it loads the
-/// `Attribute` aggregate through its own repository and translates it
-/// into the snapshot product defined. Product therefore never sees the
-/// attribute domain model or its repository port.
+/// The attribute feature answers product's validation query here: all
+/// decisions are made by the attribute application's validator, and
+/// this adapter only translates between the product port's contract
+/// types and the attribute validator's types. Product never sees the
+/// `Attribute` aggregate or this feature's repository port.
 pub struct AttributeCatalogAdapter {
     attribute_repository: Arc<dyn AttributeRepository>,
 }
@@ -34,40 +42,53 @@ impl AttributeCatalogAdapter {
 
 #[async_trait]
 impl AttributeCatalog for AttributeCatalogAdapter {
-    async fn find_attribute(
+    async fn validate_attribute_value(
         &self,
         attribute_id: AttributeId,
-    ) -> Result<Option<AttributeSnapshot>, AttributeCatalogError> {
-        let attribute = self
-            .attribute_repository
-            .find_by_id(attribute_id)
+        candidate: AttributeValueCandidate,
+    ) -> Result<ValidatedAttributeValue, AttributeCatalogError> {
+        let candidate = match candidate {
+            AttributeValueCandidate::Option(option_id) => AttributeCandidate::Option(option_id),
+            AttributeValueCandidate::FreeValue(value) => AttributeCandidate::FreeValue(value),
+        };
+
+        validate_attribute_value(self.attribute_repository.as_ref(), attribute_id, candidate)
             .await
-            .map_err(|error| AttributeCatalogError::Storage(Box::new(error)))?;
-
-        let Some(attribute) = attribute else {
-            return Ok(None);
-        };
-
-        let kind = match attribute.data_type() {
-            AttributeDataType::Text => AttributeValueKind::Text,
-            AttributeDataType::Number => AttributeValueKind::Number,
-            AttributeDataType::Boolean => AttributeValueKind::Boolean,
-            AttributeDataType::Select | AttributeDataType::MultiSelect => {
-                AttributeValueKind::Options
-            }
-        };
-
-        Ok(Some(AttributeSnapshot {
-            is_active: attribute.status() == AttributeStatus::Active,
-            kind,
-            options: attribute
-                .options()
-                .iter()
-                .map(|option| AttributeOptionSnapshot {
-                    option_id: option.id(),
-                    is_active: option.is_active(),
-                })
-                .collect(),
-        }))
+            .map(|validated| match validated {
+                AttributeValidatedValue::Option(option_id) => {
+                    ValidatedAttributeValue::Option(option_id)
+                }
+                AttributeValidatedValue::FreeValue(value) => {
+                    ValidatedAttributeValue::FreeValue(value)
+                }
+            })
+            .map_err(|error| match error {
+                AttributeValueValidationError::Rejected(rejection) => {
+                    AttributeCatalogError::Rejected(match rejection {
+                        AttributeRejection::AttributeNotFound => {
+                            AttributeValueRejection::AttributeNotFound
+                        }
+                        AttributeRejection::AttributeNotActive => {
+                            AttributeValueRejection::AttributeNotActive
+                        }
+                        AttributeRejection::AttributeOptionNotFound => {
+                            AttributeValueRejection::AttributeOptionNotFound
+                        }
+                        AttributeRejection::AttributeOptionNotActive => {
+                            AttributeValueRejection::AttributeOptionNotActive
+                        }
+                        AttributeRejection::OptionsNotSupported => {
+                            AttributeValueRejection::OptionsNotSupported
+                        }
+                        AttributeRejection::OptionRequired => {
+                            AttributeValueRejection::OptionRequired
+                        }
+                        AttributeRejection::InvalidValue => AttributeValueRejection::InvalidValue,
+                    })
+                }
+                AttributeValueValidationError::Unexpected(error) => {
+                    AttributeCatalogError::Storage(Box::new(error))
+                }
+            })
     }
 }

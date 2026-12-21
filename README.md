@@ -49,11 +49,10 @@ feature (`domain` → `application` → `infrastructure`/`presentation`).
 Cross-feature rules:
 
 - A feature talks to another feature only through a port **defined by
-  the consuming feature** in its `application/ports`, returning snapshot
-  DTOs — never the other feature's domain models or repository ports.
+  the consuming feature** in its `application/ports`, returning validated outcomes — never the other feature's domain models or repository ports.
 - The **providing** feature implements that port in its own
   `infrastructure` (anti-corruption adapter) and translates its domain
-  models into the consumer's snapshots, so provider domain models never
+  models into the consumer's validated outcomes, so provider domain models never
   leak into the consumer feature.
 - Application layers never import another feature's `application` or
   `infrastructure`. The only shared types are value-object IDs
