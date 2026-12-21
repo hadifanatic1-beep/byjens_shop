@@ -3,12 +3,12 @@ use std::collections::HashSet;
 use thiserror::Error;
 
 use crate::features::{
-    attribute::{
-        application::ports::{AttributeRepository, AttributeRepositoryError},
-        domain::{AttributeDataType, AttributeId, AttributeOptionId, AttributeStatus},
-    },
+    attribute::domain::{AttributeId, AttributeOptionId},
     product::{
-        application::dtos::ProductAttributeValueInput,
+        application::{
+            dtos::ProductAttributeValueInput,
+            ports::{AttributeCatalog, AttributeCatalogError, AttributeValueKind},
+        },
         domain::{ProductAttributeValue, ProductError},
     },
 };
@@ -40,22 +40,23 @@ pub enum ProductAttributeValueValidationError {
     Domain(#[from] ProductError),
 
     #[error("Unexpected error while loading attribute")]
-    Unexpected(#[source] AttributeRepositoryError),
+    Unexpected(#[source] AttributeCatalogError),
 }
 
-/// Validates a single attribute value input against the `attribute`
-/// aggregate and builds the domain value.
+/// Validates a single attribute value input against the snapshot returned
+/// by the product-defined `AttributeCatalog` port and builds the domain
+/// value. Product never touches the attribute aggregate itself.
 ///
 /// Rules, in order:
 /// - exactly one of `option_id` / `value` must be present;
 /// - the attribute must exist and be active;
-/// - an option value requires a select-like attribute and an existing,
+/// - an option value requires an options-based attribute and an existing,
 ///   active option of that attribute;
 /// - a free-form value requires a non-option attribute and must match its
-///   data type (`number` must parse as a finite number, `boolean` must be
+///   kind (`number` must parse as a finite number, `boolean` must be
 ///   `true`/`false`; both are stored in normalized form).
 pub(crate) async fn build_product_attribute_value(
-    attribute_repository: &dyn AttributeRepository,
+    attribute_catalog: &dyn AttributeCatalog,
     attribute_id: AttributeId,
     option_id: Option<AttributeOptionId>,
     value: Option<String>,
@@ -64,28 +65,28 @@ pub(crate) async fn build_product_attribute_value(
         return Err(ProductAttributeValueValidationError::InvalidValue);
     }
 
-    let attribute = attribute_repository
-        .find_by_id(attribute_id)
+    let attribute = attribute_catalog
+        .find_attribute(attribute_id)
         .await
         .map_err(ProductAttributeValueValidationError::Unexpected)?
         .ok_or(ProductAttributeValueValidationError::AttributeNotFound)?;
 
-    if attribute.status() != AttributeStatus::Active {
+    if !attribute.is_active {
         return Err(ProductAttributeValueValidationError::AttributeNotActive);
     }
 
     if let Some(option_id) = option_id {
-        if !attribute.data_type().supports_options() {
+        if attribute.kind != AttributeValueKind::Options {
             return Err(ProductAttributeValueValidationError::OptionsNotSupported);
         }
 
         let option = attribute
-            .options()
+            .options
             .iter()
-            .find(|option| option.id() == option_id)
+            .find(|option| option.option_id == option_id)
             .ok_or(ProductAttributeValueValidationError::AttributeOptionNotFound)?;
 
-        if !option.is_active() {
+        if !option.is_active {
             return Err(ProductAttributeValueValidationError::AttributeOptionNotActive);
         }
 
@@ -94,12 +95,12 @@ pub(crate) async fn build_product_attribute_value(
 
     let value = value.expect("exactly one of option_id / value is set");
 
-    if attribute.data_type().supports_options() {
+    if attribute.kind == AttributeValueKind::Options {
         return Err(ProductAttributeValueValidationError::OptionRequired);
     }
 
-    let value = match attribute.data_type() {
-        AttributeDataType::Number => {
+    let value = match attribute.kind {
+        AttributeValueKind::Number => {
             let parsed: f64 = value
                 .trim()
                 .parse()
@@ -111,7 +112,7 @@ pub(crate) async fn build_product_attribute_value(
 
             value
         }
-        AttributeDataType::Boolean => {
+        AttributeValueKind::Boolean => {
             let parsed: bool = value
                 .trim()
                 .to_ascii_lowercase()
@@ -130,7 +131,7 @@ pub(crate) async fn build_product_attribute_value(
 ///
 /// The returned values keep the order of the inputs.
 pub(crate) async fn build_product_attribute_values(
-    attribute_repository: &dyn AttributeRepository,
+    attribute_catalog: &dyn AttributeCatalog,
     inputs: Vec<ProductAttributeValueInput>,
 ) -> Result<Vec<ProductAttributeValue>, ProductAttributeValueValidationError> {
     let mut seen_attribute_ids = HashSet::new();
@@ -145,7 +146,7 @@ pub(crate) async fn build_product_attribute_values(
 
     for input in inputs {
         let value = build_product_attribute_value(
-            attribute_repository,
+            attribute_catalog,
             input.attribute_id,
             input.option_id,
             input.value,

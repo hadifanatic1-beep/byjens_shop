@@ -1,12 +1,8 @@
 use std::sync::Arc;
 
-use crate::features::{
-    attribute::application::ports::AttributeRepository,
-    product::application::{
-        CreateProduct, DeleteProduct, GetProductById, GetProductBySlug, ListProducts,
-        ProductRepository, RemoveProductAttributeValue, SetProductAttributeValue,
-        UpdateProductDetails,
-    },
+use crate::features::product::application::{
+    AttributeCatalog, CreateProduct, DeleteProduct, GetProductById, GetProductBySlug, ListProducts,
+    ProductRepository, RemoveProductAttributeValue, SetProductAttributeValue, UpdateProductDetails,
 };
 
 #[derive(Clone)]
@@ -24,12 +20,12 @@ pub struct ProductState {
 impl ProductState {
     pub fn new(
         repository: Arc<dyn ProductRepository>,
-        attribute_repository: Arc<dyn AttributeRepository>,
+        attribute_catalog: Arc<dyn AttributeCatalog>,
     ) -> Self {
         Self {
             create_product: Arc::new(CreateProduct::new(
                 Arc::clone(&repository),
-                Arc::clone(&attribute_repository),
+                Arc::clone(&attribute_catalog),
             )),
             delete_product: Arc::new(DeleteProduct::new(Arc::clone(&repository))),
             get_product_by_id: Arc::new(GetProductById::new(Arc::clone(&repository))),
@@ -40,7 +36,7 @@ impl ProductState {
             ))),
             set_product_attribute_value: Arc::new(SetProductAttributeValue::new(
                 Arc::clone(&repository),
-                attribute_repository,
+                attribute_catalog,
             )),
             update_product_details: Arc::new(UpdateProductDetails::new(repository)),
         }

@@ -3,33 +3,30 @@ use std::sync::Arc;
 use chrono::Utc;
 use thiserror::Error;
 
-use crate::features::{
-    attribute::application::ports::AttributeRepository,
-    product::{
-        application::{
-            dtos::ProductAttributeValueInput,
-            ports::{ProductRepository, ProductRepositoryError},
-            use_cases::attribute_value_validation::{
-                ProductAttributeValueValidationError, build_product_attribute_values,
-            },
+use crate::features::product::{
+    application::{
+        dtos::ProductAttributeValueInput,
+        ports::{AttributeCatalog, ProductRepository, ProductRepositoryError},
+        use_cases::attribute_value_validation::{
+            ProductAttributeValueValidationError, build_product_attribute_values,
         },
-        domain::{Product, ProductError, ProductId},
     },
+    domain::{Product, ProductError, ProductId},
 };
 
 pub struct CreateProduct {
     repository: Arc<dyn ProductRepository>,
-    attribute_repository: Arc<dyn AttributeRepository>,
+    attribute_catalog: Arc<dyn AttributeCatalog>,
 }
 
 impl CreateProduct {
     pub fn new(
         repository: Arc<dyn ProductRepository>,
-        attribute_repository: Arc<dyn AttributeRepository>,
+        attribute_catalog: Arc<dyn AttributeCatalog>,
     ) -> Self {
         Self {
             repository,
-            attribute_repository,
+            attribute_catalog,
         }
     }
 
@@ -47,7 +44,7 @@ impl CreateProduct {
         )?;
 
         let attribute_values = build_product_attribute_values(
-            self.attribute_repository.as_ref(),
+            self.attribute_catalog.as_ref(),
             command.attribute_values,
         )
         .await?;
@@ -98,37 +95,21 @@ impl From<ProductRepositoryError> for CreateProductError {
 
 #[cfg(test)]
 mod tests {
-    use chrono::Utc;
-
     use super::*;
     use crate::features::{
-        attribute::{
-            application::MockAttributeRepository,
-            domain::{
-                Attribute, AttributeCode, AttributeDataType, AttributeId, AttributeTitleEn,
-                AttributeTitleFa,
-            },
+        attribute::domain::AttributeId,
+        product::application::{
+            MockAttributeCatalog, MockProductRepository,
+            ports::{AttributeSnapshot, AttributeValueKind, ProductRepositoryError},
         },
-        product::application::{MockProductRepository, ports::ProductRepositoryError},
     };
 
-    fn text_attribute(id: AttributeId) -> Attribute {
-        let now = Utc::now();
-        let attribute = Attribute::create(
-            id,
-            AttributeCode::new("warranty").unwrap(),
-            AttributeTitleFa::new("گارانتی").unwrap(),
-            AttributeTitleEn::new("Warranty").unwrap(),
-            None,
-            AttributeDataType::Text,
-            None,
-            now,
-        )
-        .unwrap();
-
-        let mut attribute = attribute;
-        attribute.activate(now).unwrap();
-        attribute
+    fn text_snapshot() -> AttributeSnapshot {
+        AttributeSnapshot {
+            is_active: true,
+            kind: AttributeValueKind::Text,
+            options: Vec::new(),
+        }
     }
 
     fn command(attribute_values: Vec<ProductAttributeValueInput>) -> CreateProductCommand {
@@ -144,14 +125,14 @@ mod tests {
     #[tokio::test]
     async fn should_create_product_without_attribute_values() {
         let mut repository = MockProductRepository::new();
-        let attribute_repository = MockAttributeRepository::new();
+        let attribute_catalog = MockAttributeCatalog::new();
 
         repository.expect_insert().times(1).returning(|product| {
             assert!(product.attribute_values().is_empty());
             Ok(())
         });
 
-        let use_case = CreateProduct::new(Arc::new(repository), Arc::new(attribute_repository));
+        let use_case = CreateProduct::new(Arc::new(repository), Arc::new(attribute_catalog));
 
         let result = use_case.execute(command(Vec::new())).await;
 
@@ -161,13 +142,13 @@ mod tests {
     #[tokio::test]
     async fn should_create_product_with_validated_attribute_values() {
         let attribute_id = AttributeId::new();
-        let attribute = text_attribute(attribute_id);
+        let attribute = text_snapshot();
 
         let mut repository = MockProductRepository::new();
-        let mut attribute_repository = MockAttributeRepository::new();
+        let mut attribute_catalog = MockAttributeCatalog::new();
 
-        attribute_repository
-            .expect_find_by_id()
+        attribute_catalog
+            .expect_find_attribute()
             .times(1)
             .returning(move |_| Ok(Some(attribute.clone())));
 
@@ -180,7 +161,7 @@ mod tests {
             Ok(())
         });
 
-        let use_case = CreateProduct::new(Arc::new(repository), Arc::new(attribute_repository));
+        let use_case = CreateProduct::new(Arc::new(repository), Arc::new(attribute_catalog));
 
         let result = use_case
             .execute(command(vec![ProductAttributeValueInput::with_value(
@@ -195,14 +176,14 @@ mod tests {
     #[tokio::test]
     async fn should_return_attribute_not_found_when_attribute_does_not_exist() {
         let repository = MockProductRepository::new();
-        let mut attribute_repository = MockAttributeRepository::new();
+        let mut attribute_catalog = MockAttributeCatalog::new();
 
-        attribute_repository
-            .expect_find_by_id()
+        attribute_catalog
+            .expect_find_attribute()
             .times(1)
             .returning(|_| Ok(None));
 
-        let use_case = CreateProduct::new(Arc::new(repository), Arc::new(attribute_repository));
+        let use_case = CreateProduct::new(Arc::new(repository), Arc::new(attribute_catalog));
 
         let attribute_id = AttributeId::new();
         let result = use_case
@@ -223,14 +204,14 @@ mod tests {
     #[tokio::test]
     async fn should_return_duplicate_slug_when_slug_already_exists() {
         let mut repository = MockProductRepository::new();
-        let attribute_repository = MockAttributeRepository::new();
+        let attribute_catalog = MockAttributeCatalog::new();
 
         repository
             .expect_insert()
             .times(1)
             .returning(|_| Err(ProductRepositoryError::DuplicateSlug));
 
-        let use_case = CreateProduct::new(Arc::new(repository), Arc::new(attribute_repository));
+        let use_case = CreateProduct::new(Arc::new(repository), Arc::new(attribute_catalog));
 
         let result = use_case.execute(command(Vec::new())).await;
 
