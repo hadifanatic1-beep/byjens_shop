@@ -13,6 +13,15 @@ pub enum ProductError {
     #[error(transparent)]
     Slug(#[from] ProductSlugError),
 
+    #[error("Product description cannot exceed {max} characters")]
+    DescriptionTooLong { max: usize },
+
+    #[error("Attribute value cannot exceed {max} characters")]
+    AttributeValueTooLong { max: usize },
+
+    #[error("attribute value must have exactly one of an option or a free-form value")]
+    InvalidAttributeValue,
+
     #[error("attribute value already exists for this product")]
     DuplicateAttributeValue,
 

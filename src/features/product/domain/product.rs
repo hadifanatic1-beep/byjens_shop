@@ -1,6 +1,9 @@
 use chrono::{DateTime, Utc};
 
-use crate::features::attribute::domain::value_objects::AttributeId;
+use crate::features::{
+    attribute::domain::value_objects::AttributeId,
+    product::constraints::PRODUCT_DESCRIPTION_MAX_LENGTH,
+};
 
 use super::{
     error::ProductError,
@@ -35,7 +38,7 @@ impl Product {
             title_fa: ProductTitleFa::new(title_fa)?,
             title_en: ProductTitleEn::new(title_en)?,
             slug: ProductSlug::new(slug)?,
-            description,
+            description: Self::normalize_description(description)?,
             attribute_values: Vec::new(),
             created_at: now,
             updated_at: now,
@@ -90,8 +93,14 @@ impl Product {
     }
 
     /// Changes the product description.
-    pub fn change_description(&mut self, description: Option<String>) {
-        self.description = description;
+    ///
+    /// The description is normalized the same way as on creation: it is
+    /// trimmed, a blank description becomes `None`, and descriptions longer
+    /// than the allowed maximum are rejected.
+    pub fn change_description(&mut self, description: Option<String>) -> Result<(), ProductError> {
+        self.description = Self::normalize_description(description)?;
+
+        Ok(())
     }
 
     /// Adds an attribute value.
@@ -130,6 +139,20 @@ impl Product {
         *slot = value;
 
         Ok(())
+    }
+
+    /// Sets the value of an attribute, adding it when the attribute is not
+    /// set on this product yet and replacing the existing value otherwise.
+    pub fn set_attribute_value(&mut self, value: ProductAttributeValue) {
+        if let Some(slot) = self
+            .attribute_values
+            .iter_mut()
+            .find(|existing| existing.attribute_id() == value.attribute_id())
+        {
+            *slot = value;
+        } else {
+            self.attribute_values.push(value);
+        }
     }
 
     /// Removes the value of the given attribute.
@@ -181,5 +204,22 @@ impl Product {
 
     pub fn updated_at(&self) -> DateTime<Utc> {
         self.updated_at
+    }
+
+    fn normalize_description(description: Option<String>) -> Result<Option<String>, ProductError> {
+        let description = description
+            .map(|value| value.trim().to_owned())
+            .filter(|value| !value.is_empty());
+
+        if description
+            .as_ref()
+            .is_some_and(|value| value.chars().count() > PRODUCT_DESCRIPTION_MAX_LENGTH)
+        {
+            return Err(ProductError::DescriptionTooLong {
+                max: PRODUCT_DESCRIPTION_MAX_LENGTH,
+            });
+        }
+
+        Ok(description)
     }
 }

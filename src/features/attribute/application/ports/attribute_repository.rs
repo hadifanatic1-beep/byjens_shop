@@ -1,4 +1,5 @@
 use chrono::{DateTime, Utc};
+use mockall::automock;
 
 use crate::features::attribute::domain::{
     Attribute, AttributeCode, AttributeError, AttributeId, AttributeOptionId,
@@ -28,6 +29,7 @@ pub enum AttributeRepositoryError {
     Storage(#[source] Box<dyn std::error::Error + Send + Sync>),
 }
 
+#[automock]
 #[async_trait::async_trait]
 pub trait AttributeRepository: Send + Sync {
     async fn insert(&self, attribute: Attribute) -> Result<(), AttributeRepositoryError>;

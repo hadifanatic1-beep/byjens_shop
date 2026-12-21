@@ -1,0 +1,79 @@
+# byjens_shop
+
+A shop backend built with Axum + Diesel (async, PostgreSQL), structured as
+feature modules with clean architecture layers
+(`domain → application → infrastructure → presentation`):
+
+- `category` — hierarchical categories (tree, children, subtree, move, reorder)
+- `attribute` — product attributes and their options (draft/active/archived lifecycle)
+- `product` — products with attribute values
+
+## Running
+
+```bash
+docker compose up -d                      # PostgreSQL on localhost:5432
+cp .env.example .env                      # or export DATABASE_URL (see below)
+diesel migration run
+cargo run                                 # http://127.0.0.1:3000
+```
+
+Environment variables:
+
+| Variable         | Required | Default             |
+| ---------------- | -------- | ------------------- |
+| `DATABASE_URL`   | yes      | —                   |
+| `SERVER_ADDRESS` | no       | `127.0.0.1:3000`    |
+
+Example `.env`:
+
+```dotenv
+DATABASE_URL=postgres://byjens_shop:44561584a@localhost:5432/byjens_shop
+```
+
+## Tests
+
+```bash
+cargo test                                        # unit tests (domain, use cases, requests)
+TEST_DATABASE_URL=postgres://byjens_shop:44561584a@localhost:5432/byjens_shop_test \
+  cargo test --test category_repository --test product_repository
+```
+
+Integration tests expect a migrated `byjens_shop_test` database (see
+`tests/common/database.rs`) and clean up the rows they create.
+
+## Products
+
+| Method   | Path                                        | Description                                        |
+| -------- | ------------------------------------------- | -------------------------------------------------- |
+| `POST`   | `/products`                                 | Create a product (optionally with attribute values) |
+| `GET`    | `/products?page=1&per_page=20`              | Paginated product list                              |
+| `GET`    | `/products/{id}`                            | Get a product by id                                 |
+| `GET`    | `/products/slug/{slug}`                     | Get a product by slug                               |
+| `PATCH`  | `/products/{id}`                            | Update product details                              |
+| `DELETE` | `/products/{id}`                            | Delete a product (attribute values cascade)         |
+| `PUT`    | `/products/{id}/attributes/{attribute_id}`  | Set an attribute value (option or free-form)        |
+| `DELETE` | `/products/{id}/attributes/{attribute_id}`  | Remove an attribute value                           |
+
+Create a product with attribute values:
+
+```bash
+curl -X POST http://127.0.0.1:3000/products \
+  -H 'content-type: application/json' \
+  -d '{
+    "title_fa": "گوشی هوشمند",
+    "title_en": "Smartphone",
+    "slug": "smartphone",
+    "description": "A smartphone",
+    "attribute_values": [
+      { "attribute_id": "<color-attribute-id>", "option_id": "<red-option-id>" },
+      { "attribute_id": "<warranty-attribute-id>", "value": "18 months warranty" }
+    ]
+  }'
+```
+
+Attribute values are validated against the `attribute` feature: the
+attribute must be **active**, an `option_id` must belong to the attribute
+and be active (select-like attributes), and a free-form `value` must match
+the attribute data type (`number` values must be numeric, `boolean` values
+must be `true`/`false`). Exactly one of `option_id` / `value` is required,
+and each attribute can have at most one value per product.
