@@ -1,4 +1,4 @@
-pub mod attribute_values;
+pub mod contracts;
 pub mod database;
 pub mod http;
 pub mod macros;

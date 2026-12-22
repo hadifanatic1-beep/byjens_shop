@@ -1,12 +1,12 @@
+pub mod field_value;
 pub mod nullable;
 pub mod optional;
 pub mod required;
-pub mod traits;
 
+pub use field_value::FieldValue;
 pub use nullable::Nullable;
 pub use optional::Optional;
 pub use required::Required;
-pub use traits::field_value::FieldValue;
 
 pub type NullableField<T> = Nullable<T>;
 pub type OptionalField<T> = Optional<T>;

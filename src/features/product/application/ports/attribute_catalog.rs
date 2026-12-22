@@ -4,7 +4,7 @@ use thiserror::Error;
 
 use crate::{
     features::attribute::domain::AttributeId,
-    shared::attribute_values::{
+    shared::contracts::{
         AttributeValueCandidate, AttributeValueRejection, ValidatedAttributeValue,
     },
 };
@@ -25,7 +25,7 @@ pub enum AttributeCatalogError {
 /// rules concerning attributes and their options live behind this
 /// port in the attribute feature. The contract models (candidate,
 /// validated value, rejection) are shared application models defined
-/// once in `shared::attribute_values`, so product depends on neither
+/// once in `shared::contracts`, so product depends on neither
 /// the `Attribute` aggregate nor the attribute repository port.
 #[automock]
 #[async_trait]

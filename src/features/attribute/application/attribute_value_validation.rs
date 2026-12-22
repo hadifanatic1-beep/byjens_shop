@@ -5,7 +5,7 @@ use crate::{
         application::ports::{AttributeRepository, AttributeRepositoryError},
         domain::{AttributeDataType, AttributeId, AttributeStatus},
     },
-    shared::attribute_values::{
+    shared::contracts::{
         AttributeValueCandidate, AttributeValueRejection, ValidatedAttributeValue,
     },
 };

@@ -11,7 +11,7 @@ use crate::{
     },
     shared::{
         http::request::fields::{FieldValue, NullableField},
-        validation::patterns::SLUG_REGEX,
+        validation::SLUG_REGEX,
     },
 };
 
