@@ -1,19 +1,16 @@
-use axum::{
-    Json,
-    extract::{Path, State},
-};
+use axum::{Json, extract::State};
 use uuid::Uuid;
 
 use crate::{
     features::category::{
         domain::CategoryId, presentation::responses::CategoryTreeResponse, state::CategoryState,
     },
-    shared::http::{error::ApiError, response::ApiResponse},
+    shared::http::{error::ApiError, extractors::ApiPath, response::ApiResponse},
 };
 
 pub async fn get_category_subtree(
     State(state): State<CategoryState>,
-    Path(root_id): Path<Uuid>,
+    ApiPath(root_id): ApiPath<Uuid>,
 ) -> Result<Json<ApiResponse<CategoryTreeResponse>>, ApiError> {
     let root_id = CategoryId::from_uuid(root_id);
 

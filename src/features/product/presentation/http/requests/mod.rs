@@ -1,10 +1,12 @@
 mod create_product_request;
+mod list_products_query;
 mod product_attribute_value_request;
 mod request_validations;
 mod set_product_attribute_value_request;
 mod update_product_details_request;
 
 pub use create_product_request::CreateProductRequest;
+pub use list_products_query::ListProductsQuery;
 pub use product_attribute_value_request::ProductAttributeValueRequest;
 pub use set_product_attribute_value_request::SetProductAttributeValueRequest;
 pub use update_product_details_request::UpdateProductDetailsRequest;

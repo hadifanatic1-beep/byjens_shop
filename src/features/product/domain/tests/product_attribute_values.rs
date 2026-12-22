@@ -1,8 +1,8 @@
 use chrono::{TimeZone, Utc};
 
-use crate::features::{
-    attribute::domain::{AttributeId, AttributeOptionId},
-    product::domain::{Product, ProductAttributeValue, ProductError, ProductId},
+use crate::{
+    features::product::domain::{Product, ProductAttributeValue, ProductError, ProductId},
+    shared::kernel::{AttributeId, AttributeOptionId},
 };
 
 fn now() -> chrono::DateTime<Utc> {

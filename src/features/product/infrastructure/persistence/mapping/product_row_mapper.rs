@@ -1,8 +1,7 @@
 use std::collections::{HashMap, HashSet};
 
-use crate::features::{
-    attribute::domain::{AttributeId, AttributeOptionId},
-    product::{
+use crate::{
+    features::product::{
         application::ports::ProductRepositoryError,
         constraints::PRODUCT_DESCRIPTION_MAX_LENGTH,
         domain::{
@@ -10,6 +9,7 @@ use crate::features::{
         },
         infrastructure::persistence::models::{ProductAttributeValueRow, ProductRow},
     },
+    shared::kernel::{AttributeId, AttributeOptionId},
 };
 
 impl TryFrom<ProductAttributeValueRow> for ProductAttributeValue {

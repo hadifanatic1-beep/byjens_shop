@@ -1,5 +1,4 @@
 use axum::{Json, extract::State, http::StatusCode};
-use garde::Validate;
 
 use crate::{
     features::product::{
@@ -7,17 +6,13 @@ use crate::{
         presentation::{requests::CreateProductRequest, responses::ProductResponse},
         state::ProductState,
     },
-    shared::http::{error::ApiError, response::ApiResponse},
+    shared::http::{error::ApiError, extractors::ValidatedJson, response::ApiResponse},
 };
 
 pub async fn create_product(
     State(state): State<ProductState>,
-    Json(request): Json<CreateProductRequest>,
+    ValidatedJson(request): ValidatedJson<CreateProductRequest>,
 ) -> Result<(StatusCode, Json<ApiResponse<ProductResponse>>), ApiError> {
-    request
-        .validate()
-        .map_err(|error| ApiError::unprocessable_entity("VALIDATION_ERROR", error.to_string()))?;
-
     let command = CreateProductCommand::from(request);
 
     let id = state.create_product.execute(command).await?;

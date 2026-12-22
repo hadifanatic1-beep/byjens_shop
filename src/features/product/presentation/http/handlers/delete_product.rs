@@ -1,17 +1,14 @@
-use axum::{
-    extract::{Path, State},
-    http::StatusCode,
-};
+use axum::{extract::State, http::StatusCode};
 use uuid::Uuid;
 
 use crate::{
     features::product::{domain::ProductId, state::ProductState},
-    shared::http::error::ApiError,
+    shared::http::{error::ApiError, extractors::ApiPath},
 };
 
 pub async fn delete_product(
     State(state): State<ProductState>,
-    Path(id): Path<Uuid>,
+    ApiPath(id): ApiPath<Uuid>,
 ) -> Result<StatusCode, ApiError> {
     let product_id = ProductId::from_uuid(id);
 

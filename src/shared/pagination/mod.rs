@@ -1,5 +1,5 @@
+mod page;
 mod paginated_result;
-mod pagination;
 
+pub use page::Pagination;
 pub use paginated_result::PaginatedResult;
-pub use pagination::Pagination;

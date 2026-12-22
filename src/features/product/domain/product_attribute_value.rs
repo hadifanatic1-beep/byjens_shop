@@ -1,6 +1,6 @@
 use crate::{
-    features::attribute::domain::value_objects::{AttributeId, AttributeOptionId},
     features::product::constraints::PRODUCT_ATTRIBUTE_VALUE_MAX_LENGTH,
+    shared::kernel::{AttributeId, AttributeOptionId},
 };
 
 use super::error::ProductError;

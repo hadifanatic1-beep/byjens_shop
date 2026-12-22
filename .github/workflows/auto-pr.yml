@@ -1,0 +1,26 @@
+name: Auto Pull Request
+
+on:
+  push:
+    branches:
+      - development
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  create-pr:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Create or Update PR
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh pr create \
+            --base main \
+            --head development \
+            --title "Development → Main" \
+            --body "Automated pull request from development to main." \
+            || echo "Pull request already exists."

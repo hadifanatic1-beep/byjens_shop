@@ -1,8 +1,4 @@
-use axum::{
-    Json,
-    extract::{Path, State},
-};
-use garde::Validate;
+use axum::{Json, extract::State};
 use uuid::Uuid;
 
 use crate::{
@@ -11,18 +7,18 @@ use crate::{
         presentation::{requests::UpdateProductDetailsRequest, responses::ProductResponse},
         state::ProductState,
     },
-    shared::http::{error::ApiError, response::ApiResponse},
+    shared::http::{
+        error::ApiError,
+        extractors::{ApiPath, ValidatedJson},
+        response::ApiResponse,
+    },
 };
 
 pub async fn update_product_details(
     State(state): State<ProductState>,
-    Path(id): Path<Uuid>,
-    Json(request): Json<UpdateProductDetailsRequest>,
+    ApiPath(id): ApiPath<Uuid>,
+    ValidatedJson(request): ValidatedJson<UpdateProductDetailsRequest>,
 ) -> Result<Json<ApiResponse<ProductResponse>>, ApiError> {
-    request
-        .validate()
-        .map_err(|error| ApiError::unprocessable_entity("VALIDATION_ERROR", error.to_string()))?;
-
     let command = UpdateProductDetailsCommand::from((id, request));
 
     let product = state.update_product_details.execute(command).await?;

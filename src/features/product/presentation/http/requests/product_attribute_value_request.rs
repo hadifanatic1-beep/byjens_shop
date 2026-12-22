@@ -1,9 +1,9 @@
 use serde::Deserialize;
 use uuid::Uuid;
 
-use crate::features::{
-    attribute::domain::{AttributeId, AttributeOptionId},
-    product::application::ProductAttributeValueInput,
+use crate::{
+    features::product::application::ProductAttributeValueInput,
+    shared::kernel::{AttributeId, AttributeOptionId},
 };
 
 #[derive(Debug, Deserialize)]

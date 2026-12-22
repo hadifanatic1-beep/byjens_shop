@@ -2,12 +2,12 @@ use std::sync::Arc;
 
 use thiserror::Error;
 
-use crate::features::{
-    attribute::domain::AttributeId,
-    product::{
+use crate::{
+    features::product::{
         application::ports::{ProductRepository, ProductRepositoryError},
         domain::{Product, ProductError, ProductId},
     },
+    shared::kernel::AttributeId,
 };
 
 pub struct RemoveProductAttributeValue {

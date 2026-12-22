@@ -1,18 +1,14 @@
-use axum::{
-    extract::{Path, State},
-    http::StatusCode,
-};
-
+use axum::{extract::State, http::StatusCode};
 use uuid::Uuid;
 
 use crate::{
     features::category::{domain::CategoryId, state::CategoryState},
-    shared::http::error::ApiError,
+    shared::http::{error::ApiError, extractors::ApiPath},
 };
 
 pub async fn delete_category(
     State(state): State<CategoryState>,
-    Path(id): Path<Uuid>,
+    ApiPath(id): ApiPath<Uuid>,
 ) -> Result<StatusCode, ApiError> {
     let category_id = CategoryId::from_uuid(id);
 

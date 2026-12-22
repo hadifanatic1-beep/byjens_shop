@@ -1,24 +1,8 @@
-use uuid::Uuid;
+//! Re-export of the shared-kernel `AttributeId`.
+//!
+//! The identity lives in `shared::kernel` because other features (such
+//! as `product`) reference attributes by id without depending on the
+//! `attribute` feature. Keeping the re-export here preserves the
+//! domain path `features::attribute::domain::AttributeId`.
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct AttributeId(Uuid);
-
-impl AttributeId {
-    pub fn new() -> Self {
-        Self(Uuid::new_v4())
-    }
-
-    pub const fn from_uuid(value: Uuid) -> Self {
-        Self(value)
-    }
-
-    pub const fn value(self) -> Uuid {
-        self.0
-    }
-}
-
-impl Default for AttributeId {
-    fn default() -> Self {
-        Self::new()
-    }
-}
+pub use crate::shared::kernel::AttributeId;
