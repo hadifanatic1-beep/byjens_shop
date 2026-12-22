@@ -1,7 +1,7 @@
 use garde::Validate;
 use serde::Deserialize;
 
-use crate::shared::http::request::fields::{NullableField, OptionalField};
+use crate::shared::http::fields::{NullableField, OptionalField};
 
 #[derive(Debug, Default, Deserialize, Validate)]
 #[serde(default)]

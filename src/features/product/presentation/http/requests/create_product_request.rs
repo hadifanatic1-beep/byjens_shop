@@ -12,15 +12,12 @@ use crate::{
             },
         },
     },
-    shared::http::request::fields::NullableField,
+    shared::http::fields::NullableField,
 };
 
 impl From<CreateProductRequest> for CreateProductCommand {
     fn from(request: CreateProductRequest) -> Self {
-        let description = match request.description {
-            NullableField::Missing | NullableField::Null => None,
-            NullableField::Value(value) => Some(value),
-        };
+        let description = request.description.into_option();
 
         Self {
             title_fa: request.title_fa,

@@ -10,10 +10,13 @@ use crate::{
         },
         state::AttributeState,
     },
-    shared::http::{
-        error::ApiError,
-        extractors::{ApiPath, ValidatedJson},
-        response::ApiResponse,
+    shared::{
+        http::{
+            error::ApiError,
+            extractors::{ApiPath, ValidatedJson},
+            response::ApiResponse,
+        },
+        patch::FieldPatch,
     },
 };
 
@@ -38,7 +41,7 @@ pub async fn update_attribute_details(
         id: attribute_id,
         title_fa: request.title_fa.into_option(),
         title_en: request.title_en.into_option(),
-        description: request.description.into_patch(),
+        description: FieldPatch::from(request.description),
     };
 
     state.update_attribute_details.execute(command).await?;

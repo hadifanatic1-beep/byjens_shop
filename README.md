@@ -65,7 +65,7 @@ Cross-feature rules:
   feature re-exports them from its domain, so `product` depends on the
   kernel, never on the `attribute` feature.
 - Application layers are transport-agnostic: they never touch
-  `shared::http`. PATCH intent travels as `shared::application::patch::FieldPatch`
+  `shared::http`. PATCH intent travels as `shared::patch::FieldPatch`
   (`Unchanged` / `Clear` / `Set`), and presentation converts its wire
   representation (`NullableField`) into it.
 - HTTP handlers use the shared extractors (`ValidatedJson`,

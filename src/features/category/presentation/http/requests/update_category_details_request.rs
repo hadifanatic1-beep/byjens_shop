@@ -12,40 +12,19 @@ use crate::{
         },
     },
     shared::{
-        application::patch::FieldPatch,
-        http::request::fields::{NullableField, OptionalField},
+        http::fields::{NullableField, OptionalField},
+        patch::FieldPatch,
     },
 };
 
 impl From<(Uuid, UpdateCategoryDetailsRequest)> for UpdateCategoryDetailsCommand {
     fn from((id, request): (Uuid, UpdateCategoryDetailsRequest)) -> Self {
-        let title_fa = match request.title_fa {
-            OptionalField::Missing => None,
-            OptionalField::Value(value) => Some(value),
-        };
-
-        let title_en = match request.title_en {
-            OptionalField::Missing => None,
-            OptionalField::Value(value) => Some(value),
-        };
-
-        let slug = match request.slug {
-            OptionalField::Missing => None,
-            OptionalField::Value(value) => Some(value),
-        };
-
-        let description = match request.description {
-            NullableField::Missing => FieldPatch::Unchanged,
-            NullableField::Null => FieldPatch::Clear,
-            NullableField::Value(value) => FieldPatch::Set(value),
-        };
-
         Self {
             id: CategoryId::from_uuid(id),
-            title_fa,
-            title_en,
-            slug,
-            description,
+            title_fa: request.title_fa.into_option(),
+            title_en: request.title_en.into_option(),
+            slug: request.slug.into_option(),
+            description: FieldPatch::from(request.description),
         }
     }
 }

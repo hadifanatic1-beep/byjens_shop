@@ -2,16 +2,19 @@ use std::sync::Arc;
 
 use chrono::Utc;
 
-use crate::features::attribute::{
-    application::ports::{AttributeRepository, AttributeRepositoryError},
-    domain::{AttributeError, AttributeId, AttributeTitleEn, AttributeTitleFa},
+use crate::{
+    features::attribute::{
+        application::ports::{AttributeRepository, AttributeRepositoryError},
+        domain::{AttributeError, AttributeId, AttributeTitleEn, AttributeTitleFa},
+    },
+    shared::patch::FieldPatch,
 };
 
 pub struct UpdateAttributeDetailsCommand {
     pub id: AttributeId,
     pub title_fa: Option<String>,
     pub title_en: Option<String>,
-    pub description: Option<Option<String>>,
+    pub description: FieldPatch<String>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -59,7 +62,7 @@ impl UpdateAttributeDetails {
 
         let now = Utc::now();
 
-        attribute.update_details(title_fa, title_en, command.description, now)?;
+        attribute.update_details(title_fa, title_en, command.description.into_change(), now)?;
 
         self.repository.update(attribute).await?;
 

@@ -7,7 +7,7 @@ use crate::{
         application::ports::{ProductRepository, ProductRepositoryError},
         domain::{Product, ProductError, ProductId},
     },
-    shared::application::patch::FieldPatch,
+    shared::patch::FieldPatch,
 };
 
 pub struct UpdateProductDetails {
