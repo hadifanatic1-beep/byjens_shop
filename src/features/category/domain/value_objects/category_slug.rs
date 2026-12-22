@@ -3,7 +3,7 @@ use std::fmt;
 use thiserror::Error;
 
 use crate::features::category::constraints::CATEGORY_SLUG_MAX_LENGTH;
-use crate::shared::validation::patterns::SLUG_REGEX;
+use crate::shared::validation::SLUG_REGEX;
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct CategorySlug(String);

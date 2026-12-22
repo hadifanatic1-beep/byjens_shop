@@ -1,7 +1,7 @@
 mod attribute_catalog;
 mod product_repository;
 
-pub use crate::shared::attribute_values::{
+pub use crate::shared::contracts::{
     AttributeValueCandidate, AttributeValueRejection, ValidatedAttributeValue,
 };
 pub use attribute_catalog::{AttributeCatalog, AttributeCatalogError};

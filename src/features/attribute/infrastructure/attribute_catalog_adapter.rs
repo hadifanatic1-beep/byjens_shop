@@ -15,7 +15,7 @@ use crate::{
         },
         product::application::ports::{AttributeCatalog, AttributeCatalogError},
     },
-    shared::attribute_values::{AttributeValueCandidate, ValidatedAttributeValue},
+    shared::contracts::{AttributeValueCandidate, ValidatedAttributeValue},
 };
 
 /// Implements the product-defined `AttributeCatalog` port on the
@@ -23,7 +23,7 @@ use crate::{
 ///
 /// Chain: product port → this adapter → attribute repository port,
 /// with all decisions made by the attribute application's validator.
-/// The contract models are shared (`shared::attribute_values`), so
+/// The contract models are shared (`shared::contracts`), so
 /// this adapter only maps the validator's error channel onto the
 /// port's error type — it performs no validation itself.
 pub struct AttributeCatalogAdapter {
