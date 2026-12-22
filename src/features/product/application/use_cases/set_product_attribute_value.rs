@@ -137,7 +137,7 @@ mod tests {
             .expect_validate_attribute_value()
             .with(eq(attribute_id), always())
             .times(1)
-            .returning(move |_, _| Ok(ValidatedAttributeValue::Option(option_id)));
+            .returning(move |_, _| Ok(ValidatedAttributeValue::OptionValue(option_id)));
 
         repository
             .expect_update()
@@ -187,7 +187,7 @@ mod tests {
         attribute_catalog
             .expect_validate_attribute_value()
             .times(1)
-            .returning(move |_, _| Ok(ValidatedAttributeValue::Option(option_id)));
+            .returning(move |_, _| Ok(ValidatedAttributeValue::OptionValue(option_id)));
 
         repository
             .expect_update()
@@ -349,7 +349,7 @@ mod tests {
         attribute_catalog
             .expect_validate_attribute_value()
             .times(1)
-            .returning(move |_, _| Ok(ValidatedAttributeValue::Option(option_id)));
+            .returning(move |_, _| Ok(ValidatedAttributeValue::OptionValue(option_id)));
 
         repository
             .expect_update()

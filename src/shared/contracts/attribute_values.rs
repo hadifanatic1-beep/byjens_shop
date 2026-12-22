@@ -2,24 +2,25 @@ use thiserror::Error;
 
 use crate::shared::kernel::AttributeOptionId;
 
-/// Shared application models for attribute-value validation.
+/// Contract types for attribute-value validation between the
+/// `product` and `attribute` features.
 ///
-/// These types are the contract between the product-defined
-/// `AttributeCatalog` port and the attribute feature that implements
-/// it. They are defined once here, in the shared kernel, so neither
-/// feature's application layer depends on the other feature's
-/// application layer: product depends on this contract, and the
-/// attribute side answers through it.
+/// These types are the data contract of the product-defined
+/// `AttributeCatalog` port: product depends on this contract, and
+/// the attribute feature implements the port against it. They live
+/// here, in `shared::contracts`, defined once, so neither feature's
+/// application layer depends on the other feature's application
+/// layer.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AttributeValueCandidate {
-    Option(AttributeOptionId),
+    OptionValue(AttributeOptionId),
     FreeValue(String),
 }
 
 /// A value that passed validation, in normalized form.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ValidatedAttributeValue {
-    Option(AttributeOptionId),
+    OptionValue(AttributeOptionId),
     FreeValue(String),
 }
 
