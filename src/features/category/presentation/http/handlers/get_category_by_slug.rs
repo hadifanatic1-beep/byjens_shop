@@ -12,7 +12,7 @@ pub async fn get_category_by_slug(
     ApiPath(slug): ApiPath<String>,
 ) -> Result<Json<ApiResponse<CategoryResponse>>, ApiError> {
     let slug = CategorySlug::new(slug)
-        .map_err(|error| ApiError::unprocessable_entity("VALIDATION_ERROR", error))?;
+        .map_err(|error| ApiError::unprocessable_entity("VALIDATION_ERROR", error.to_string()))?;
 
     let category = state.get_category_by_slug.execute(slug).await?;
 
