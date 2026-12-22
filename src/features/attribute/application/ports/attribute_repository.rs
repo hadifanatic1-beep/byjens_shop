@@ -13,6 +13,9 @@ pub enum AttributeRepositoryError {
     #[error("Attribute was not found")]
     NotFound,
 
+    #[error("Attribute was modified concurrently")]
+    Conflict,
+
     #[error("Duplicate attribute option code")]
     DuplicateOptionCode,
 
@@ -52,5 +55,9 @@ pub trait AttributeRepository: Send + Sync {
         now: DateTime<Utc>,
     ) -> Result<(), AttributeRepositoryError>;
 
-    async fn update(&self, attribute: Attribute) -> Result<Attribute, AttributeRepositoryError>;
+    async fn update(
+        &self,
+        attribute: Attribute,
+        expected_updated_at: chrono::DateTime<chrono::Utc>,
+    ) -> Result<Attribute, AttributeRepositoryError>;
 }

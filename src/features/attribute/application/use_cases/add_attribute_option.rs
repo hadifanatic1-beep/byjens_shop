@@ -66,9 +66,12 @@ impl AddAttributeOption {
 
         let option_id = AttributeOptionId::new();
 
+        let expected_updated_at = attribute.updated_at();
         attribute.add_option(option_id, code, title_fa, title_en, Utc::now())?;
 
-        self.repository.update(attribute).await?;
+        self.repository
+            .update(attribute, expected_updated_at)
+            .await?;
 
         Ok(option_id)
     }

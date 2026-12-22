@@ -45,9 +45,12 @@ impl DeactivateAttributeOption {
             .await?
             .ok_or(DeactivateAttributeOptionError::AttributeNotFound)?;
 
+        let expected_updated_at = attribute.updated_at();
         attribute.deactivate_option(command.option_id, Utc::now())?;
 
-        self.repository.update(attribute).await?;
+        self.repository
+            .update(attribute, expected_updated_at)
+            .await?;
 
         Ok(())
     }

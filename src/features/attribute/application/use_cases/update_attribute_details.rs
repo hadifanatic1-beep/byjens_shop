@@ -60,11 +60,14 @@ impl UpdateAttributeDetails {
             .transpose()
             .map_err(AttributeError::from)?;
 
+        let expected_updated_at = attribute.updated_at();
         let now = Utc::now();
 
         attribute.update_details(title_fa, title_en, command.description.into_change(), now)?;
 
-        self.repository.update(attribute).await?;
+        self.repository
+            .update(attribute, expected_updated_at)
+            .await?;
 
         Ok(())
     }

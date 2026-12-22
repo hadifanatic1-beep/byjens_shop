@@ -52,6 +52,11 @@ impl From<AttributeRepositoryError> for ApiError {
                 Self::not_found("ATTRIBUTE_NOT_FOUND", ATTRIBUTE_NOT_FOUND_DETAIL)
             }
 
+            AttributeRepositoryError::Conflict => Self::conflict(
+                "ATTRIBUTE_CONCURRENTLY_MODIFIED",
+                "The attribute changed while this request was being processed; reload it and retry",
+            ),
+
             AttributeRepositoryError::Domain(source) => source.into(),
 
             other @ (AttributeRepositoryError::InvalidStoredData(_)

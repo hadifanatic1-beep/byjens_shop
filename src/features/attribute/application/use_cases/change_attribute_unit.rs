@@ -48,9 +48,12 @@ impl ChangeAttributeUnit {
             .transpose()
             .map_err(AttributeError::from)?;
 
+        let expected_updated_at = attribute.updated_at();
         attribute.change_unit(unit, Utc::now())?;
 
-        self.repository.update(attribute).await?;
+        self.repository
+            .update(attribute, expected_updated_at)
+            .await?;
 
         Ok(())
     }
