@@ -5,7 +5,7 @@ use crate::{
         application::{CategoryRepository, CategoryRepositoryError},
         domain::{Category, CategoryError, CategoryId, CategoryUpdate},
     },
-    shared::application::patch::FieldPatch,
+    shared::patch::FieldPatch,
 };
 
 pub struct UpdateCategoryDetails {

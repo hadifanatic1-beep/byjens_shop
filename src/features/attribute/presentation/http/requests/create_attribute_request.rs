@@ -1,7 +1,7 @@
 use garde::Validate;
 use serde::Deserialize;
 
-use crate::shared::http::request::fields::NullableField;
+use crate::shared::http::fields::NullableField;
 
 #[derive(Debug, Deserialize, Validate)]
 pub struct CreateAttributeRequest {

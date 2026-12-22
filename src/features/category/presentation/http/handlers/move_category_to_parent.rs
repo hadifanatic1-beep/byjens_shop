@@ -8,13 +8,10 @@ use crate::{
         presentation::{requests::MoveCategoryRequest, responses::CategoryResponse},
         state::CategoryState,
     },
-    shared::{
-        http::request::fields::RequiredField,
-        http::{
-            error::ApiError,
-            extractors::{ApiPath, ValidatedJson},
-            response::ApiResponse,
-        },
+    shared::http::{
+        error::ApiError,
+        extractors::{ApiPath, ValidatedJson},
+        response::ApiResponse,
     },
 };
 
@@ -23,10 +20,10 @@ pub async fn move_category_to_parent(
     ApiPath(id): ApiPath<Uuid>,
     ValidatedJson(request): ValidatedJson<MoveCategoryRequest>,
 ) -> Result<Json<ApiResponse<CategoryResponse>>, ApiError> {
-    let new_parent_id = match request.new_parent_id {
-        RequiredField::Null => None,
-        RequiredField::Value(value) => Some(CategoryId::from_uuid(value)),
-    };
+    let new_parent_id = request
+        .new_parent_id
+        .into_option()
+        .map(CategoryId::from_uuid);
 
     let command = MoveCategoryToParentCommand {
         category_id: CategoryId::from_uuid(id),

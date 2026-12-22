@@ -10,7 +10,7 @@ use crate::{
         presentation::requests::ProductAttributeValueRequest,
     },
     shared::{
-        http::request::fields::{FieldValue, NullableField},
+        http::fields::{FieldValue, NullableField},
         validation::SLUG_REGEX,
     },
 };

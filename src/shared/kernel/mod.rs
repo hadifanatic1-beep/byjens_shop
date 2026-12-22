@@ -10,9 +10,11 @@
 //! The owning feature re-exports these types from its own domain, so
 //! existing `features::attribute::domain::AttributeId` paths keep
 //! working and there is still exactly one definition of each id.
+//!
+//! The kernel is deliberately minimal: an id belongs here only when
+//! another feature actually references it. Ids used by a single
+//! feature stay in that feature's domain.
 
-pub mod attribute_id;
-pub mod attribute_option_id;
+mod ids;
 
-pub use attribute_id::AttributeId;
-pub use attribute_option_id::AttributeOptionId;
+pub use ids::{AttributeId, AttributeOptionId};

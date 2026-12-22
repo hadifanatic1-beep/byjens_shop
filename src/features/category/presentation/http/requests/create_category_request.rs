@@ -11,20 +11,13 @@ use crate::{
             validate_category_title_fa,
         },
     },
-    shared::http::request::fields::{NullableField, RequiredField},
+    shared::http::fields::{NullableField, RequiredField},
 };
 
 impl From<CreateCategoryRequest> for CreateCategoryCommand {
     fn from(request: CreateCategoryRequest) -> Self {
-        let description = match request.description {
-            NullableField::Missing | NullableField::Null => None,
-            NullableField::Value(value) => Some(value),
-        };
-
-        let parent_id = match request.parent_id {
-            RequiredField::Null => None,
-            RequiredField::Value(value) => Some(CategoryId::from_uuid(value)),
-        };
+        let description = request.description.into_option();
+        let parent_id = request.parent_id.into_option().map(CategoryId::from_uuid);
 
         Self {
             title_fa: request.title_fa,
