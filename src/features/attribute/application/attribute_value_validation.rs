@@ -1,6 +1,6 @@
 use crate::{
     features::attribute::{
-        application::read_models::{AttributeValidationOption, AttributeValidationSnapshot},
+        application::read_models::AttributeValidationSnapshot,
         domain::{AttributeDataType, AttributeStatus},
     },
     shared::contracts::{
@@ -85,7 +85,9 @@ pub fn validate_attribute_value(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::features::attribute::domain::AttributeOptionId;
+    use crate::features::attribute::{
+        application::read_models::AttributeValidationOption, domain::AttributeOptionId,
+    };
 
     fn snapshot(
         data_type: AttributeDataType,

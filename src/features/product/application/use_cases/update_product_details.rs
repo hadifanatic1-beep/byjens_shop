@@ -7,7 +7,7 @@ use crate::{
         application::ports::{ProductRepository, ProductRepositoryError},
         domain::{Product, ProductError, ProductId},
     },
-    shared::http::request::fields::NullableField,
+    shared::application::patch::FieldPatch,
 };
 
 pub struct UpdateProductDetails {
@@ -42,10 +42,8 @@ impl UpdateProductDetails {
             product.change_slug(slug)?;
         }
 
-        match command.description {
-            NullableField::Missing => {}
-            NullableField::Null => product.change_description(None)?,
-            NullableField::Value(description) => product.change_description(Some(description))?,
+        if let Some(description) = command.description.into_change() {
+            product.change_description(description)?;
         }
 
         self.repository
@@ -67,7 +65,7 @@ pub struct UpdateProductDetailsCommand {
     pub title_fa: Option<String>,
     pub title_en: Option<String>,
     pub slug: Option<String>,
-    pub description: NullableField<String>,
+    pub description: FieldPatch<String>,
 }
 
 #[derive(Debug, Error)]
@@ -116,7 +114,7 @@ mod tests {
             title_fa: None,
             title_en: None,
             slug: None,
-            description: NullableField::Missing,
+            description: FieldPatch::Unchanged,
         }
     }
 
@@ -141,7 +139,7 @@ mod tests {
         let use_case = UpdateProductDetails::new(Arc::new(repository));
 
         let mut command = command(product_id);
-        command.description = NullableField::Null;
+        command.description = FieldPatch::Clear;
 
         let result = use_case.execute(command).await;
 

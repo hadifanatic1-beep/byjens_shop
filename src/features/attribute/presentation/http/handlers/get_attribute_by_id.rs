@@ -1,7 +1,4 @@
-use axum::{
-    Json,
-    extract::{Path, State},
-};
+use axum::{Json, extract::State};
 use uuid::Uuid;
 
 use crate::{
@@ -9,12 +6,12 @@ use crate::{
         domain::value_objects::AttributeId, presentation::http::responses::AttributeResponse,
         state::AttributeState,
     },
-    shared::http::{error::ApiError, response::ApiResponse},
+    shared::http::{error::ApiError, extractors::ApiPath, response::ApiResponse},
 };
 
 pub async fn get_attribute_by_id(
     State(state): State<AttributeState>,
-    Path(id): Path<Uuid>,
+    ApiPath(id): ApiPath<Uuid>,
 ) -> Result<Json<ApiResponse<AttributeResponse>>, ApiError> {
     let attribute = state
         .get_attribute_by_id

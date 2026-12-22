@@ -1,4 +1,4 @@
-use crate::features::attribute::domain::{AttributeId, AttributeOptionId};
+use crate::shared::kernel::{AttributeId, AttributeOptionId};
 
 /// A not-yet-validated attribute value as supplied by the caller.
 ///

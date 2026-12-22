@@ -2,9 +2,8 @@ use std::collections::HashSet;
 
 use thiserror::Error;
 
-use crate::features::{
-    attribute::domain::{AttributeId, AttributeOptionId},
-    product::{
+use crate::{
+    features::product::{
         application::{
             dtos::ProductAttributeValueInput,
             ports::{
@@ -14,6 +13,7 @@ use crate::features::{
         },
         domain::{ProductAttributeValue, ProductError},
     },
+    shared::kernel::{AttributeId, AttributeOptionId},
 };
 
 #[derive(Debug, Error)]

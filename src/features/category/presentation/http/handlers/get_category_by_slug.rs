@@ -1,18 +1,15 @@
-use axum::{
-    Json,
-    extract::{Path, State},
-};
+use axum::{Json, extract::State};
 
 use crate::{
     features::category::{
         domain::CategorySlug, presentation::responses::CategoryResponse, state::CategoryState,
     },
-    shared::http::{error::ApiError, response::ApiResponse},
+    shared::http::{error::ApiError, extractors::ApiPath, response::ApiResponse},
 };
 
 pub async fn get_category_by_slug(
     State(state): State<CategoryState>,
-    Path(slug): Path<String>,
+    ApiPath(slug): ApiPath<String>,
 ) -> Result<Json<ApiResponse<CategoryResponse>>, ApiError> {
     let slug = CategorySlug::new(slug)
         .map_err(|error| ApiError::unprocessable_entity("VALIDATION_ERROR", error))?;

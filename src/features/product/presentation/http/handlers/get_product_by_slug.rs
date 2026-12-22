@@ -1,18 +1,15 @@
-use axum::{
-    Json,
-    extract::{Path, State},
-};
+use axum::{Json, extract::State};
 
 use crate::{
     features::product::{
         domain::ProductSlug, presentation::responses::ProductResponse, state::ProductState,
     },
-    shared::http::{error::ApiError, response::ApiResponse},
+    shared::http::{error::ApiError, extractors::ApiPath, response::ApiResponse},
 };
 
 pub async fn get_product_by_slug(
     State(state): State<ProductState>,
-    Path(slug): Path<String>,
+    ApiPath(slug): ApiPath<String>,
 ) -> Result<Json<ApiResponse<ProductResponse>>, ApiError> {
     let slug = ProductSlug::new(slug)
         .map_err(|error| ApiError::unprocessable_entity("VALIDATION_ERROR", error.to_string()))?;

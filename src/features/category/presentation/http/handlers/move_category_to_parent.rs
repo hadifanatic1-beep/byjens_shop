@@ -1,8 +1,4 @@
-use axum::{
-    Json,
-    extract::{Path, State},
-};
-use garde::Validate;
+use axum::{Json, extract::State};
 use uuid::Uuid;
 
 use crate::{
@@ -14,19 +10,19 @@ use crate::{
     },
     shared::{
         http::request::fields::RequiredField,
-        http::{error::ApiError, response::ApiResponse},
+        http::{
+            error::ApiError,
+            extractors::{ApiPath, ValidatedJson},
+            response::ApiResponse,
+        },
     },
 };
 
 pub async fn move_category_to_parent(
     State(state): State<CategoryState>,
-    Path(id): Path<Uuid>,
-    Json(request): Json<MoveCategoryRequest>,
+    ApiPath(id): ApiPath<Uuid>,
+    ValidatedJson(request): ValidatedJson<MoveCategoryRequest>,
 ) -> Result<Json<ApiResponse<CategoryResponse>>, ApiError> {
-    request
-        .validate()
-        .map_err(|error| ApiError::unprocessable_entity("VALIDATION_ERROR", error.to_string()))?;
-
     let new_parent_id = match request.new_parent_id {
         RequiredField::Null => None,
         RequiredField::Value(value) => Some(CategoryId::from_uuid(value)),

@@ -1,8 +1,7 @@
 use chrono::{DateTime, Utc};
 
-use crate::features::{
-    attribute::domain::value_objects::AttributeId,
-    product::constraints::PRODUCT_DESCRIPTION_MAX_LENGTH,
+use crate::{
+    features::product::constraints::PRODUCT_DESCRIPTION_MAX_LENGTH, shared::kernel::AttributeId,
 };
 
 use super::{

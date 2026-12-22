@@ -1,23 +1,20 @@
-use axum::{
-    Json,
-    extract::{Path, State},
-};
+use axum::{Json, extract::State};
 use uuid::Uuid;
 
 use crate::{
-    features::{
-        attribute::domain::AttributeId,
-        product::{
-            application::RemoveProductAttributeValueCommand, domain::ProductId,
-            presentation::responses::ProductResponse, state::ProductState,
-        },
+    features::product::{
+        application::RemoveProductAttributeValueCommand, domain::ProductId,
+        presentation::responses::ProductResponse, state::ProductState,
     },
-    shared::http::{error::ApiError, response::ApiResponse},
+    shared::{
+        http::{error::ApiError, extractors::ApiPath, response::ApiResponse},
+        kernel::AttributeId,
+    },
 };
 
 pub async fn remove_product_attribute_value(
     State(state): State<ProductState>,
-    Path((product_id, attribute_id)): Path<(Uuid, Uuid)>,
+    ApiPath((product_id, attribute_id)): ApiPath<(Uuid, Uuid)>,
 ) -> Result<Json<ApiResponse<ProductResponse>>, ApiError> {
     let command = RemoveProductAttributeValueCommand {
         product_id: ProductId::from_uuid(product_id),

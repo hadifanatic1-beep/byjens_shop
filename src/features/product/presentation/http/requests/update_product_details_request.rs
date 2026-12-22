@@ -11,7 +11,10 @@ use crate::{
             validate_product_title_fa,
         },
     },
-    shared::http::request::fields::{NullableField, OptionalField},
+    shared::{
+        application::patch::FieldPatch,
+        http::request::fields::{NullableField, OptionalField},
+    },
 };
 
 impl From<(Uuid, UpdateProductDetailsRequest)> for UpdateProductDetailsCommand {
@@ -31,12 +34,18 @@ impl From<(Uuid, UpdateProductDetailsRequest)> for UpdateProductDetailsCommand {
             OptionalField::Value(value) => Some(value),
         };
 
+        let description = match request.description {
+            NullableField::Missing => FieldPatch::Unchanged,
+            NullableField::Null => FieldPatch::Clear,
+            NullableField::Value(value) => FieldPatch::Set(value),
+        };
+
         Self {
             id: ProductId::from_uuid(id),
             title_fa,
             title_en,
             slug,
-            description: request.description,
+            description,
         }
     }
 }

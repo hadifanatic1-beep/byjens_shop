@@ -1,19 +1,16 @@
-use axum::{
-    Json,
-    extract::{Path, State},
-};
+use axum::{Json, extract::State};
 use uuid::Uuid;
 
 use crate::{
     features::category::{
         domain::CategoryId, presentation::responses::CategoryResponse, state::CategoryState,
     },
-    shared::http::{error::ApiError, response::ApiResponse},
+    shared::http::{error::ApiError, extractors::ApiPath, response::ApiResponse},
 };
 
 pub async fn get_category_by_id(
     State(state): State<CategoryState>,
-    Path(id): Path<Uuid>,
+    ApiPath(id): ApiPath<Uuid>,
 ) -> Result<Json<ApiResponse<CategoryResponse>>, ApiError> {
     let category_id = CategoryId::from_uuid(id);
 

@@ -1,7 +1,4 @@
-use axum::{
-    extract::{Path, State},
-    http::StatusCode,
-};
+use axum::{extract::State, http::StatusCode};
 use uuid::Uuid;
 
 use crate::{
@@ -9,12 +6,12 @@ use crate::{
         application::use_cases::archive_attribute::ArchiveAttributeCommand,
         domain::value_objects::AttributeId, state::AttributeState,
     },
-    shared::http::error::ApiError,
+    shared::http::{error::ApiError, extractors::ApiPath},
 };
 
 pub async fn archive_attribute(
     State(state): State<AttributeState>,
-    Path(id): Path<Uuid>,
+    ApiPath(id): ApiPath<Uuid>,
 ) -> Result<StatusCode, ApiError> {
     let command = ArchiveAttributeCommand {
         attribute_id: AttributeId::from_uuid(id),
