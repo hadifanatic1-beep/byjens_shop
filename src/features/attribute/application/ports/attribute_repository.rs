@@ -52,5 +52,5 @@ pub trait AttributeRepository: Send + Sync {
         now: DateTime<Utc>,
     ) -> Result<(), AttributeRepositoryError>;
 
-    async fn update(&self, attribute: Attribute) -> Result<(), AttributeRepositoryError>;
+    async fn update(&self, attribute: Attribute) -> Result<Attribute, AttributeRepositoryError>;
 }

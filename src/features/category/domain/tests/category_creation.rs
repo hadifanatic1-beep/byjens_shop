@@ -25,21 +25,13 @@ fn should_create_child_category() {
 }
 
 #[test]
-fn should_pre_build_valid_category() {
+fn should_create_category_with_given_sort() {
     let category =
-        Category::pre_build("الکترونیک", "Electronics", "electronics", None, None).unwrap();
+        Category::create("الکترونیک", "Electronics", "electronics", None, 5, None).unwrap();
 
     assert_eq!(category.title_fa().as_str(), "الکترونیک");
     assert_eq!(category.title_en().as_str(), "Electronics");
     assert_eq!(category.slug().as_str(), "electronics");
-    assert_eq!(category.parent_id(), None);
-}
-
-#[test]
-fn should_build_category_with_sort() {
-    let category = Category::pre_build("الکترونیک", "Electronics", "electronics", None, None)
-        .unwrap()
-        .build(5);
-
     assert_eq!(category.sort().value(), 5);
+    assert_eq!(category.parent_id(), None);
 }

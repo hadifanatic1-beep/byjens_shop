@@ -48,15 +48,16 @@ impl<'a> CategoryFixtures<'a> {
     pub async fn create_category(&mut self, parent_id: Option<CategoryId>) -> TestResult<Category> {
         let unique_id = Uuid::new_v4().simple().to_string();
 
-        let draft = Category::pre_build(
+        let draft = Category::create(
             format!("دسته آزمایشی {unique_id}"),
             format!("Test Category {unique_id}"),
             format!("test-category-{unique_id}"),
             Some("Category created for integration testing".to_string()),
+            0,
             parent_id,
         )?;
 
-        let created = self.repository.create(draft).await?;
+        let created = self.repository.insert(draft).await?;
         self.created_ids.push(created.id());
         Ok(created)
     }

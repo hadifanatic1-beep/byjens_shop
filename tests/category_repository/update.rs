@@ -53,7 +53,7 @@ async fn should_update_category_details() {
     );
 
     let result = repository
-        .update_details(updated)
+        .update(updated)
         .await
         .expect("Failed to update category details");
 
@@ -104,7 +104,7 @@ async fn should_not_change_parent_id_when_updating_category_details() {
     );
 
     let result = repository
-        .update_details(updated)
+        .update(updated)
         .await
         .expect("Failed to update category details");
 
@@ -153,7 +153,7 @@ async fn should_return_duplicate_when_updated_slug_already_exists() {
         first_category.parent_id(),
     );
 
-    let result = repository.update_details(updated).await;
+    let result = repository.update(updated).await;
 
     assert!(matches!(result, Err(CategoryRepositoryError::Duplicate)));
 
@@ -182,7 +182,7 @@ async fn should_return_not_found_when_category_does_not_exist() {
     )
     .expect("Failed to reconstitute category");
 
-    let result = repository.update_details(category).await;
+    let result = repository.update(category).await;
 
     assert!(matches!(result, Err(CategoryRepositoryError::NotFound)));
 }

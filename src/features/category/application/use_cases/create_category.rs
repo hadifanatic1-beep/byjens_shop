@@ -18,17 +18,18 @@ impl CreateCategory {
         &self,
         input: CreateCategoryCommand,
     ) -> Result<Category, CreateCategoryError> {
-        let new_category = Category::pre_build(
+        let new_category = Category::create(
             input.title_fa,
             input.title_en,
             input.slug,
             input.description,
+            0,
             input.parent_id,
         )?;
 
         let created = self
             .repository
-            .create(new_category)
+            .insert(new_category)
             .await
             .map_err(CreateCategoryError::from)?;
 

@@ -1,5 +1,4 @@
 use super::{
-    category_draft::CategoryDraft,
     category_update::CategoryUpdate,
     error::CategoryError,
     value_objects::{CategoryId, CategorySlug, CategorySort, CategoryTitleEn, CategoryTitleFa},
@@ -26,17 +25,6 @@ impl Category {
         sort: i32,
         parent_id: Option<CategoryId>,
     ) -> Result<Self, CategoryError> {
-        Ok(Self::pre_build(title_fa, title_en, slug, description, parent_id)?.build(sort))
-    }
-
-    /// Prepares a category before assigning its sort order.
-    pub fn pre_build(
-        title_fa: impl Into<String>,
-        title_en: impl Into<String>,
-        slug: impl Into<String>,
-        description: Option<String>,
-        parent_id: Option<CategoryId>,
-    ) -> Result<CategoryDraft, CategoryError> {
         let id = CategoryId::new();
 
         Self::ensure_not_self_parent(id, parent_id)?;
@@ -45,12 +33,13 @@ impl Category {
         let title_en = CategoryTitleEn::new(title_en)?;
         let slug = CategorySlug::new(slug)?;
 
-        Ok(CategoryDraft::new(
+        Ok(Self::from_parts(
             id,
             title_fa,
             title_en,
             slug,
             description,
+            sort,
             parent_id,
         ))
     }

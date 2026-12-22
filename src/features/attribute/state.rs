@@ -1,17 +1,11 @@
 use std::sync::Arc;
 
 use crate::features::attribute::application::{
+    ActivateAttribute, ActivateAttributeOption, AddAttributeOption, ArchiveAttribute,
+    ChangeAttributeUnit, CreateAttribute, DeactivateAttributeOption, GetAttributeByCode,
+    GetAttributeById, ListAttributes, ReorderAttributeOptions, UpdateAttributeDetails,
+    UpdateAttributeOptionDetails,
     ports::{AttributeReadRepository, AttributeRepository},
-    use_cases::{
-        activate_attribute::ActivateAttribute, activate_attribute_option::ActivateAttributeOption,
-        add_attribute_option::AddAttributeOption, archive_attribute::ArchiveAttribute,
-        change_attribute_unit::ChangeAttributeUnit, create_attribute::CreateAttribute,
-        deactivate_attribute_option::DeactivateAttributeOption,
-        get_attribute_by_code::GetAttributeByCode, get_attribute_by_id::GetAttributeById,
-        list_attributes::ListAttributes, reorder_attribute_options::ReorderAttributeOptions,
-        update_attribute_details::UpdateAttributeDetails,
-        update_attribute_option_details::UpdateAttributeOptionDetails,
-    },
 };
 
 #[derive(Clone)]

@@ -2,7 +2,7 @@ use async_trait::async_trait;
 use mockall::automock;
 use thiserror::Error;
 
-use crate::features::category::domain::{Category, CategoryDraft, CategoryId, CategorySort};
+use crate::features::category::domain::{Category, CategoryId, CategorySlug, CategorySort};
 
 #[derive(Debug, Error)]
 pub enum CategoryRepositoryError {
@@ -34,12 +34,15 @@ pub enum CategoryRepositoryError {
 #[automock]
 #[async_trait]
 pub trait CategoryRepository: Send + Sync {
-    async fn create(&self, category: CategoryDraft) -> Result<Category, CategoryRepositoryError>;
+    async fn insert(&self, category: Category) -> Result<Category, CategoryRepositoryError>;
 
     async fn find_by_id(&self, id: CategoryId)
     -> Result<Option<Category>, CategoryRepositoryError>;
 
-    async fn find_by_slug(&self, slug: &str) -> Result<Option<Category>, CategoryRepositoryError>;
+    async fn find_by_slug(
+        &self,
+        slug: &CategorySlug,
+    ) -> Result<Option<Category>, CategoryRepositoryError>;
 
     /// Returns direct children of the specified parent.
     ///
@@ -49,8 +52,7 @@ pub trait CategoryRepository: Send + Sync {
         parent_id: Option<CategoryId>,
     ) -> Result<Vec<Category>, CategoryRepositoryError>;
 
-    async fn update_details(&self, category: Category)
-    -> Result<Category, CategoryRepositoryError>;
+    async fn update(&self, category: Category) -> Result<Category, CategoryRepositoryError>;
 
     async fn delete(&self, category_id: CategoryId) -> Result<(), CategoryRepositoryError>;
 

@@ -1,5 +1,7 @@
 use byjens_shop::features::category::{
-    application::ports::CategoryRepository, infrastructure::PostgresCategoryRepository,
+    application::ports::CategoryRepository,
+    domain::CategorySlug,
+    infrastructure::PostgresCategoryRepository,
 };
 
 use crate::common::{database, fixtures::CategoryFixtures};
@@ -20,7 +22,7 @@ async fn should_find_category_by_slug() {
         .expect("Failed to create category");
 
     let result = repository
-        .find_by_slug(category.slug().as_str())
+        .find_by_slug(category.slug())
         .await
         .expect("Failed to find category");
 
@@ -46,7 +48,7 @@ async fn should_return_none_when_category_slug_does_not_exist() {
     let repository = PostgresCategoryRepository::new(pool);
 
     let result = repository
-        .find_by_slug("non-existent-category")
+        .find_by_slug(&CategorySlug::new("non-existent-category").expect("Invalid slug"))
         .await
         .expect("Find operation should succeed");
 
