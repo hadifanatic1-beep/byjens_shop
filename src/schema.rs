@@ -52,6 +52,15 @@ diesel::table! {
 }
 
 diesel::table! {
+    product_attribute_values (product_id, attribute_id) {
+        product_id -> Uuid,
+        attribute_id -> Uuid,
+        option_id -> Nullable<Uuid>,
+        value -> Nullable<Text>,
+    }
+}
+
+diesel::table! {
     products (id) {
         id -> Uuid,
         #[max_length = 100]
@@ -66,20 +75,9 @@ diesel::table! {
     }
 }
 
-diesel::table! {
-    product_attribute_values (product_id, attribute_id) {
-        product_id -> Uuid,
-        attribute_id -> Uuid,
-        option_id -> Nullable<Uuid>,
-        value -> Nullable<Text>,
-    }
-}
-
 diesel::joinable!(attribute_options -> attributes (attribute_id));
-
-diesel::joinable!(product_attribute_values -> products (product_id));
-
 diesel::joinable!(product_attribute_values -> attributes (attribute_id));
+diesel::joinable!(product_attribute_values -> products (product_id));
 
 diesel::allow_tables_to_appear_in_same_query!(
     attribute_options,
