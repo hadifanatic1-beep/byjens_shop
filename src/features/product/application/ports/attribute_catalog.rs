@@ -2,11 +2,9 @@ use async_trait::async_trait;
 use mockall::automock;
 use thiserror::Error;
 
-use crate::{
-    features::attribute::domain::AttributeId,
-    shared::contracts::{
-        AttributeValueCandidate, AttributeValueRejection, ValidatedAttributeValue,
-    },
+use crate::shared::{
+    contracts::{AttributeValueCandidate, AttributeValueRejection, ValidatedAttributeValue},
+    kernel::AttributeId,
 };
 
 #[derive(Debug, Error)]

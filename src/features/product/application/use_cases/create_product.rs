@@ -96,15 +96,15 @@ impl From<ProductRepositoryError> for CreateProductError {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::features::{
-        attribute::domain::AttributeId,
-        product::application::{
+    use crate::{
+        features::product::application::{
             MockAttributeCatalog, MockProductRepository,
             ports::{
                 AttributeCatalogError, AttributeValueRejection, ProductRepositoryError,
                 ValidatedAttributeValue,
             },
         },
+        shared::kernel::AttributeId,
     };
 
     fn command(attribute_values: Vec<ProductAttributeValueInput>) -> CreateProductCommand {

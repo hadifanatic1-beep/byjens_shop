@@ -1,19 +1,16 @@
-use axum::{
-    Json,
-    extract::{Path, State},
-};
+use axum::{Json, extract::State};
 use uuid::Uuid;
 
 use crate::{
     features::product::{
         domain::ProductId, presentation::responses::ProductResponse, state::ProductState,
     },
-    shared::http::{error::ApiError, response::ApiResponse},
+    shared::http::{error::ApiError, extractors::ApiPath, response::ApiResponse},
 };
 
 pub async fn get_product_by_id(
     State(state): State<ProductState>,
-    Path(id): Path<Uuid>,
+    ApiPath(id): ApiPath<Uuid>,
 ) -> Result<Json<ApiResponse<ProductResponse>>, ApiError> {
     let product_id = ProductId::from_uuid(id);
 

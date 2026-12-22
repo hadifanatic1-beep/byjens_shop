@@ -1,6 +1,6 @@
 use thiserror::Error;
 
-use crate::features::attribute::domain::AttributeOptionId;
+use crate::shared::kernel::AttributeOptionId;
 
 /// Shared application models for attribute-value validation.
 ///

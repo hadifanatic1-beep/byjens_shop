@@ -1,9 +1,7 @@
 use diesel::Insertable;
 use uuid::Uuid;
 
-use crate::features::{
-    attribute::domain::AttributeOptionId, product::domain::ProductAttributeValue,
-};
+use crate::{features::product::domain::ProductAttributeValue, shared::kernel::AttributeOptionId};
 
 #[derive(Debug, Clone, Insertable)]
 #[diesel(table_name = crate::schema::product_attribute_values)]

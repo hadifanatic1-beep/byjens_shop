@@ -60,6 +60,17 @@ Cross-feature rules:
 - Application layers never import another feature's `application` or
   `infrastructure`. The only shared types are value-object IDs
   (e.g. product references attributes by `AttributeId`).
+- Identity value objects another feature may reference live in
+  `src/shared/kernel` (`AttributeId`, `AttributeOptionId`); the owning
+  feature re-exports them from its domain, so `product` depends on the
+  kernel, never on the `attribute` feature.
+- Application layers are transport-agnostic: they never touch
+  `shared::http`. PATCH intent travels as `shared::application::patch::FieldPatch`
+  (`Unchanged` / `Clear` / `Set`), and presentation converts its wire
+  representation (`NullableField`) into it.
+- HTTP handlers use the shared extractors (`ValidatedJson`,
+  `ValidatedQuery`, `ApiPath`) instead of bare `Json`/`Query`/`Path`,
+  so validation and error shaping happen in one place.
 - Concrete adapters are wired only in the composition root
   (`src/app/bootstrap.rs`); feature states (`state.rs`) receive ports.
 

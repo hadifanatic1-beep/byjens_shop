@@ -5,7 +5,7 @@ use crate::{
         application::{CategoryRepository, CategoryRepositoryError},
         domain::{Category, CategoryError, CategoryId, CategoryUpdate},
     },
-    shared::http::request::fields::NullableField,
+    shared::application::patch::FieldPatch,
 };
 
 pub struct UpdateCategoryDetails {
@@ -28,11 +28,7 @@ impl UpdateCategoryDetails {
             .map_err(UpdateCategoryDetailsError::Unexpected)?
             .ok_or(UpdateCategoryDetailsError::CategoryNotFound)?;
 
-        let description = match input.description {
-            NullableField::Missing => None,
-            NullableField::Null => Some(None),
-            NullableField::Value(description) => Some(Some(description)),
-        };
+        let description = input.description.into_change();
 
         category.update(CategoryUpdate {
             title_fa: input.title_fa,
@@ -58,7 +54,7 @@ pub struct UpdateCategoryDetailsCommand {
     pub title_fa: Option<String>,
     pub title_en: Option<String>,
     pub slug: Option<String>,
-    pub description: NullableField<String>,
+    pub description: FieldPatch<String>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -101,7 +97,7 @@ mod tests {
             title_fa: None,
             title_en: None,
             slug: None,
-            description: NullableField::Missing,
+            description: FieldPatch::Unchanged,
         }
     }
 
@@ -137,7 +133,7 @@ mod tests {
             title_fa: Some("الکترونیک جدید".to_string()),
             title_en: Some("Updated Electronics".to_string()),
             slug: Some("updated-electronics".to_string()),
-            description: NullableField::Value("Updated description".to_string()),
+            description: FieldPatch::Set("Updated description".to_string()),
         };
 
         let updated_category = use_case.execute(input).await.unwrap();
@@ -180,7 +176,7 @@ mod tests {
             title_fa: Some("الکترونیک جدید".to_string()),
             title_en: Some("Updated Electronics".to_string()),
             slug: None,
-            description: NullableField::Missing,
+            description: FieldPatch::Unchanged,
         };
 
         let updated = use_case.execute(input).await.unwrap();
@@ -222,7 +218,7 @@ mod tests {
             title_fa: None,
             title_en: None,
             slug: Some("new-electronics".to_string()),
-            description: NullableField::Missing,
+            description: FieldPatch::Unchanged,
         };
 
         let updated = use_case.execute(input).await.unwrap();
@@ -259,7 +255,7 @@ mod tests {
             title_fa: None,
             title_en: None,
             slug: None,
-            description: NullableField::Null,
+            description: FieldPatch::Clear,
         };
 
         let updated = use_case.execute(input).await.unwrap();
@@ -365,7 +361,7 @@ mod tests {
             title_fa: Some("   ".to_string()),
             title_en: None,
             slug: None,
-            description: NullableField::Missing,
+            description: FieldPatch::Unchanged,
         };
 
         let result = use_case.execute(input).await;
@@ -398,7 +394,7 @@ mod tests {
             title_fa: None,
             title_en: None,
             slug: Some("new-electronics".to_string()),
-            description: NullableField::Missing,
+            description: FieldPatch::Unchanged,
         };
 
         let result = use_case.execute(input).await;

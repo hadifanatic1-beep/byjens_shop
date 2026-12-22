@@ -2,9 +2,8 @@ use std::sync::Arc;
 
 use thiserror::Error;
 
-use crate::features::{
-    attribute::domain::{AttributeId, AttributeOptionId},
-    product::{
+use crate::{
+    features::product::{
         application::{
             ports::{AttributeCatalog, ProductRepository, ProductRepositoryError},
             use_cases::attribute_value_validation::{
@@ -13,6 +12,7 @@ use crate::features::{
         },
         domain::{Product, ProductId},
     },
+    shared::kernel::{AttributeId, AttributeOptionId},
 };
 
 pub struct SetProductAttributeValue {
@@ -93,18 +93,15 @@ mod tests {
     use mockall::predicate::{always, eq};
 
     use super::*;
-    use crate::features::{
-        attribute::domain::{AttributeId, AttributeOptionId},
-        product::{
-            application::{
-                MockAttributeCatalog, MockProductRepository,
-                ports::{
-                    AttributeCatalogError, AttributeValueRejection, ProductRepositoryError,
-                    ValidatedAttributeValue,
-                },
+    use crate::features::product::{
+        application::{
+            MockAttributeCatalog, MockProductRepository,
+            ports::{
+                AttributeCatalogError, AttributeValueRejection, ProductRepositoryError,
+                ValidatedAttributeValue,
             },
-            domain::ProductAttributeValue,
         },
+        domain::ProductAttributeValue,
     };
 
     fn product() -> Product {
