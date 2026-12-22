@@ -2,10 +2,39 @@ use async_trait::async_trait;
 use mockall::automock;
 use thiserror::Error;
 
-use crate::shared::{
-    contracts::{AttributeValueCandidate, AttributeValueRejection, ValidatedAttributeValue},
-    kernel::AttributeId,
-};
+use crate::shared::kernel::{AttributeId, AttributeOptionId};
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AttributeValueCandidate {
+    OptionValue(AttributeOptionId),
+    FreeValue(String),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ValidatedAttributeValue {
+    OptionValue(AttributeOptionId),
+    FreeValue(String),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
+pub enum AttributeValueRejection {
+    #[error("Attribute was not found")]
+    AttributeNotFound,
+    #[error("Attribute is not active")]
+    AttributeNotActive,
+    #[error("Attribute option was not found for this attribute")]
+    AttributeOptionNotFound,
+    #[error("Attribute option is not active")]
+    AttributeOptionNotActive,
+    #[error("Attribute does not support options")]
+    OptionsNotSupported,
+    #[error("Multi-select attributes are not operationally supported")]
+    MultiSelectNotSupported,
+    #[error("Attribute requires an option value")]
+    OptionRequired,
+    #[error("Invalid attribute value for this attribute")]
+    InvalidValue,
+}
 
 #[derive(Debug, Error)]
 pub enum AttributeCatalogError {
@@ -14,17 +43,17 @@ pub enum AttributeCatalogError {
 
     #[error("Failed to load attribute")]
     Storage(#[source] Box<dyn std::error::Error + Send + Sync>),
+
+    #[error("Attribute catalog returned an invalid response")]
+    InvalidResponse,
 }
 
 /// Product's outbound port to the attribute feature.
 ///
-/// Product defines this port; the attribute feature implements it on
-/// its side (see the attribute infrastructure adapter). All validation
-/// rules concerning attributes and their options live behind this
-/// port in the attribute feature. The contract models (candidate,
-/// validated value, rejection) are shared application models defined
-/// once in `shared::contracts`, so product depends on neither
-/// the `Attribute` aggregate nor the attribute repository port.
+/// Product owns this outbound port and its consumer-facing value contract.
+/// The adapter at `integrations::product_attribute` translates it to
+/// Attribute's application capability. Attribute rules stay in Attribute;
+/// Product depends on neither its aggregate nor its repository port.
 #[automock]
 #[async_trait]
 pub trait AttributeCatalog: Send + Sync {
@@ -33,4 +62,9 @@ pub trait AttributeCatalog: Send + Sync {
         attribute_id: AttributeId,
         candidate: AttributeValueCandidate,
     ) -> Result<ValidatedAttributeValue, AttributeCatalogError>;
+
+    async fn validate_attribute_values(
+        &self,
+        candidates: Vec<(AttributeId, AttributeValueCandidate)>,
+    ) -> Result<Vec<Result<ValidatedAttributeValue, AttributeValueRejection>>, AttributeCatalogError>;
 }

@@ -1,7 +1,13 @@
 use chrono::Utc;
 
 use byjens_shop::features::{
-    attribute::infrastructure::persistence::PostgresAttributeRepository,
+    attribute::{
+        application::ports::AttributeRepository,
+        domain::{
+            AttributeOptionCode, AttributeOptionId, AttributeOptionTitleEn, AttributeOptionTitleFa,
+        },
+        infrastructure::persistence::PostgresAttributeRepository,
+    },
     product::{
         application::ports::{ProductRepository, ProductRepositoryError},
         domain::{Product, ProductAttributeValue, ProductId},
@@ -82,6 +88,71 @@ async fn should_update_product_details_and_replace_attribute_values() {
         .cleanup()
         .await
         .expect("Failed to cleanup test products");
+}
+
+#[tokio::test]
+async fn should_preserve_existing_product_option_value_after_option_deactivation() {
+    let pool = database::setup()
+        .await
+        .expect("Failed to connect to test database");
+
+    let product_repository = PostgresProductRepository::new(pool.clone());
+    let attribute_repository = PostgresAttributeRepository::new(pool.clone());
+    let mut fixtures = ProductFixtures::new(&product_repository, &attribute_repository, pool);
+
+    let (attribute, option_id) = fixtures
+        .create_select_attribute()
+        .await
+        .expect("Failed to create select attribute");
+    let product = fixtures
+        .create_product_with_values(vec![ProductAttributeValue::with_option(
+            attribute.id(),
+            option_id,
+        )])
+        .await
+        .expect("Failed to create product with selected option");
+
+    let mut current_attribute = attribute_repository
+        .find_by_id(attribute.id())
+        .await
+        .expect("Load attribute")
+        .expect("Attribute exists");
+    let expected_updated_at = current_attribute.updated_at();
+    current_attribute
+        .add_option(
+            AttributeOptionId::new(),
+            AttributeOptionCode::new("blue").expect("Valid option code"),
+            AttributeOptionTitleFa::new("آبی").expect("Valid option title"),
+            AttributeOptionTitleEn::new("Blue").expect("Valid option title"),
+            Utc::now(),
+        )
+        .expect("Second active option should be added");
+    current_attribute = attribute_repository
+        .update(current_attribute, expected_updated_at)
+        .await
+        .expect("Add second option");
+
+    let expected_updated_at = current_attribute.updated_at();
+    current_attribute
+        .deactivate_option(option_id, Utc::now())
+        .expect("One active option remains");
+    attribute_repository
+        .update(current_attribute, expected_updated_at)
+        .await
+        .expect("Deactivate selected option");
+
+    let reloaded_product = product_repository
+        .find_by_id(product.id())
+        .await
+        .expect("Load product")
+        .expect("Product exists");
+    assert_eq!(reloaded_product.attribute_values().len(), 1);
+    assert_eq!(
+        reloaded_product.attribute_values()[0].option_id(),
+        Some(option_id)
+    );
+
+    fixtures.cleanup().await.expect("cleanup");
 }
 
 #[tokio::test]

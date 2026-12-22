@@ -50,13 +50,14 @@ Cross-feature rules:
 
 - A feature talks to another feature only through a port **defined by
   the consuming feature** in its `application/ports`, returning validated outcomes — never the other feature's domain models or repository ports.
-- The **providing** feature implements that port in its own
-  `infrastructure` (anti-corruption adapter), reading through its own
-  read ports/models and applying its application-layer rules, so provider domain models never
-  leak into the consumer feature.
-- Cross-feature contract models shared by a port and its provider
-  (candidates, validated outcomes, rejections) are defined once in
-  `src/shared` application models, never duplicated per feature.
+- A port is owned by its consuming feature. The adapter translating it
+  to the provider's application capability lives in
+  `src/integrations/<consumer>_<provider>`, not in either feature's
+  infrastructure; provider domain models and repository ports do not
+  leak into the consumer.
+- Consumer-facing request/outcome/rejection types live beside the
+  consumer-owned port. `src/shared/kernel` is reserved for genuinely
+  cross-feature identity types, not feature-specific application contracts.
 - Application layers never import another feature's `application` or
   `infrastructure`. The only shared types are value-object IDs
   (e.g. product references attributes by `AttributeId`).
@@ -115,3 +116,34 @@ Product updates (including attribute-value changes) use optimistic locking
 on `updated_at`: if a product is modified concurrently, the later write
 fails with `409 PRODUCT_CONCURRENTLY_MODIFIED` instead of silently
 overwriting the earlier change.
+
+Attribute value eligibility is checked against the attribute snapshot read
+while processing the assignment request. This check and the product write are
+not one cross-feature transaction, so a concurrent deactivate/archive may race
+with an in-flight assignment; that request may be accepted based on the snapshot
+it already validated. Existing product values are grandfathered: later
+attribute/option deactivation or archival does not retroactively invalidate
+them. A later assignment request performs validation again.
+
+Attribute aggregate writes use optimistic locking on the persisted `updated_at`
+version. A request based on a stale version receives
+`409 ATTRIBUTE_CONCURRENTLY_MODIFIED`; this applies to detail, lifecycle, and
+option changes. Product aggregates likewise use optimistic locking, while
+category hierarchy mutations are serialized with a transaction-scoped advisory
+lock.
+
+`multi_select` remains a representable draft data type for future compatibility,
+but cannot be activated or assigned to products. Both Attribute domain rules
+and a PostgreSQL check constraint enforce that restriction until the Product
+aggregate, API contract, and persistence model support multiple option IDs.
+
+Product owns the outbound `AttributeCatalog` port and its consumer-facing value
+contracts. Attribute exposes an application-level batch validator and batch
+read port; the adapter translating between them lives in
+`src/integrations/product_attribute`, wired from `src/app/bootstrap.rs`. Product
+creation validates all attribute candidates in one catalog call; Attribute loads
+snapshots in a repeatable-read transaction using a fixed pair of queries. The
+validation snapshot and product write are intentionally not one transaction:
+a concurrent Attribute deactivation may race with an in-flight assignment, as
+noted above. This boundary can be widened in the modular monolith later without
+making Product depend on Attribute's repository.

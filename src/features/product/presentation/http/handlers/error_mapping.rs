@@ -139,6 +139,13 @@ impl From<ProductAttributeValueValidationError> for ApiError {
                 )
             }
 
+            ProductAttributeValueValidationError::MultiSelectNotSupported => {
+                Self::unprocessable_entity(
+                    "ATTRIBUTE_MULTI_SELECT_NOT_SUPPORTED",
+                    "Multi-select attributes are not operationally supported",
+                )
+            }
+
             ProductAttributeValueValidationError::OptionRequired => Self::unprocessable_entity(
                 "ATTRIBUTE_OPTION_REQUIRED",
                 "An option must be selected for this attribute",

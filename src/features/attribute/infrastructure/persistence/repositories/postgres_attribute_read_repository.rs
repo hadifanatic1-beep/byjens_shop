@@ -210,10 +210,13 @@ impl AttributeReadRepository for PostgresAttributeReadRepository {
         result.map_err(map_read_transaction_error)
     }
 
-    async fn find_validation_snapshot(
+    // Assignment eligibility is checked when a product value is written.
+    // Deactivation/archive does not retroactively invalidate stored values.
+    async fn find_validation_snapshots(
         &self,
-        attribute_id: AttributeId,
-    ) -> Result<Option<AttributeValidationSnapshot>, AttributeReadRepositoryError> {
+        attribute_ids: &[AttributeId],
+    ) -> Result<HashMap<AttributeId, AttributeValidationSnapshot>, AttributeReadRepositoryError>
+    {
         let mut connection = self
             .pool
             .get()
@@ -225,44 +228,59 @@ impl AttributeReadRepository for PostgresAttributeReadRepository {
             .repeatable_read()
             .read_only()
             .run::<_, ReadTransactionError, _>(async |conn| {
-                let attribute_row = attributes::table
-                    .find(attribute_id.value())
+                if attribute_ids.is_empty() {
+                    return Ok(HashMap::new());
+                }
+
+                let ids: Vec<Uuid> = attribute_ids.iter().map(|id| id.value()).collect();
+                let attribute_rows = attributes::table
+                    .filter(attributes::id.eq_any(&ids))
                     .select(AttributeRow::as_select())
-                    .first::<AttributeRow>(conn)
-                    .await
-                    .optional()?;
-
-                let Some(attribute_row) = attribute_row else {
-                    return Ok(None);
-                };
-
+                    .load::<AttributeRow>(conn)
+                    .await?;
                 let option_rows = attribute_options::table
-                    .filter(attribute_options::attribute_id.eq(attribute_id.value()))
-                    .order(attribute_options::sort_order.asc())
+                    .filter(attribute_options::attribute_id.eq_any(&ids))
+                    .order((
+                        attribute_options::attribute_id.asc(),
+                        attribute_options::sort_order.asc(),
+                    ))
                     .select(AttributeOptionRow::as_select())
                     .load::<AttributeOptionRow>(conn)
                     .await?;
 
-                let data_type =
-                    attribute_data_type_from_db(&attribute_row.data_type).map_err(|error| {
-                        AttributeReadRepositoryError::InvalidStoredData(error.to_string())
-                    })?;
-
-                let status = attribute_status_from_db(&attribute_row.status).map_err(|error| {
-                    AttributeReadRepositoryError::InvalidStoredData(error.to_string())
-                })?;
-
-                Ok(Some(AttributeValidationSnapshot {
-                    status,
-                    data_type,
-                    options: option_rows
-                        .into_iter()
-                        .map(|row| AttributeValidationOption {
+                let mut options_by_attribute: HashMap<AttributeId, Vec<AttributeValidationOption>> =
+                    HashMap::new();
+                for row in option_rows {
+                    options_by_attribute
+                        .entry(AttributeId::from_uuid(row.attribute_id))
+                        .or_default()
+                        .push(AttributeValidationOption {
                             id: AttributeOptionId::from_uuid(row.id),
                             is_active: row.is_active,
-                        })
-                        .collect(),
-                }))
+                        });
+                }
+
+                let mut snapshots = HashMap::with_capacity(attribute_rows.len());
+                for row in attribute_rows {
+                    let id = AttributeId::from_uuid(row.id);
+                    let data_type =
+                        attribute_data_type_from_db(&row.data_type).map_err(|error| {
+                            AttributeReadRepositoryError::InvalidStoredData(error.to_string())
+                        })?;
+                    let status = attribute_status_from_db(&row.status).map_err(|error| {
+                        AttributeReadRepositoryError::InvalidStoredData(error.to_string())
+                    })?;
+                    snapshots.insert(
+                        id,
+                        AttributeValidationSnapshot {
+                            attribute_id: id,
+                            status,
+                            data_type,
+                            options: options_by_attribute.remove(&id).unwrap_or_default(),
+                        },
+                    );
+                }
+                Ok(snapshots)
             })
             .await;
 

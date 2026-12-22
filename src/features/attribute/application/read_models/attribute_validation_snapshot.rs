@@ -1,4 +1,6 @@
-use crate::features::attribute::domain::{AttributeDataType, AttributeOptionId, AttributeStatus};
+use crate::features::attribute::domain::{
+    AttributeDataType, AttributeId, AttributeOptionId, AttributeStatus,
+};
 
 /// Option-level facts needed to validate an attribute value.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -15,6 +17,7 @@ pub struct AttributeValidationOption {
 /// this snapshot instead of materializing the write-side aggregate.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AttributeValidationSnapshot {
+    pub attribute_id: AttributeId,
     pub status: AttributeStatus,
     pub data_type: AttributeDataType,
     pub options: Vec<AttributeValidationOption>,

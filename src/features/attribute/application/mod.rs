@@ -1,12 +1,16 @@
-pub mod attribute_value_validation;
 pub mod dtos;
 pub mod ports;
 pub mod read_models;
+pub mod services;
 pub mod use_cases;
 
 pub use ports::{
     AttributeReadRepository, AttributeReadRepositoryError, AttributeRepository,
     AttributeRepositoryError,
+};
+pub use services::{
+    AttributeValueCandidate, AttributeValueRejection, AttributeValueValidationError,
+    AttributeValueValidator, ValidatedAttributeValue,
 };
 pub use use_cases::{
     activate_attribute::{ActivateAttribute, ActivateAttributeCommand, ActivateAttributeError},

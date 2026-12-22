@@ -1,10 +1,10 @@
 mod attribute_catalog;
 mod product_repository;
 
-pub use crate::shared::contracts::{
-    AttributeValueCandidate, AttributeValueRejection, ValidatedAttributeValue,
+pub use attribute_catalog::{
+    AttributeCatalog, AttributeCatalogError, AttributeValueCandidate, AttributeValueRejection,
+    ValidatedAttributeValue,
 };
-pub use attribute_catalog::{AttributeCatalog, AttributeCatalogError};
 pub use product_repository::{ProductRepository, ProductRepositoryError};
 
 #[cfg(test)]
