@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use crate::features::category::{
     application::{CategoryRepository, CategoryRepositoryError},
-    domain::Category,
+    domain::{Category, CategorySlug},
 };
 
 pub struct GetCategoryBySlug {
@@ -14,9 +14,12 @@ impl GetCategoryBySlug {
         Self { repository }
     }
 
-    pub async fn execute(&self, slug: &str) -> Result<Option<Category>, GetCategoryBySlugError> {
+    pub async fn execute(
+        &self,
+        slug: CategorySlug,
+    ) -> Result<Option<Category>, GetCategoryBySlugError> {
         self.repository
-            .find_by_slug(slug)
+            .find_by_slug(&slug)
             .await
             .map_err(GetCategoryBySlugError::Unexpected)
     }
@@ -32,7 +35,10 @@ pub enum GetCategoryBySlugError {
 mod tests {
     use super::*;
 
-    use crate::features::category::{application::MockCategoryRepository, domain::Category};
+    use crate::features::category::{
+        application::MockCategoryRepository,
+        domain::{Category, CategorySlug},
+    };
 
     use mockall::predicate::*;
 
@@ -49,13 +55,15 @@ mod tests {
 
         repository
             .expect_find_by_slug()
-            .with(eq("electronics"))
+            .with(eq(CategorySlug::new("electronics").unwrap()))
             .times(1)
             .returning(move |_| Ok(Some(category.clone())));
 
         let use_case = GetCategoryBySlug::new(Arc::new(repository));
 
-        let result = use_case.execute("electronics").await;
+        let result = use_case
+            .execute(CategorySlug::new("electronics").unwrap())
+            .await;
 
         assert_eq!(result.unwrap().unwrap(), expected);
     }
@@ -66,13 +74,15 @@ mod tests {
 
         repository
             .expect_find_by_slug()
-            .with(eq("unknown-category"))
+            .with(eq(CategorySlug::new("unknown-category").unwrap()))
             .times(1)
             .returning(|_| Ok(None));
 
         let use_case = GetCategoryBySlug::new(Arc::new(repository));
 
-        let result = use_case.execute("unknown-category").await;
+        let result = use_case
+            .execute(CategorySlug::new("unknown-category").unwrap())
+            .await;
 
         assert!(result.unwrap().is_none());
     }
@@ -83,7 +93,7 @@ mod tests {
 
         repository
             .expect_find_by_slug()
-            .with(eq("electronics"))
+            .with(eq(CategorySlug::new("electronics").unwrap()))
             .times(1)
             .returning(|_| {
                 Err(CategoryRepositoryError::Storage(Box::new(
@@ -93,7 +103,9 @@ mod tests {
 
         let use_case = GetCategoryBySlug::new(Arc::new(repository));
 
-        let result = use_case.execute("electronics").await;
+        let result = use_case
+            .execute(CategorySlug::new("electronics").unwrap())
+            .await;
 
         assert!(matches!(
             result,
@@ -109,7 +121,7 @@ mod tests {
 
         repository
             .expect_find_by_slug()
-            .with(eq("electronics"))
+            .with(eq(CategorySlug::new("electronics").unwrap()))
             .times(1)
             .returning(|_slug| {
                 Err(CategoryRepositoryError::InvalidStoredData(
@@ -119,7 +131,9 @@ mod tests {
 
         let use_case = GetCategoryBySlug::new(Arc::new(repository));
 
-        let result = use_case.execute("electronics").await;
+        let result = use_case
+            .execute(CategorySlug::new("electronics").unwrap())
+            .await;
 
         assert!(matches!(
             result,

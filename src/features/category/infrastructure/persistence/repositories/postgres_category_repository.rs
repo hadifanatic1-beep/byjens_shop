@@ -1,19 +1,19 @@
 use async_trait::async_trait;
 use diesel::prelude::*;
 use diesel_async::{AsyncConnection, RunQueryDsl};
+use thiserror::Error;
 
 use crate::{
     features::category::{
         application::ports::{CategoryRepository, CategoryRepositoryError},
-        domain::{Category, CategoryDraft, CategoryId, CategorySort},
+        domain::{Category, CategoryId, CategorySlug, CategorySort},
         infrastructure::persistence::{
             mapping::{
                 map_category_row, map_delete_error, map_diesel_error, map_pool_error,
-                map_transaction_error, map_tree_rows_to_categories,
+                map_tree_rows_to_categories,
             },
             models::{CategoryRow, CategoryTreeRow, NewCategoryRow},
             repositories::category_queries,
-            transaction_error::CategoryTransactionError,
         },
     },
     schema::categories,
@@ -32,32 +32,32 @@ impl PostgresCategoryRepository {
 
 #[async_trait]
 impl CategoryRepository for PostgresCategoryRepository {
-    async fn create(&self, draft: CategoryDraft) -> Result<Category, CategoryRepositoryError> {
+    async fn insert(&self, category: Category) -> Result<Category, CategoryRepositoryError> {
         let mut connection = self.pool.get().await.map_err(map_pool_error)?;
 
         let result = connection
-            .transaction::<Category, CategoryTransactionError, _>(async |conn| {
+            .transaction::<Category, TransactionError, _>(async |conn| {
                 // 1. Acquire hierarchy lock.
                 category_queries::acquire_hierarchy_lock(conn).await?;
 
-                let parent_id = draft.parent_id().map(|id| id.value());
+                let parent_id = category.parent_id().map(|id| id.value());
 
                 // 2. Ensure parent exists.
                 if let Some(parent_id) = parent_id {
                     category_queries::ensure_parent_exists(conn, parent_id)
                         .await
-                        .map_err(CategoryTransactionError::from)?;
+                        .map_err(TransactionError::from)?;
                 }
 
                 // 3. Normalize existing siblings.
                 category_queries::normalize_level_sort(conn, parent_id)
                     .await
-                    .map_err(CategoryTransactionError::from)?;
+                    .map_err(TransactionError::from)?;
 
                 // 4. Calculate next sibling sort.
                 let max_sort = category_queries::max_sort_in_level(conn, parent_id)
                     .await
-                    .map_err(CategoryTransactionError::from)?;
+                    .map_err(TransactionError::from)?;
 
                 let next_sort = max_sort.unwrap_or(0).checked_add(1).ok_or_else(|| {
                     CategoryRepositoryError::InvalidStoredData(
@@ -65,7 +65,8 @@ impl CategoryRepository for PostgresCategoryRepository {
                     )
                 })?;
 
-                let category = draft.build(next_sort);
+                let mut category = category;
+                category.change_sort(next_sort);
 
                 diesel::insert_into(categories::table)
                     .values(NewCategoryRow::from(&category))
@@ -79,7 +80,7 @@ impl CategoryRepository for PostgresCategoryRepository {
                     .first::<CategoryRow>(conn)
                     .await?;
 
-                map_category_row(row).map_err(CategoryTransactionError::from)
+                map_category_row(row).map_err(TransactionError::from)
             })
             .await;
 
@@ -107,12 +108,12 @@ impl CategoryRepository for PostgresCategoryRepository {
         let mut connection = self.pool.get().await.map_err(map_pool_error)?;
 
         connection
-            .transaction::<(), CategoryTransactionError, _>(async |conn| {
+            .transaction::<(), TransactionError, _>(async |conn| {
                 category_queries::acquire_hierarchy_lock(conn).await?;
 
                 category_queries::ensure_category_can_be_deleted(conn, category_id.value())
                     .await
-                    .map_err(CategoryTransactionError::from)?;
+                    .map_err(TransactionError::from)?;
 
                 let parent_id: Option<uuid::Uuid> = categories::table
                     .find(category_id.value())
@@ -124,11 +125,11 @@ impl CategoryRepository for PostgresCategoryRepository {
                     .execute(conn)
                     .await
                     .map_err(map_delete_error)
-                    .map_err(CategoryTransactionError::from)?;
+                    .map_err(TransactionError::from)?;
 
                 category_queries::normalize_level_sort(conn, parent_id)
                     .await
-                    .map_err(CategoryTransactionError::from)?;
+                    .map_err(TransactionError::from)?;
 
                 Ok(())
             })
@@ -136,11 +137,14 @@ impl CategoryRepository for PostgresCategoryRepository {
             .map_err(map_transaction_error)
     }
 
-    async fn find_by_slug(&self, slug: &str) -> Result<Option<Category>, CategoryRepositoryError> {
+    async fn find_by_slug(
+        &self,
+        slug: &CategorySlug,
+    ) -> Result<Option<Category>, CategoryRepositoryError> {
         let mut connection = self.pool.get().await.map_err(map_pool_error)?;
 
         let category_row = categories::table
-            .filter(categories::slug.eq(slug))
+            .filter(categories::slug.eq(slug.as_str()))
             .select(CategoryRow::as_select())
             .first::<CategoryRow>(&mut connection)
             .await
@@ -174,10 +178,7 @@ impl CategoryRepository for PostgresCategoryRepository {
         rows.into_iter().map(map_category_row).collect()
     }
 
-    async fn update_details(
-        &self,
-        category: Category,
-    ) -> Result<Category, CategoryRepositoryError> {
+    async fn update(&self, category: Category) -> Result<Category, CategoryRepositoryError> {
         let mut connection = self.pool.get().await.map_err(map_pool_error)?;
 
         let row = diesel::update(categories::table.find(category.id().value()))
@@ -204,7 +205,7 @@ impl CategoryRepository for PostgresCategoryRepository {
         let mut connection = self.pool.get().await.map_err(map_pool_error)?;
 
         connection
-            .transaction::<(), CategoryTransactionError, _>(async |conn| {
+            .transaction::<(), TransactionError, _>(async |conn| {
                 category_queries::acquire_hierarchy_lock(conn).await?;
 
                 let (parent_id, old_sort): (Option<uuid::Uuid>, i32) = categories::table
@@ -213,7 +214,7 @@ impl CategoryRepository for PostgresCategoryRepository {
                     .first::<(Option<uuid::Uuid>, i32)>(conn)
                     .await
                     .map_err(map_diesel_error)
-                    .map_err(CategoryTransactionError::from)?;
+                    .map_err(TransactionError::from)?;
 
                 let sibling_count: i64 = categories::table
                     .filter(categories::parent_id.is_not_distinct_from(parent_id))
@@ -276,11 +277,11 @@ impl CategoryRepository for PostgresCategoryRepository {
         let mut connection = self.pool.get().await.map_err(map_pool_error)?;
 
         connection
-            .transaction::<(), CategoryTransactionError, _>(async |conn| {
+            .transaction::<(), TransactionError, _>(async |conn| {
                 category_queries::acquire_hierarchy_lock(conn).await?;
                 category_queries::normalize_level_sort(conn, parent_id.map(|id| id.value()))
                     .await
-                    .map_err(CategoryTransactionError::from)?;
+                    .map_err(TransactionError::from)?;
                 Ok(())
             })
             .await
@@ -295,12 +296,12 @@ impl CategoryRepository for PostgresCategoryRepository {
         let mut connection = self.pool.get().await.map_err(map_pool_error)?;
 
         let result = connection
-            .transaction::<Category, CategoryTransactionError, _>(async |conn| {
+            .transaction::<Category, TransactionError, _>(async |conn| {
                 category_queries::acquire_hierarchy_lock(conn).await?;
 
                 category_queries::ensure_category_exists(conn, category_id.value())
                     .await
-                    .map_err(CategoryTransactionError::from)?;
+                    .map_err(TransactionError::from)?;
 
                 let current_row: CategoryRow = categories::table
                     .find(category_id.value())
@@ -312,18 +313,18 @@ impl CategoryRepository for PostgresCategoryRepository {
                 let new_parent_uuid = new_parent_id.map(|id| id.value());
 
                 if old_parent_uuid == new_parent_uuid {
-                    return map_category_row(current_row).map_err(CategoryTransactionError::from);
+                    return map_category_row(current_row).map_err(TransactionError::from);
                 }
 
                 if let Some(parent_id) = new_parent_id.as_ref() {
                     category_queries::ensure_parent_exists(conn, parent_id.value())
                         .await
-                        .map_err(CategoryTransactionError::from)?;
+                        .map_err(TransactionError::from)?;
 
                     let would_create_cycle =
                         category_queries::is_descendant_of(conn, *parent_id, category_id)
                             .await
-                            .map_err(CategoryTransactionError::from)?;
+                            .map_err(TransactionError::from)?;
 
                     if would_create_cycle {
                         return Err(CategoryRepositoryError::CircularHierarchy.into());
@@ -332,7 +333,7 @@ impl CategoryRepository for PostgresCategoryRepository {
 
                 let next_sort = category_queries::max_sort_in_level(conn, new_parent_uuid)
                     .await
-                    .map_err(CategoryTransactionError::from)?
+                    .map_err(TransactionError::from)?
                     .unwrap_or(0)
                     + 1;
 
@@ -348,9 +349,9 @@ impl CategoryRepository for PostgresCategoryRepository {
 
                 category_queries::normalize_level_sort(conn, old_parent_uuid)
                     .await
-                    .map_err(CategoryTransactionError::from)?;
+                    .map_err(TransactionError::from)?;
 
-                map_category_row(updated_row).map_err(CategoryTransactionError::from)
+                map_category_row(updated_row).map_err(TransactionError::from)
             })
             .await;
 
@@ -438,5 +439,21 @@ impl CategoryRepository for PostgresCategoryRepository {
         }
 
         map_tree_rows_to_categories(rows)
+    }
+}
+
+#[derive(Debug, Error)]
+enum TransactionError {
+    #[error(transparent)]
+    Repository(#[from] CategoryRepositoryError),
+
+    #[error(transparent)]
+    Database(#[from] diesel::result::Error),
+}
+
+fn map_transaction_error(error: TransactionError) -> CategoryRepositoryError {
+    match error {
+        TransactionError::Repository(error) => error,
+        TransactionError::Database(error) => map_diesel_error(error),
     }
 }

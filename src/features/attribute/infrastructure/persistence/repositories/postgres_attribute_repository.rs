@@ -91,7 +91,7 @@ impl AttributeRepository for PostgresAttributeRepository {
         result.map_err(map_transaction_error)
     }
 
-    async fn update(&self, attribute: Attribute) -> Result<(), AttributeRepositoryError> {
+    async fn update(&self, attribute: Attribute) -> Result<Attribute, AttributeRepositoryError> {
         let mut conn = self.pool.get().await.map_err(map_pool_error)?;
 
         let result = conn
@@ -129,52 +129,65 @@ impl AttributeRepository for PostgresAttributeRepository {
                     .load::<Uuid>(conn)
                     .await?;
 
-                if attribute.options().is_empty() && existing_option_ids.is_empty() {
-                    return Ok(());
-                }
-
-                sql_query("SET CONSTRAINTS uq_attribute_options_sort_order DEFERRED")
-                    .execute(conn)
-                    .await?;
-
-                let mut new_options = Vec::new();
-
-                for option in attribute.options() {
-                    if existing_option_ids.contains(&option.id().value()) {
-                        diesel::update(
-                            attribute_options::table
-                                .filter(attribute_options::attribute_id.eq(attribute_id))
-                                .filter(attribute_options::id.eq(option.id().value())),
-                        )
-                        .set((
-                            attribute_options::title_fa.eq(option.title_fa().as_str().to_owned()),
-                            attribute_options::title_en.eq(option.title_en().as_str().to_owned()),
-                            attribute_options::sort_order.eq(option.sort_order()),
-                            attribute_options::is_active.eq(option.is_active()),
-                        ))
+                if !(attribute.options().is_empty() && existing_option_ids.is_empty()) {
+                    sql_query("SET CONSTRAINTS uq_attribute_options_sort_order DEFERRED")
                         .execute(conn)
                         .await?;
-                    } else {
-                        new_options.push(NewAttributeOptionRow {
-                            id: option.id().value(),
-                            attribute_id,
-                            code: option.code().as_str().to_owned(),
-                            title_fa: option.title_fa().as_str().to_owned(),
-                            title_en: option.title_en().as_str().to_owned(),
-                            sort_order: option.sort_order(),
-                            is_active: option.is_active(),
-                        });
+
+                    let mut new_options = Vec::new();
+
+                    for option in attribute.options() {
+                        if existing_option_ids.contains(&option.id().value()) {
+                            diesel::update(
+                                attribute_options::table
+                                    .filter(attribute_options::attribute_id.eq(attribute_id))
+                                    .filter(attribute_options::id.eq(option.id().value())),
+                            )
+                            .set((
+                                attribute_options::title_fa
+                                    .eq(option.title_fa().as_str().to_owned()),
+                                attribute_options::title_en
+                                    .eq(option.title_en().as_str().to_owned()),
+                                attribute_options::sort_order.eq(option.sort_order()),
+                                attribute_options::is_active.eq(option.is_active()),
+                            ))
+                            .execute(conn)
+                            .await?;
+                        } else {
+                            new_options.push(NewAttributeOptionRow {
+                                id: option.id().value(),
+                                attribute_id,
+                                code: option.code().as_str().to_owned(),
+                                title_fa: option.title_fa().as_str().to_owned(),
+                                title_en: option.title_en().as_str().to_owned(),
+                                sort_order: option.sort_order(),
+                                is_active: option.is_active(),
+                            });
+                        }
+                    }
+
+                    if !new_options.is_empty() {
+                        diesel::insert_into(attribute_options::table)
+                            .values(&new_options)
+                            .execute(conn)
+                            .await?;
                     }
                 }
 
-                if !new_options.is_empty() {
-                    diesel::insert_into(attribute_options::table)
-                        .values(&new_options)
-                        .execute(conn)
-                        .await?;
-                }
+                let attribute_row = attributes::table
+                    .find(attribute_id)
+                    .select(AttributeRow::as_select())
+                    .first::<AttributeRow>(conn)
+                    .await?;
 
-                Ok(())
+                let option_rows = attribute_options::table
+                    .filter(attribute_options::attribute_id.eq(attribute_id))
+                    .order(attribute_options::sort_order.asc())
+                    .select(AttributeOptionRow::as_select())
+                    .load::<AttributeOptionRow>(conn)
+                    .await?;
+
+                Ok(map_attribute_row(attribute_row, option_rows)?)
             })
             .await;
 

@@ -8,5 +8,5 @@ mod category_repository {
     mod find_by_slug;
     mod find_tree_categories;
     mod move_category_to_parent;
-    mod update_details;
+    mod update;
 }

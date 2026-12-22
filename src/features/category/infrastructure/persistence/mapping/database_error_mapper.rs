@@ -1,9 +1,6 @@
 use diesel::result::{DatabaseErrorKind, Error as DieselError};
 
-use crate::features::category::{
-    application::ports::CategoryRepositoryError,
-    infrastructure::persistence::transaction_error::CategoryTransactionError,
-};
+use crate::features::category::application::ports::CategoryRepositoryError;
 
 pub fn map_diesel_error(error: DieselError) -> CategoryRepositoryError {
     match error {
@@ -45,11 +42,4 @@ pub fn map_pool_error(
 ) -> CategoryRepositoryError {
     tracing::error!("Failed to get database connection: {error}");
     CategoryRepositoryError::Storage(Box::new(error))
-}
-
-pub fn map_transaction_error(error: CategoryTransactionError) -> CategoryRepositoryError {
-    match error {
-        CategoryTransactionError::Repository(error) => error,
-        CategoryTransactionError::Database(error) => map_diesel_error(error),
-    }
 }

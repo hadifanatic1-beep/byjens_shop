@@ -43,7 +43,7 @@ impl UpdateCategoryDetails {
         })?;
 
         self.repository
-            .update_details(category)
+            .update(category)
             .await
             .map_err(|error| match error {
                 CategoryRepositoryError::NotFound => UpdateCategoryDetailsError::CategoryNotFound,
@@ -118,17 +118,14 @@ mod tests {
             .times(1)
             .returning(move |_| Ok(Some(category.clone())));
 
-        repository
-            .expect_update_details()
-            .times(1)
-            .returning(|category| {
-                assert_eq!(category.title_fa().as_str(), "الکترونیک جدید");
-                assert_eq!(category.title_en().as_str(), "Updated Electronics");
-                assert_eq!(category.slug().as_str(), "updated-electronics");
-                assert_eq!(category.description(), Some("Updated description"));
+        repository.expect_update().times(1).returning(|category| {
+            assert_eq!(category.title_fa().as_str(), "الکترونیک جدید");
+            assert_eq!(category.title_en().as_str(), "Updated Electronics");
+            assert_eq!(category.slug().as_str(), "updated-electronics");
+            assert_eq!(category.description(), Some("Updated description"));
 
-                Ok(category)
-            });
+            Ok(category)
+        });
 
         let use_case = UpdateCategoryDetails::new(Arc::new(repository));
 
@@ -161,17 +158,14 @@ mod tests {
             .times(1)
             .returning(move |_| Ok(Some(category.clone())));
 
-        repository
-            .expect_update_details()
-            .times(1)
-            .returning(|category| {
-                assert_eq!(category.title_fa().as_str(), "الکترونیک جدید");
-                assert_eq!(category.title_en().as_str(), "Updated Electronics");
-                assert_eq!(category.slug().as_str(), "electronics");
-                assert_eq!(category.description(), Some("Old description"));
+        repository.expect_update().times(1).returning(|category| {
+            assert_eq!(category.title_fa().as_str(), "الکترونیک جدید");
+            assert_eq!(category.title_en().as_str(), "Updated Electronics");
+            assert_eq!(category.slug().as_str(), "electronics");
+            assert_eq!(category.description(), Some("Old description"));
 
-                Ok(category)
-            });
+            Ok(category)
+        });
 
         let use_case = UpdateCategoryDetails::new(Arc::new(repository));
 
@@ -204,16 +198,13 @@ mod tests {
             .times(1)
             .returning(move |_| Ok(Some(category.clone())));
 
-        repository
-            .expect_update_details()
-            .times(1)
-            .returning(|category| {
-                assert_eq!(category.title_en().as_str(), "Electronics");
-                assert_eq!(category.slug().as_str(), "new-electronics");
-                assert_eq!(category.description(), Some("Old description"));
+        repository.expect_update().times(1).returning(|category| {
+            assert_eq!(category.title_en().as_str(), "Electronics");
+            assert_eq!(category.slug().as_str(), "new-electronics");
+            assert_eq!(category.description(), Some("Old description"));
 
-                Ok(category)
-            });
+            Ok(category)
+        });
 
         let use_case = UpdateCategoryDetails::new(Arc::new(repository));
 
@@ -244,13 +235,10 @@ mod tests {
             .times(1)
             .returning(move |_| Ok(Some(category.clone())));
 
-        repository
-            .expect_update_details()
-            .times(1)
-            .returning(|category| {
-                assert_eq!(category.description(), None);
-                Ok(category)
-            });
+        repository.expect_update().times(1).returning(|category| {
+            assert_eq!(category.description(), None);
+            Ok(category)
+        });
 
         let use_case = UpdateCategoryDetails::new(Arc::new(repository));
 
@@ -280,13 +268,10 @@ mod tests {
             .times(1)
             .returning(move |_| Ok(Some(category.clone())));
 
-        repository
-            .expect_update_details()
-            .times(1)
-            .returning(|category| {
-                assert_eq!(category.description(), Some("Old description"));
-                Ok(category)
-            });
+        repository.expect_update().times(1).returning(|category| {
+            assert_eq!(category.description(), Some("Old description"));
+            Ok(category)
+        });
 
         let use_case = UpdateCategoryDetails::new(Arc::new(repository));
 
@@ -387,7 +372,7 @@ mod tests {
             .returning(move |_| Ok(Some(category.clone())));
 
         repository
-            .expect_update_details()
+            .expect_update()
             .times(1)
             .returning(|_| Err(CategoryRepositoryError::Duplicate));
 
@@ -423,7 +408,7 @@ mod tests {
             .returning(move |_| Ok(Some(category.clone())));
 
         repository
-            .expect_update_details()
+            .expect_update()
             .times(1)
             .returning(|_| Err(CategoryRepositoryError::NotFound));
 
@@ -438,7 +423,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn should_return_unexpected_when_update_details_fails() {
+    async fn should_return_unexpected_when_update_fails() {
         let category = create_category();
         let category_id = category.id();
 
@@ -450,7 +435,7 @@ mod tests {
             .times(1)
             .returning(move |_| Ok(Some(category.clone())));
 
-        repository.expect_update_details().times(1).returning(|_| {
+        repository.expect_update().times(1).returning(|_| {
             Err(CategoryRepositoryError::Storage(Box::new(
                 std::io::Error::other("database error"),
             )))
