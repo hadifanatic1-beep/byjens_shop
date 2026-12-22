@@ -76,7 +76,7 @@ pub(crate) async fn build_product_attribute_value(
     value: Option<String>,
 ) -> Result<ProductAttributeValue, ProductAttributeValueValidationError> {
     let candidate = match (option_id, value) {
-        (Some(option_id), None) => AttributeValueCandidate::Option(option_id),
+        (Some(option_id), None) => AttributeValueCandidate::OptionValue(option_id),
         (None, Some(value)) => AttributeValueCandidate::FreeValue(value),
         _ => return Err(ProductAttributeValueValidationError::InvalidValue),
     };
@@ -90,7 +90,7 @@ pub(crate) async fn build_product_attribute_value(
         })?;
 
     Ok(match validated {
-        ValidatedAttributeValue::Option(option_id) => {
+        ValidatedAttributeValue::OptionValue(option_id) => {
             ProductAttributeValue::with_option(attribute_id, option_id)
         }
         ValidatedAttributeValue::FreeValue(value) => {

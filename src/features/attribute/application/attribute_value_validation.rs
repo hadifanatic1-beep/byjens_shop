@@ -30,7 +30,7 @@ pub fn validate_attribute_value(
     }
 
     match candidate {
-        AttributeValueCandidate::Option(option_id) => {
+        AttributeValueCandidate::OptionValue(option_id) => {
             if !attribute.data_type.supports_options() {
                 return Err(AttributeValueRejection::OptionsNotSupported);
             }
@@ -45,7 +45,7 @@ pub fn validate_attribute_value(
                 return Err(AttributeValueRejection::AttributeOptionNotActive);
             }
 
-            Ok(ValidatedAttributeValue::Option(option_id))
+            Ok(ValidatedAttributeValue::OptionValue(option_id))
         }
         AttributeValueCandidate::FreeValue(value) => {
             if attribute.data_type.supports_options() {
@@ -143,7 +143,7 @@ mod tests {
 
         let result = validate_attribute_value(
             Some(&attribute),
-            AttributeValueCandidate::Option(inactive_option_id),
+            AttributeValueCandidate::OptionValue(inactive_option_id),
         );
 
         assert_eq!(
