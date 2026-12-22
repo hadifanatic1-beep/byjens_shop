@@ -1,7 +1,13 @@
 use async_trait::async_trait;
 
 use crate::{
-    features::attribute::application::{dtos::AttributeListFilter, read_models::AttributeListItem},
+    features::attribute::{
+        application::{
+            dtos::AttributeListFilter,
+            read_models::{AttributeListItem, AttributeValidationSnapshot},
+        },
+        domain::AttributeId,
+    },
     shared::pagination::PaginatedResult,
 };
 
@@ -20,4 +26,11 @@ pub trait AttributeReadRepository: Send + Sync {
         &self,
         filter: AttributeListFilter,
     ) -> Result<PaginatedResult<AttributeListItem>, AttributeReadRepositoryError>;
+
+    /// Loads the snapshot product validation needs for one attribute:
+    /// status, data type, and per-option activity.
+    async fn find_validation_snapshot(
+        &self,
+        attribute_id: AttributeId,
+    ) -> Result<Option<AttributeValidationSnapshot>, AttributeReadRepositoryError>;
 }
