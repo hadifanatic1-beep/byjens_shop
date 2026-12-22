@@ -2,12 +2,8 @@ use axum::{Json, extract::State, http::StatusCode};
 
 use crate::{
     features::attribute::{
-        application::{
-            AddAttributeOptionCommand,
-            use_cases::{
-                add_attribute_option::AttributeOptionInput,
-                create_attribute::CreateAttributeCommand,
-            },
+        application::use_cases::{
+            add_attribute_option::AttributeOptionInput, create_attribute::CreateAttributeCommand,
         },
         domain::value_objects::AttributeDataType,
         presentation::http::{requests::CreateAttributeRequest, responses::AttributeResponse},

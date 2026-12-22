@@ -78,6 +78,10 @@ impl Attribute {
             return Err(AttributeError::InvalidStoredTimestamps);
         }
 
+        if data_type.is_multiple() && status == AttributeStatus::Active {
+            return Err(AttributeError::MultiSelectNotSupported);
+        }
+
         Self::validate_unit(data_type, unit.as_ref())?;
 
         Self::validate_description(description.as_deref())?;
@@ -341,6 +345,10 @@ impl Attribute {
     pub fn activate(&mut self, now: DateTime<Utc>) -> Result<(), AttributeError> {
         self.ensure_draft()?;
         self.validate_update_time(now)?;
+
+        if self.data_type.is_multiple() {
+            return Err(AttributeError::MultiSelectNotSupported);
+        }
 
         if self.data_type.supports_options() && self.active_options_count() == 0 {
             return Err(AttributeError::NoActiveOptions);

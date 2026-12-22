@@ -36,6 +36,9 @@ pub enum AttributeError {
     #[error("Attribute does not support options")]
     OptionsNotSupported,
 
+    #[error("Multi-select attributes are not operationally supported")]
+    MultiSelectNotSupported,
+
     #[error("Attribute must have at least one active option")]
     NoActiveOptions,
 

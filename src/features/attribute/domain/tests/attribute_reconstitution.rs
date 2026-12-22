@@ -226,14 +226,14 @@ fn should_reject_active_select_without_active_options() {
 }
 
 #[test]
-fn should_reject_active_multiselect_without_active_options() {
+fn should_reject_active_multiselect_attribute() {
     let result = reconstitute(
         AttributeDataType::MultiSelect,
         AttributeStatus::Active,
         vec![],
     );
 
-    assert_eq!(result, Err(AttributeError::NoActiveOptions));
+    assert_eq!(result, Err(AttributeError::MultiSelectNotSupported));
 }
 
 #[test]
