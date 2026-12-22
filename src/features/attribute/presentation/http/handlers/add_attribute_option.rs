@@ -3,7 +3,9 @@ use uuid::Uuid;
 
 use crate::{
     features::attribute::{
-        application::use_cases::add_attribute_option::AddAttributeOptionCommand,
+        application::use_cases::add_attribute_option::{
+            AddAttributeOptionCommand, AttributeOptionInput,
+        },
         domain::value_objects::AttributeId,
         presentation::http::{requests::AddAttributeOptionRequest, responses::AttributeResponse},
         state::AttributeState,
@@ -22,11 +24,15 @@ pub async fn add_attribute_option(
 ) -> Result<(StatusCode, Json<ApiResponse<AttributeResponse>>), ApiError> {
     let attribute_id = AttributeId::from_uuid(id);
 
-    let command = AddAttributeOptionCommand {
-        attribute_id,
+    let option = AttributeOptionInput {
         code: request.code,
         title_fa: request.title_fa,
         title_en: request.title_en,
+    };
+
+    let command = AddAttributeOptionCommand {
+        attribute_id,
+        option,
     };
 
     state.add_attribute_option.execute(command).await?;

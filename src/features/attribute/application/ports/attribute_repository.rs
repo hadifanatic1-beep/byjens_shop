@@ -2,7 +2,7 @@ use chrono::{DateTime, Utc};
 use mockall::automock;
 
 use crate::features::attribute::domain::{
-    Attribute, AttributeCode, AttributeError, AttributeId, AttributeOptionId,
+    Attribute, AttributeCode, AttributeError, AttributeId, AttributeOption, AttributeOptionId,
 };
 
 #[derive(Debug, thiserror::Error)]

@@ -2,7 +2,13 @@ use axum::{Json, extract::State, http::StatusCode};
 
 use crate::{
     features::attribute::{
-        application::use_cases::create_attribute::CreateAttributeCommand,
+        application::{
+            AddAttributeOptionCommand,
+            use_cases::{
+                add_attribute_option::AttributeOptionInput,
+                create_attribute::CreateAttributeCommand,
+            },
+        },
         domain::value_objects::AttributeDataType,
         presentation::http::{requests::CreateAttributeRequest, responses::AttributeResponse},
         state::AttributeState,
@@ -21,6 +27,17 @@ pub async fn create_attribute(
         )
     })?;
 
+    let options = request
+        .options
+        .unwrap_or_default()
+        .into_iter()
+        .map(|option| AttributeOptionInput {
+            code: option.code,
+            title_fa: option.title_fa,
+            title_en: option.title_en,
+        })
+        .collect();
+
     let command = CreateAttributeCommand {
         code: request.code,
         title_fa: request.title_fa,
@@ -28,6 +45,7 @@ pub async fn create_attribute(
         description: request.description.into_option(),
         data_type,
         unit: request.unit.into_option(),
+        options,
     };
 
     let id = state.create_attribute.execute(command).await?;
