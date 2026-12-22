@@ -6,10 +6,8 @@ use crate::{
     features::{
         attribute::{
             application::{
-                attribute_value_validation::{
-                    AttributeValueValidationError, validate_attribute_value,
-                },
-                ports::AttributeRepository,
+                attribute_value_validation::validate_attribute_value,
+                ports::AttributeReadRepository,
             },
             domain::AttributeId,
         },
@@ -21,19 +19,19 @@ use crate::{
 /// Implements the product-defined `AttributeCatalog` port on the
 /// attribute side.
 ///
-/// Chain: product port → this adapter → attribute repository port,
-/// with all decisions made by the attribute application's validator.
-/// The contract models are shared (`shared::contracts`), so
-/// this adapter only maps the validator's error channel onto the
-/// port's error type — it performs no validation itself.
+/// Chain: product port → this adapter → attribute read port. The
+/// adapter loads the validation snapshot through attribute's reader
+/// (never the write-side aggregate passed through the write
+/// repository) and delegates every decision to the attribute
+/// application's validator.
 pub struct AttributeCatalogAdapter {
-    attribute_repository: Arc<dyn AttributeRepository>,
+    attribute_read_repository: Arc<dyn AttributeReadRepository>,
 }
 
 impl AttributeCatalogAdapter {
-    pub fn new(attribute_repository: Arc<dyn AttributeRepository>) -> Self {
+    pub fn new(attribute_read_repository: Arc<dyn AttributeReadRepository>) -> Self {
         Self {
-            attribute_repository,
+            attribute_read_repository,
         }
     }
 }
@@ -45,15 +43,13 @@ impl AttributeCatalog for AttributeCatalogAdapter {
         attribute_id: AttributeId,
         candidate: AttributeValueCandidate,
     ) -> Result<ValidatedAttributeValue, AttributeCatalogError> {
-        validate_attribute_value(self.attribute_repository.as_ref(), attribute_id, candidate)
+        let snapshot = self
+            .attribute_read_repository
+            .find_validation_snapshot(attribute_id)
             .await
-            .map_err(|error| match error {
-                AttributeValueValidationError::Rejected(rejection) => {
-                    AttributeCatalogError::Rejected(rejection)
-                }
-                AttributeValueValidationError::Unexpected(error) => {
-                    AttributeCatalogError::Storage(Box::new(error))
-                }
-            })
+            .map_err(|error| AttributeCatalogError::Storage(Box::new(error)))?;
+
+        validate_attribute_value(snapshot.as_ref(), candidate)
+            .map_err(AttributeCatalogError::Rejected)
     }
 }

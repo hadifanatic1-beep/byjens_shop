@@ -82,11 +82,10 @@ fn build_app(pool: DbPool) -> Router {
 
     let category_state = CategoryState::new(category_repository);
     let attribute_state = AttributeState::new(Arc::clone(&attribute_repository));
-    let attribute_reader_state = AttributeReaderState::new(attribute_read_repository);
+    let attribute_reader_state = AttributeReaderState::new(Arc::clone(&attribute_read_repository));
 
-    let attribute_catalog: Arc<dyn AttributeCatalog> = Arc::new(AttributeCatalogAdapter::new(
-        Arc::clone(&attribute_repository),
-    ));
+    let attribute_catalog: Arc<dyn AttributeCatalog> =
+        Arc::new(AttributeCatalogAdapter::new(attribute_read_repository));
 
     let product_state = ProductState::new(product_repository, attribute_catalog);
 

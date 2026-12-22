@@ -15,19 +15,21 @@ use crate::{
         application::{
             dtos::AttributeListFilter,
             ports::{AttributeReadRepository, AttributeReadRepositoryError},
-            read_models::AttributeListItem,
+            read_models::{
+                AttributeListItem, AttributeValidationOption, AttributeValidationSnapshot,
+            },
         },
-        domain::value_objects::AttributeId,
+        domain::value_objects::{AttributeId, AttributeOptionId},
         infrastructure::persistence::{
             mapping::{
                 attribute_data_type::{attribute_data_type_from_db, attribute_data_type_to_db},
                 attribute_status::{attribute_status_from_db, attribute_status_to_db},
                 database_error_mapper::map_attribute_read_storage_error,
             },
-            models::AttributeRow,
+            models::{AttributeOptionRow, AttributeRow},
         },
     },
-    schema::attributes,
+    schema::{attribute_options, attributes},
     shared::{database::DbPool, pagination::PaginatedResult},
 };
 
@@ -202,6 +204,65 @@ impl AttributeReadRepository for PostgresAttributeReadRepository {
                     page: pagination.page(),
                     per_page: pagination.per_page(),
                 })
+            })
+            .await;
+
+        result.map_err(map_read_transaction_error)
+    }
+
+    async fn find_validation_snapshot(
+        &self,
+        attribute_id: AttributeId,
+    ) -> Result<Option<AttributeValidationSnapshot>, AttributeReadRepositoryError> {
+        let mut connection = self
+            .pool
+            .get()
+            .await
+            .map_err(map_attribute_read_storage_error)?;
+
+        let result = connection
+            .build_transaction()
+            .repeatable_read()
+            .read_only()
+            .run::<_, ReadTransactionError, _>(async |conn| {
+                let attribute_row = attributes::table
+                    .find(attribute_id.value())
+                    .select(AttributeRow::as_select())
+                    .first::<AttributeRow>(conn)
+                    .await
+                    .optional()?;
+
+                let Some(attribute_row) = attribute_row else {
+                    return Ok(None);
+                };
+
+                let option_rows = attribute_options::table
+                    .filter(attribute_options::attribute_id.eq(attribute_id.value()))
+                    .order(attribute_options::sort_order.asc())
+                    .select(AttributeOptionRow::as_select())
+                    .load::<AttributeOptionRow>(conn)
+                    .await?;
+
+                let data_type =
+                    attribute_data_type_from_db(&attribute_row.data_type).map_err(|error| {
+                        AttributeReadRepositoryError::InvalidStoredData(error.to_string())
+                    })?;
+
+                let status = attribute_status_from_db(&attribute_row.status).map_err(|error| {
+                    AttributeReadRepositoryError::InvalidStoredData(error.to_string())
+                })?;
+
+                Ok(Some(AttributeValidationSnapshot {
+                    status,
+                    data_type,
+                    options: option_rows
+                        .into_iter()
+                        .map(|row| AttributeValidationOption {
+                            id: AttributeOptionId::from_uuid(row.id),
+                            is_active: row.is_active,
+                        })
+                        .collect(),
+                }))
             })
             .await;
 

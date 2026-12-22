@@ -51,8 +51,8 @@ Cross-feature rules:
 - A feature talks to another feature only through a port **defined by
   the consuming feature** in its `application/ports`, returning validated outcomes — never the other feature's domain models or repository ports.
 - The **providing** feature implements that port in its own
-  `infrastructure` (anti-corruption adapter) and translates its domain
-  models into the consumer's validated outcomes, so provider domain models never
+  `infrastructure` (anti-corruption adapter), reading through its own
+  read ports/models and applying its application-layer rules, so provider domain models never
   leak into the consumer feature.
 - Cross-feature contract models shared by a port and its provider
   (candidates, validated outcomes, rejections) are defined once in
