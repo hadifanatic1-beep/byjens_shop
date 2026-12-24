@@ -54,8 +54,9 @@ pub fn validate_attribute_value(
 
             let value = match attribute.data_type {
                 AttributeDataType::Number => {
-                    let parsed: f64 = value
-                        .trim()
+                    let trimmed = value.trim();
+
+                    let parsed: f64 = trimmed
                         .parse()
                         .map_err(|_| AttributeValueRejection::InvalidValue)?;
 
@@ -63,7 +64,10 @@ pub fn validate_attribute_value(
                         return Err(AttributeValueRejection::InvalidValue);
                     }
 
-                    value
+                    // Storage keeps the raw text and requires it to be already
+                    // trimmed (`value = btrim(value)`), so return the trimmed
+                    // spelling instead of the caller's original string.
+                    trimmed.to_owned()
                 }
                 AttributeDataType::Boolean => {
                     let parsed: bool = value
