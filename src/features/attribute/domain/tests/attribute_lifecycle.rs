@@ -296,3 +296,37 @@ fn should_reject_archiving_already_archived_attribute() {
 
     assert_eq!(result, Err(AttributeError::Archived));
 }
+
+// --------------------------------------------------
+// Details
+// --------------------------------------------------
+
+#[test]
+fn should_clear_description_when_update_asks_for_clear() {
+    let mut attribute = create_attribute(AttributeDataType::Text);
+
+    attribute
+        .update_description(Some("توضیحات".to_owned()), Utc::now())
+        .unwrap();
+
+    attribute
+        .update_details(None, None, Some(None), Utc::now())
+        .unwrap();
+
+    assert_eq!(attribute.description(), None);
+}
+
+#[test]
+fn should_leave_description_unchanged_when_update_does_not_mention_it() {
+    let mut attribute = create_attribute(AttributeDataType::Text);
+
+    attribute
+        .update_description(Some("توضیحات".to_owned()), Utc::now())
+        .unwrap();
+
+    attribute
+        .update_details(None, None, None, Utc::now())
+        .unwrap();
+
+    assert_eq!(attribute.description(), Some("توضیحات"));
+}

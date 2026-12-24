@@ -120,7 +120,12 @@ impl Attribute {
         self.ensure_not_archived()?;
         self.validate_update_time(now)?;
 
-        let description = match description {
+        // `None` means "leave the description unchanged"; `Some(None)` means
+        // "clear the description"; `Some(Some(value))` means "set it".
+        // `normalize_description` turns a blank value into `None`, so
+        // `Some(None)` and `Some(Some(""))` both clear the field while a plain
+        // `None` stays "unchanged".
+        let description_change = match description {
             Some(value) => Some(Self::normalize_description(value)?),
             None => None,
         };
@@ -133,8 +138,8 @@ impl Attribute {
             self.title_en = title_en;
         }
 
-        if let Some(description) = description {
-            self.description = description;
+        if let Some(description_change) = description_change {
+            self.description = description_change;
         }
 
         self.updated_at = now;
