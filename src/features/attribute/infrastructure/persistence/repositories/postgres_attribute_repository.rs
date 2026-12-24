@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use async_trait::async_trait;
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, Duration, Utc};
 use diesel::{prelude::*, sql_query};
 use diesel_async::{AsyncConnection, RunQueryDsl};
 use uuid::Uuid;
@@ -91,7 +91,11 @@ impl AttributeRepository for PostgresAttributeRepository {
         result.map_err(map_transaction_error)
     }
 
-    async fn update(&self, attribute: Attribute) -> Result<Attribute, AttributeRepositoryError> {
+    async fn update(
+        &self,
+        attribute: Attribute,
+        expected_updated_at: DateTime<Utc>,
+    ) -> Result<Attribute, AttributeRepositoryError> {
         let mut conn = self.pool.get().await.map_err(map_pool_error)?;
 
         let result = conn
@@ -106,9 +110,21 @@ impl AttributeRepository for PostgresAttributeRepository {
                     .await
                     .optional()?;
 
-                if existing.is_none() {
+                let Some(existing) = existing else {
                     return Err(AttributeRepositoryError::NotFound.into());
+                };
+
+                if existing.updated_at != expected_updated_at {
+                    return Err(AttributeRepositoryError::Conflict.into());
                 }
+
+                // PostgreSQL timestamps have microsecond precision. Advance the
+                // persisted token by at least one microsecond so two successful
+                // writes can never share the same optimistic-lock version.
+                let updated_at = std::cmp::max(
+                    attribute.updated_at(),
+                    existing.updated_at + Duration::microseconds(1),
+                );
 
                 diesel::update(attributes::table.find(attribute_id))
                     .set((
@@ -118,7 +134,7 @@ impl AttributeRepository for PostgresAttributeRepository {
                         attributes::unit.eq(attribute.unit().map(|unit| unit.as_str().to_owned())),
                         attributes::status
                             .eq(attribute_status_to_db(attribute.status()).to_owned()),
-                        attributes::updated_at.eq(attribute.updated_at()),
+                        attributes::updated_at.eq(updated_at),
                     ))
                     .execute(conn)
                     .await?;
@@ -298,6 +314,8 @@ impl AttributeRepository for PostgresAttributeRepository {
                     .await?;
 
                 let mut attribute = map_attribute_row(attribute_row, option_rows)?;
+                let updated_at =
+                    std::cmp::max(now, attribute.updated_at() + Duration::microseconds(1));
 
                 let mut original_positions = HashMap::with_capacity(attribute.options().len());
 
@@ -351,7 +369,7 @@ impl AttributeRepository for PostgresAttributeRepository {
                 }
 
                 diesel::update(attributes::table.find(attribute_id.value()))
-                    .set(attributes::updated_at.eq(attribute.updated_at()))
+                    .set(attributes::updated_at.eq(updated_at))
                     .execute(conn)
                     .await?;
 

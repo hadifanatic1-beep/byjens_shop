@@ -1,7 +1,10 @@
 use garde::Validate;
 use serde::Deserialize;
 
-use crate::shared::http::fields::NullableField;
+use crate::{
+    features::attribute::presentation::http::requests::AddAttributeOptionRequest,
+    shared::http::fields::NullableField,
+};
 
 #[derive(Debug, Deserialize, Validate)]
 pub struct CreateAttributeRequest {
@@ -24,4 +27,7 @@ pub struct CreateAttributeRequest {
     #[serde(default)]
     #[garde(skip)]
     pub unit: NullableField<String>,
+
+    #[garde(dive)]
+    pub options: Option<Vec<AddAttributeOptionRequest>>,
 }

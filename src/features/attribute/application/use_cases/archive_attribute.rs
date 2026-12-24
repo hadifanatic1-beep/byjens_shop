@@ -42,9 +42,12 @@ impl ArchiveAttribute {
             .await?
             .ok_or(ArchiveAttributeError::AttributeNotFound)?;
 
+        let expected_updated_at = attribute.updated_at();
         attribute.archive(Utc::now())?;
 
-        self.repository.update(attribute).await?;
+        self.repository
+            .update(attribute, expected_updated_at)
+            .await?;
 
         Ok(())
     }

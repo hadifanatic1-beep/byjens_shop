@@ -14,11 +14,15 @@ use crate::features::attribute::{
     },
 };
 
-pub struct AddAttributeOptionCommand {
-    pub attribute_id: AttributeId,
+pub struct AttributeOptionInput {
     pub code: String,
     pub title_fa: String,
     pub title_en: String,
+}
+
+pub struct AddAttributeOptionCommand {
+    pub attribute_id: AttributeId,
+    pub option: AttributeOptionInput,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -52,19 +56,22 @@ impl AddAttributeOption {
             .await?
             .ok_or(AddAttributeOptionError::AttributeNotFound)?;
 
-        let code = AttributeOptionCode::new(command.code).map_err(AttributeError::from)?;
+        let code = AttributeOptionCode::new(command.option.code).map_err(AttributeError::from)?;
 
         let title_fa =
-            AttributeOptionTitleFa::new(command.title_fa).map_err(AttributeError::from)?;
+            AttributeOptionTitleFa::new(command.option.title_fa).map_err(AttributeError::from)?;
 
         let title_en =
-            AttributeOptionTitleEn::new(command.title_en).map_err(AttributeError::from)?;
+            AttributeOptionTitleEn::new(command.option.title_en).map_err(AttributeError::from)?;
 
         let option_id = AttributeOptionId::new();
 
+        let expected_updated_at = attribute.updated_at();
         attribute.add_option(option_id, code, title_fa, title_en, Utc::now())?;
 
-        self.repository.update(attribute).await?;
+        self.repository
+            .update(attribute, expected_updated_at)
+            .await?;
 
         Ok(option_id)
     }

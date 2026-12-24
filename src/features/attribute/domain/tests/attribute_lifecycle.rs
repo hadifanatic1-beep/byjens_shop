@@ -90,12 +90,12 @@ fn should_reject_activating_select_attribute_without_active_options() {
 }
 
 #[test]
-fn should_reject_activating_multiselect_attribute_without_active_options() {
+fn should_reject_activating_multiselect_attribute() {
     let mut attribute = create_attribute(AttributeDataType::MultiSelect);
 
     let result = attribute.activate(Utc::now());
 
-    assert_eq!(result, Err(AttributeError::NoActiveOptions));
+    assert_eq!(result, Err(AttributeError::MultiSelectNotSupported));
     assert_eq!(attribute.status(), AttributeStatus::Draft);
 }
 

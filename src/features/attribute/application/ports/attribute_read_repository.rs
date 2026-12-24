@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use async_trait::async_trait;
 
 use crate::{
@@ -28,9 +30,10 @@ pub trait AttributeReadRepository: Send + Sync {
     ) -> Result<PaginatedResult<AttributeListItem>, AttributeReadRepositoryError>;
 
     /// Loads the snapshot product validation needs for one attribute:
-    /// status, data type, and per-option activity.
-    async fn find_validation_snapshot(
+    /// status, data type, and per-option activity. This is an allocation-time
+    /// acceptance check; already-stored product values are grandfathered.
+    async fn find_validation_snapshots(
         &self,
-        attribute_id: AttributeId,
-    ) -> Result<Option<AttributeValidationSnapshot>, AttributeReadRepositoryError>;
+        attribute_ids: &[AttributeId],
+    ) -> Result<HashMap<AttributeId, AttributeValidationSnapshot>, AttributeReadRepositoryError>;
 }

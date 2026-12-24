@@ -9,11 +9,9 @@ use crate::{
     app::{AppState, config::Config, router::app_router},
     features::{
         attribute::{
+            application::AttributeValueValidator,
             application::ports::{AttributeReadRepository, AttributeRepository},
-            infrastructure::{
-                AttributeCatalogAdapter, PostgresAttributeReadRepository,
-                PostgresAttributeRepository,
-            },
+            infrastructure::{PostgresAttributeReadRepository, PostgresAttributeRepository},
             state::{AttributeReaderState, AttributeState},
         },
         category::{
@@ -26,6 +24,7 @@ use crate::{
             state::ProductState,
         },
     },
+    integrations::product_attribute::AttributeCatalogAdapter,
     shared::database::{DbPool, create_pool},
 };
 
@@ -84,8 +83,11 @@ fn build_app(pool: DbPool) -> Router {
     let attribute_state = AttributeState::new(Arc::clone(&attribute_repository));
     let attribute_reader_state = AttributeReaderState::new(Arc::clone(&attribute_read_repository));
 
+    let attribute_validator = Arc::new(AttributeValueValidator::new(Arc::clone(
+        &attribute_read_repository,
+    )));
     let attribute_catalog: Arc<dyn AttributeCatalog> =
-        Arc::new(AttributeCatalogAdapter::new(attribute_read_repository));
+        Arc::new(AttributeCatalogAdapter::new(attribute_validator));
 
     let product_state = ProductState::new(product_repository, attribute_catalog);
 

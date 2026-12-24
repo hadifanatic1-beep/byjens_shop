@@ -21,10 +21,15 @@ async fn should_update_attribute_details_and_options() {
     let repository = PostgresAttributeRepository::new(pool.clone());
     let mut fixtures = AttributeFixtures::new(&repository, pool);
 
-    let (attribute, option_ids) = fixtures
+    let (created_attribute, option_ids) = fixtures
         .create_active_select_attribute()
         .await
         .expect("Failed to create attribute");
+    let attribute = repository
+        .find_by_id(created_attribute.id())
+        .await
+        .expect("Load persisted attribute")
+        .expect("Attribute should exist");
 
     let mut updated = attribute.clone();
     updated
@@ -49,7 +54,7 @@ async fn should_update_attribute_details_and_options() {
         .expect("Invalid attribute option");
 
     repository
-        .update(updated)
+        .update(updated, attribute.updated_at())
         .await
         .expect("Failed to update attribute");
 
@@ -102,7 +107,53 @@ async fn should_return_not_found_when_updating_nonexistent_attribute() {
     )
     .expect("Invalid attribute");
 
-    let result = repository.update(attribute).await;
+    let expected_updated_at = attribute.updated_at();
+    let result = repository.update(attribute, expected_updated_at).await;
 
     assert!(matches!(result, Err(AttributeRepositoryError::NotFound)));
+}
+
+#[tokio::test]
+async fn should_return_conflict_when_attribute_was_modified_since_it_was_loaded() {
+    let pool = database::setup()
+        .await
+        .expect("Failed to connect to test database");
+
+    let repository = PostgresAttributeRepository::new(pool.clone());
+    let mut fixtures = AttributeFixtures::new(&repository, pool);
+    let (created_attribute, _) = fixtures
+        .create_active_select_attribute()
+        .await
+        .expect("Failed to create attribute");
+    let attribute = repository
+        .find_by_id(created_attribute.id())
+        .await
+        .expect("Load persisted attribute")
+        .expect("Attribute should exist");
+
+    // This copy represents a second request that read the same persisted version.
+    let stale = attribute.clone();
+    let mut first = attribute;
+    first
+        .update_details(
+            Some(AttributeTitleFa::new("به‌روزرسانی اول").expect("Invalid title")),
+            None,
+            None,
+            Utc::now(),
+        )
+        .expect("Valid update");
+
+    repository
+        .update(first, stale.updated_at())
+        .await
+        .expect("First update should succeed");
+
+    let result = repository.update(stale.clone(), stale.updated_at()).await;
+
+    assert!(matches!(result, Err(AttributeRepositoryError::Conflict)));
+
+    fixtures
+        .cleanup()
+        .await
+        .expect("Failed to cleanup test attributes");
 }

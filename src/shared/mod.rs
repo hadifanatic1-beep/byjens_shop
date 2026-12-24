@@ -5,8 +5,6 @@
 //!
 //! - `kernel` — identities one feature owns but others only reference
 //!   (for example `AttributeId`, referenced by `product`).
-//! - `contracts` — data shapes that cross feature boundaries: the
-//!   DTOs of consumer-defined ports.
 //! - `patch` — `FieldPatch`, the application-layer vocabulary for
 //!   partial updates: unchanged, clear, or set.
 //! - `http` — HTTP presentation support: problem-details errors, the
@@ -17,7 +15,6 @@
 //! - `validation` — shared validation patterns.
 //! - `macros` — crate-level helper macros.
 
-pub mod contracts;
 pub mod database;
 pub mod http;
 pub mod kernel;

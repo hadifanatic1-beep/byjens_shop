@@ -121,6 +121,7 @@ mod tests {
     async fn should_create_product_without_attribute_values() {
         let mut repository = MockProductRepository::new();
         let attribute_catalog = MockAttributeCatalog::new();
+        // An empty attribute list does not need a catalog call.
 
         repository.expect_insert().times(1).returning(|product| {
             assert!(product.attribute_values().is_empty());
@@ -142,12 +143,13 @@ mod tests {
         let mut attribute_catalog = MockAttributeCatalog::new();
 
         attribute_catalog
-            .expect_validate_attribute_value()
+            .expect_validate_attribute_values()
             .times(1)
-            .returning(|_, _| {
-                Ok(ValidatedAttributeValue::FreeValue(
+            .returning(|candidates| {
+                assert_eq!(candidates.len(), 1);
+                Ok(vec![Ok(ValidatedAttributeValue::FreeValue(
                     "18 months warranty".to_owned(),
-                ))
+                ))])
             });
 
         repository.expect_insert().times(1).returning(|product| {
@@ -177,13 +179,9 @@ mod tests {
         let mut attribute_catalog = MockAttributeCatalog::new();
 
         attribute_catalog
-            .expect_validate_attribute_value()
+            .expect_validate_attribute_values()
             .times(1)
-            .returning(|_, _| {
-                Err(AttributeCatalogError::Rejected(
-                    AttributeValueRejection::AttributeNotFound,
-                ))
-            });
+            .returning(|_| Ok(vec![Err(AttributeValueRejection::AttributeNotFound)]));
 
         let use_case = CreateProduct::new(Arc::new(repository), Arc::new(attribute_catalog));
 
@@ -199,6 +197,110 @@ mod tests {
             result,
             Err(CreateProductError::AttributeValue(
                 ProductAttributeValueValidationError::AttributeNotFound
+            ))
+        ));
+    }
+
+    #[tokio::test]
+    async fn should_batch_validate_free_and_option_values_preserving_order() {
+        use crate::shared::kernel::AttributeOptionId;
+
+        let first_attribute_id = AttributeId::new();
+        let second_attribute_id = AttributeId::new();
+        let option_id = AttributeOptionId::new();
+        let mut repository = MockProductRepository::new();
+        let mut attribute_catalog = MockAttributeCatalog::new();
+
+        attribute_catalog
+            .expect_validate_attribute_values()
+            .times(1)
+            .returning(move |candidates| {
+                assert_eq!(candidates.len(), 2);
+                assert_eq!(candidates[0].0, first_attribute_id);
+                assert_eq!(candidates[1].0, second_attribute_id);
+                Ok(vec![
+                    Ok(ValidatedAttributeValue::FreeValue("18".to_owned())),
+                    Ok(ValidatedAttributeValue::OptionValue(option_id)),
+                ])
+            });
+
+        repository
+            .expect_insert()
+            .times(1)
+            .returning(move |product| {
+                assert_eq!(product.attribute_values().len(), 2);
+                assert_eq!(
+                    product.attribute_values()[0].attribute_id(),
+                    first_attribute_id
+                );
+                assert_eq!(product.attribute_values()[0].value(), Some("18"));
+                assert_eq!(
+                    product.attribute_values()[1].attribute_id(),
+                    second_attribute_id
+                );
+                assert_eq!(product.attribute_values()[1].option_id(), Some(option_id));
+                Ok(())
+            });
+
+        let use_case = CreateProduct::new(Arc::new(repository), Arc::new(attribute_catalog));
+        let result = use_case
+            .execute(command(vec![
+                ProductAttributeValueInput::with_value(first_attribute_id, "18"),
+                ProductAttributeValueInput::with_option(second_attribute_id, option_id),
+            ]))
+            .await;
+
+        assert!(result.is_ok());
+    }
+
+    #[tokio::test]
+    async fn should_reject_duplicate_attribute_values_before_catalog_call() {
+        let id = AttributeId::new();
+        let repository = MockProductRepository::new();
+        let catalog = MockAttributeCatalog::new();
+        let use_case = CreateProduct::new(Arc::new(repository), Arc::new(catalog));
+
+        let result = use_case
+            .execute(command(vec![
+                ProductAttributeValueInput::with_value(id, "first"),
+                ProductAttributeValueInput::with_value(id, "second"),
+            ]))
+            .await;
+
+        assert!(matches!(
+            result,
+            Err(CreateProductError::AttributeValue(
+                ProductAttributeValueValidationError::Domain(ProductError::DuplicateAttributeValue)
+            ))
+        ));
+    }
+
+    #[tokio::test]
+    async fn should_map_catalog_storage_failure_to_unexpected_validation_error() {
+        let mut repository = MockProductRepository::new();
+        let mut catalog = MockAttributeCatalog::new();
+        catalog
+            .expect_validate_attribute_values()
+            .times(1)
+            .returning(|_| {
+                Err(AttributeCatalogError::Storage(
+                    "database unavailable".into(),
+                ))
+            });
+        repository.expect_insert().times(0);
+
+        let use_case = CreateProduct::new(Arc::new(repository), Arc::new(catalog));
+        let result = use_case
+            .execute(command(vec![ProductAttributeValueInput::with_value(
+                AttributeId::new(),
+                "text",
+            )]))
+            .await;
+
+        assert!(matches!(
+            result,
+            Err(CreateProductError::AttributeValue(
+                ProductAttributeValueValidationError::Unexpected(_)
             ))
         ));
     }

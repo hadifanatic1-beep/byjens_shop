@@ -2,7 +2,12 @@ use thiserror::Error;
 
 use crate::features::attribute::application::ports::AttributeRepositoryError;
 
-use crate::features::attribute::domain::{AttributeDataType, AttributeError};
+use crate::features::attribute::application::use_cases::add_attribute_option::AttributeOptionInput;
+use crate::features::attribute::domain::{
+    AttributeDataType, AttributeError, AttributeOptionCode, AttributeOptionTitleEn,
+    AttributeOptionTitleFa,
+};
+use crate::shared::kernel::AttributeOptionId;
 
 pub struct CreateAttributeCommand {
     pub code: String,
@@ -11,6 +16,7 @@ pub struct CreateAttributeCommand {
     pub description: Option<String>,
     pub data_type: AttributeDataType,
     pub unit: Option<String>,
+    pub options: Vec<AttributeOptionInput>,
 }
 
 #[derive(Debug, Error)]
@@ -62,7 +68,7 @@ impl CreateAttribute {
         let id = AttributeId::new();
         let now = Utc::now();
 
-        let attribute = Attribute::create(
+        let mut attribute = Attribute::create(
             id,
             code,
             title_fa,
@@ -72,6 +78,16 @@ impl CreateAttribute {
             unit,
             now,
         )?;
+
+        for (_, option) in command.options.into_iter().enumerate() {
+            let code = AttributeOptionCode::new(option.code).map_err(AttributeError::from)?;
+            let title_fa =
+                AttributeOptionTitleFa::new(option.title_fa).map_err(AttributeError::from)?;
+            let title_en =
+                AttributeOptionTitleEn::new(option.title_en).map_err(AttributeError::from)?;
+
+            attribute.add_option(AttributeOptionId::new(), code, title_fa, title_en, now)?;
+        }
 
         self.repository.insert(attribute).await?;
 
