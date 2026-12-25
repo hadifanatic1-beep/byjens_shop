@@ -24,31 +24,32 @@ jobs:
           components: rustfmt
       - name: Check formatting
         run: |
-          cargo fmt --all --check > /tmp/fmt.txt 2>&1 || {
-            python3 - <<'PYEOF'
-            import os, re, pathlib
-            ws = os.environ.get("GITHUB_WORKSPACE", "")
-            text = pathlib.Path("/tmp/fmt.txt").read_text(errors="ignore")
-            for m in re.finditer(r"^Diff in (.+):(\d+):$", text, re.M):
-                path = m.group(1)
-                if ws and path.startswith(ws + "/"):
-                    path = path[len(ws) + 1:]
-                print(f"::error file={path},line={m.group(2)}::rustfmt reformat needed")
-            PYEOF
+          if cargo fmt --all --check > /tmp/fmt.txt 2>&1; then
+            echo "rustfmt: all files formatted"
+          else
+            grep '^Diff in ' /tmp/fmt.txt | awk -v ws="$GITHUB_WORKSPACE/" '
+              /^Diff in / {
+                line = $0
+                sub(/^Diff in /, "", line)
+                sub(/:[0-9]+:$/, "", line)
+                n = split(line, p, ":")
+                ln = p[n]
+                path = line
+                sub(/:[0-9]+$/, "", path)
+                sub(ws, "", path)
+                count[path]++
+                lines[path] = lines[path] (lines[path] ? "," : "") ln
+                if (!(path in first)) first[path] = ln
+              }
+              END {
+                for (f in count)
+                  printf "::error file=%s,line=%s::%d rustfmt hunk(s) at line(s) %s\n", f, first[f], count[f], lines[f]
+              }'
             echo "::group::rustfmt diff"
-            head -c 600000 /tmp/fmt.txt
+            cat /tmp/fmt.txt
             echo "::endgroup::"
             exit 1
-          }
-      - name: Show formatting diff in job summary
-        if: failure()
-        run: |
-          {
-            echo "## rustfmt diff (run \`cargo fmt\` to apply)"
-            echo '```diff'
-            head -c 900000 /tmp/fmt.txt
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
+          fi
 
   clippy:
     name: Clippy
