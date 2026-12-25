@@ -23,12 +23,16 @@ jobs:
         with:
           components: rustfmt
       - name: Check formatting
-        run: cargo fmt --all --check
+        run: |
+          cargo fmt --all --check > /tmp/fmt.txt 2>&1 || {
+            echo "::group::rustfmt diff"
+            head -c 600000 /tmp/fmt.txt
+            echo "::endgroup::"
+            exit 1
+          }
       - name: Show formatting diff in job summary
         if: failure()
         run: |
-          set +e
-          cargo fmt --all --check > /tmp/fmt.txt 2>&1
           {
             echo "## rustfmt diff (run \`cargo fmt\` to apply)"
             echo '```diff'
