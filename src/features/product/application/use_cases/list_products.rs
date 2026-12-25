@@ -5,7 +5,8 @@ use thiserror::Error;
 use crate::{
     features::product::{
         application::{
-            dtos::ProductListFilter, ports::{ProductRepository, ProductRepositoryError},
+            dtos::ProductListFilter,
+            ports::{ProductRepository, ProductRepositoryError},
         },
         domain::Product,
     },

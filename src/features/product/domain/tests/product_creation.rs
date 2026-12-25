@@ -226,8 +226,7 @@ fn should_set_category_price_stock_and_images() {
     product.change_stock_quantity(25).unwrap();
     product
         .set_images(vec![
-            ProductImage::new("https://example.com/phone.png", Some("Front".to_string()))
-                .unwrap(),
+            ProductImage::new("https://example.com/phone.png", Some("Front".to_string())).unwrap(),
         ])
         .unwrap();
 

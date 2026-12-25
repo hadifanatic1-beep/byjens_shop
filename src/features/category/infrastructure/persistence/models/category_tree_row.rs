@@ -1,6 +1,6 @@
+use chrono::{DateTime, Utc};
 use diesel::prelude::*;
 use diesel::sql_types::{Bool, Integer, Nullable, Text, Timestamptz, Uuid as SqlUuid, Varchar};
-use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
 #[derive(Debug, QueryableByName)]

@@ -130,9 +130,7 @@ impl Category {
     /// descriptions longer than the allowed maximum. This is the same
     /// normalization `product` and `attribute` apply, so the domain — not
     /// only the HTTP layer — owns the invariant.
-    fn normalize_description(
-        description: Option<String>,
-    ) -> Result<Option<String>, CategoryError> {
+    fn normalize_description(description: Option<String>) -> Result<Option<String>, CategoryError> {
         let description = description
             .map(|value| value.trim().to_owned())
             .filter(|value| !value.is_empty());
@@ -175,10 +173,7 @@ impl Category {
     /// The description is normalized the same way as on creation: it is
     /// trimmed, a blank description becomes `None`, and descriptions longer
     /// than the allowed maximum are rejected.
-    pub fn change_description(
-        &mut self,
-        description: Option<String>,
-    ) -> Result<(), CategoryError> {
+    pub fn change_description(&mut self, description: Option<String>) -> Result<(), CategoryError> {
         self.description = Self::normalize_description(description)?;
 
         Ok(())

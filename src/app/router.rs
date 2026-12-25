@@ -173,7 +173,7 @@ mod tests {
         },
         category::{application::MockCategoryRepository, state::CategoryState},
         product::{
-            application::{ports::MockAttributeCatalog, MockProductRepository},
+            application::{MockProductRepository, ports::MockAttributeCatalog},
             state::ProductState,
         },
     };

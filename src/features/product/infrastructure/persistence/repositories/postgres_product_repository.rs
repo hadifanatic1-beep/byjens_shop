@@ -225,9 +225,7 @@ impl ProductRepository for PostgresProductRepository {
                     .images()
                     .iter()
                     .enumerate()
-                    .map(|(index, image)| {
-                        NewProductImageRow::for_product(product_id, image, index)
-                    })
+                    .map(|(index, image)| NewProductImageRow::for_product(product_id, image, index))
                     .collect();
 
                 if !new_images.is_empty() {

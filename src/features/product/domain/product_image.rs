@@ -14,10 +14,7 @@ pub struct ProductImage {
 }
 
 impl ProductImage {
-    pub fn new(
-        url: impl Into<String>,
-        alt_text: Option<String>,
-    ) -> Result<Self, ProductError> {
+    pub fn new(url: impl Into<String>, alt_text: Option<String>) -> Result<Self, ProductError> {
         let url = url.into().trim().to_owned();
 
         let is_absolute = url.starts_with("https://") || url.starts_with("http://");
