@@ -1,7 +1,7 @@
 use std::error::Error;
 
 use chrono::Utc;
-use diesel::{prelude::*, sql_query, sql_types};
+use diesel::{sql_query, sql_types};
 use diesel_async::RunQueryDsl;
 use uuid::Uuid;
 
@@ -32,11 +32,17 @@ use byjens_shop::{
 
 type TestResult<T> = Result<T, Box<dyn Error + Send + Sync>>;
 
+// This module is shared by every integration-test binary, but each binary
+// only exercises one feature — so fixtures for the other features are
+// unused in most binaries. The `allow(dead_code)` below keeps clippy
+// quiet about that without hiding real dead code in the tests themselves.
+#[allow(dead_code)]
 pub struct CategoryFixtures<'a> {
     repository: &'a PostgresCategoryRepository,
     created_ids: Vec<CategoryId>,
 }
 
+#[allow(dead_code)]
 impl<'a> CategoryFixtures<'a> {
     pub fn new(repository: &'a PostgresCategoryRepository) -> Self {
         Self {
@@ -74,6 +80,7 @@ impl<'a> CategoryFixtures<'a> {
     }
 }
 
+#[allow(dead_code)]
 pub struct ProductFixtures<'a> {
     product_repository: &'a PostgresProductRepository,
     attribute_repository: &'a PostgresAttributeRepository,
@@ -82,6 +89,7 @@ pub struct ProductFixtures<'a> {
     created_attribute_ids: Vec<AttributeId>,
 }
 
+#[allow(dead_code)]
 impl<'a> ProductFixtures<'a> {
     pub fn new(
         product_repository: &'a PostgresProductRepository,
@@ -206,6 +214,7 @@ impl<'a> ProductFixtures<'a> {
     }
 }
 
+#[allow(dead_code)]
 async fn delete_attribute_rows(pool: &DbPool, attribute_ids: &[AttributeId]) -> TestResult<()> {
     if attribute_ids.is_empty() {
         return Ok(());
@@ -230,12 +239,14 @@ async fn delete_attribute_rows(pool: &DbPool, attribute_ids: &[AttributeId]) -> 
     Ok(())
 }
 
+#[allow(dead_code)]
 pub struct AttributeFixtures<'a> {
     repository: &'a PostgresAttributeRepository,
     pool: DbPool,
     created_ids: Vec<AttributeId>,
 }
 
+#[allow(dead_code)]
 impl<'a> AttributeFixtures<'a> {
     pub fn new(repository: &'a PostgresAttributeRepository, pool: DbPool) -> Self {
         Self {
