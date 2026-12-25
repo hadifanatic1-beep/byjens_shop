@@ -22,7 +22,18 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt
-      - run: cargo fmt --all --check
+      - name: Check formatting
+        run: cargo fmt --all --check
+      - name: Show formatting diff in job summary
+        if: failure()
+        run: |
+          cargo fmt --all || true
+          {
+            echo "## rustfmt diff (run \`cargo fmt\` to apply)"
+            echo '```diff'
+            git diff | head -c 900000
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
   clippy:
     name: Clippy
@@ -33,7 +44,28 @@ jobs:
         with:
           components: clippy
       - uses: Swatinem/rust-cache@v2
-      - run: cargo clippy --all-targets -- -D warnings
+      - name: Run clippy
+        run: cargo clippy --all-targets -- -D warnings 2>&1 | tee /tmp/clippy.txt
+      - name: Surface clippy errors
+        if: failure()
+        run: |
+          python3 - <<'PY'
+          import re, pathlib
+          text = pathlib.Path("/tmp/clippy.txt").read_text(errors="ignore")
+          summary = pathlib.Path("/tmp/clippy-summary.md")
+          lines = []
+          errors = re.findall(r"^error(?:\[|:).*$", text, re.M)
+          locations = re.findall(r"^\\s*-->(.*)$", text, re.M)
+          for msg, loc in zip(errors, locations):
+              m = re.match(r"\\s*(.+):(\\d+):(\\d+)", loc)
+              if m:
+                  print(f"::error file={m.group(1)},line={m.group(2)},col={m.group(3)}::{msg}")
+              else:
+                  print(f"::error::{msg}")
+          excerpt = text[-60000:]
+          summary.write_text("## Clippy output (tail)\n\n```\n" + excerpt + "\n```\n")
+          PY
+          cat /tmp/clippy-summary.md >> "$GITHUB_STEP_SUMMARY" || true
 
   test:
     name: Tests (unit + integration)
@@ -66,4 +98,25 @@ jobs:
       - name: Run migrations
         run: diesel migration run
       - name: Unit and integration tests
-        run: cargo test
+        run: cargo test 2>&1 | tee /tmp/test.txt
+      - name: Surface test errors
+        if: failure()
+        run: |
+          python3 - <<'PY'
+          import re, pathlib
+          text = pathlib.Path("/tmp/test.txt").read_text(errors="ignore")
+          for msg, loc in zip(
+              re.findall(r"^error(?:\[|:).*$", text, re.M),
+              re.findall(r"^\\s*-->(.*)$", text, re.M),
+          ):
+              m = re.match(r"\\s*(.+):(\\d+):(\\d+)", loc)
+              if m:
+                  print(f"::error file={m.group(1)},line={m.group(2)},col={m.group(3)}::{msg}")
+              else:
+                  print(f"::error::{msg}")
+          tail = text[-60000:]
+          pathlib.Path("/tmp/test-summary.md").write_text(
+              "## cargo test output (tail)\n\n```\n" + tail + "\n```\n"
+          )
+          PY
+          cat /tmp/test-summary.md >> "$GITHUB_STEP_SUMMARY" || true
