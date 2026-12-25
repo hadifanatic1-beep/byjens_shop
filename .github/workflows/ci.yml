@@ -27,11 +27,12 @@ jobs:
       - name: Show formatting diff in job summary
         if: failure()
         run: |
-          cargo fmt --all || true
+          set +e
+          cargo fmt --all --check > /tmp/fmt.txt 2>&1
           {
             echo "## rustfmt diff (run \`cargo fmt\` to apply)"
             echo '```diff'
-            git diff | head -c 900000
+            head -c 900000 /tmp/fmt.txt
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
