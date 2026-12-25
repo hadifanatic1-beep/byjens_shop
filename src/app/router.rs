@@ -18,7 +18,7 @@ use tower_http::{
 };
 
 use crate::{
-    app::{AppState, AppStateOptions},
+    app::AppState,
     features::{
         attribute::presentation::http::route::attribute_routes,
         category::presentation::http::route::category_routes,
@@ -198,7 +198,7 @@ mod tests {
                 Arc::new(MockProductRepository::new()),
                 Arc::new(MockAttributeCatalog::new()),
             ),
-            AppStateOptions {
+            crate::app::AppStateOptions {
                 admin_api_key,
                 db_pool: None,
                 request_timeout_secs: 30,
