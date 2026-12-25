@@ -127,7 +127,9 @@ jobs:
           components: clippy
       - uses: Swatinem/rust-cache@v2
       - name: Run clippy
-        run: cargo clippy --all-targets -- -D warnings 2>&1 | tee /tmp/clippy.txt
+        run: |
+          set -o pipefail
+          cargo clippy --all-targets -- -D warnings 2>&1 | tee /tmp/clippy.txt
       - name: Surface clippy errors
         if: failure()
         run: |
@@ -180,7 +182,9 @@ jobs:
       - name: Run migrations
         run: diesel migration run
       - name: Unit and integration tests
-        run: cargo test 2>&1 | tee /tmp/test.txt
+        run: |
+          set -o pipefail
+          cargo test 2>&1 | tee /tmp/test.txt
       - name: Surface test errors
         if: failure()
         run: |
