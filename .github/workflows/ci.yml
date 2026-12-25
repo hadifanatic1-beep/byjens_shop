@@ -133,23 +133,65 @@ jobs:
       - name: Surface clippy errors
         if: failure()
         run: |
-          python3 - <<'PY'
-          import re, pathlib
-          text = pathlib.Path("/tmp/clippy.txt").read_text(errors="ignore")
-          summary = pathlib.Path("/tmp/clippy-summary.md")
-          lines = []
-          errors = re.findall(r"^error(?:\[|:).*$", text, re.M)
-          locations = re.findall(r"^\\s*-->(.*)$", text, re.M)
-          for msg, loc in zip(errors, locations):
-              m = re.match(r"\\s*(.+):(\\d+):(\\d+)", loc)
-              if m:
-                  print(f"::error file={m.group(1)},line={m.group(2)},col={m.group(3)}::{msg}")
-              else:
-                  print(f"::error::{msg}")
-          excerpt = text[-60000:]
-          summary.write_text("## Clippy output (tail)\n\n```\n" + excerpt + "\n```\n")
-          PY
-          cat /tmp/clippy-summary.md >> "$GITHUB_STEP_SUMMARY" || true
+          printf '%s\n' \
+            'import os, re, pathlib, sys' \
+            'src = pathlib.Path(sys.argv[1]).read_text(errors="ignore")' \
+            'ws = os.environ.get("GITHUB_WORKSPACE", "") + "/"' \
+            'def rel(p):' \
+            '    return p[len(ws):] if ws and p.startswith(ws) else p' \
+            'def emit(path, line, msg):' \
+            '    msg = msg.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")[:6000]' \
+            '    if path:' \
+            '        print(f"::error file={path},line={line}::{msg}")' \
+            '    else:' \
+            '        print(f"::error::{msg}")' \
+            'lines = src.splitlines()' \
+            'ann = 0' \
+            'i = 0' \
+            'while i < len(lines) and ann < 9:' \
+            '    if re.match(r"^error(\[|:)", lines[i]):' \
+            '        block = [lines[i]]' \
+            '        loc = None' \
+            '        j = i + 1' \
+            '        while j < len(lines) and lines[j].strip() and not re.match(r"^(error|warning)(\[|:)", lines[j]) and len(block) < 14:' \
+            '            m = re.match(r"\s*-->\s*(.+):(\d+):(\d+)", lines[j])' \
+            '            if m and loc is None:' \
+            '                loc = (rel(m.group(1)), int(m.group(2)))' \
+            '            block.append(lines[j])' \
+            '            j += 1' \
+            '        if loc is None and re.match(r"^error: (could not compile|test failed)", block[0]):' \
+            '            i = j' \
+            '            continue' \
+            '        path, line = loc if loc else (None, 1)' \
+            '        emit(path, line, "\n".join(block))' \
+            '        ann += 1' \
+            '        i = j' \
+            '    else:' \
+            '        i += 1' \
+            'if ann == 0:' \
+            '    panics = []' \
+            '    for idx, l in enumerate(lines):' \
+            '        m = re.search(r"panicked at (.+?):(\d+):\d+", l)' \
+            '        if m:' \
+            '            nxt = lines[idx + 1] if idx + 1 < len(lines) else ""' \
+            '            panics.append((rel(m.group(1)), int(m.group(2)), l.strip() + " " + nxt.strip()))' \
+            '    for path, line, msg in panics[:9]:' \
+            '        emit(path, line, msg)' \
+            '        ann += 1' \
+            'if ann == 0:' \
+            '    blocks = re.findall(r"^failures:\n((?:    .*\n)+)", src, re.M)' \
+            '    results = re.findall(r"^test result:.*$", src, re.M)' \
+            '    tail = []' \
+            '    if blocks:' \
+            '        tail.append("FAILED TESTS:\n" + blocks[-1].strip())' \
+            '    if results:' \
+            '        tail.append("\n".join(results[-3:]))' \
+            '    if tail:' \
+            '        emit(None, 1, "\n".join(tail))' \
+            '    else:' \
+            '        emit(None, 1, "cargo failed; last lines:\n" + "\n".join(lines[-15:]))' \
+            > /tmp/surface.py
+          python3 /tmp/surface.py /tmp/clippy.txt
 
   test:
     name: Tests (unit + integration)
@@ -188,21 +230,62 @@ jobs:
       - name: Surface test errors
         if: failure()
         run: |
-          python3 - <<'PY'
-          import re, pathlib
-          text = pathlib.Path("/tmp/test.txt").read_text(errors="ignore")
-          for msg, loc in zip(
-              re.findall(r"^error(?:\[|:).*$", text, re.M),
-              re.findall(r"^\\s*-->(.*)$", text, re.M),
-          ):
-              m = re.match(r"\\s*(.+):(\\d+):(\\d+)", loc)
-              if m:
-                  print(f"::error file={m.group(1)},line={m.group(2)},col={m.group(3)}::{msg}")
-              else:
-                  print(f"::error::{msg}")
-          tail = text[-60000:]
-          pathlib.Path("/tmp/test-summary.md").write_text(
-              "## cargo test output (tail)\n\n```\n" + tail + "\n```\n"
-          )
-          PY
-          cat /tmp/test-summary.md >> "$GITHUB_STEP_SUMMARY" || true
+          printf '%s\n' \
+            'import os, re, pathlib, sys' \
+            'src = pathlib.Path(sys.argv[1]).read_text(errors="ignore")' \
+            'ws = os.environ.get("GITHUB_WORKSPACE", "") + "/"' \
+            'def rel(p):' \
+            '    return p[len(ws):] if ws and p.startswith(ws) else p' \
+            'def emit(path, line, msg):' \
+            '    msg = msg.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")[:6000]' \
+            '    if path:' \
+            '        print(f"::error file={path},line={line}::{msg}")' \
+            '    else:' \
+            '        print(f"::error::{msg}")' \
+            'lines = src.splitlines()' \
+            'ann = 0' \
+            'i = 0' \
+            'while i < len(lines) and ann < 9:' \
+            '    if re.match(r"^error(\[|:)", lines[i]):' \
+            '        block = [lines[i]]' \
+            '        loc = None' \
+            '        j = i + 1' \
+            '        while j < len(lines) and lines[j].strip() and not re.match(r"^(error|warning)(\[|:)", lines[j]) and len(block) < 14:' \
+            '            m = re.match(r"\s*-->\s*(.+):(\d+):(\d+)", lines[j])' \
+            '            if m and loc is None:' \
+            '                loc = (rel(m.group(1)), int(m.group(2)))' \
+            '            block.append(lines[j])' \
+            '            j += 1' \
+            '        if loc is None and re.match(r"^error: (could not compile|test failed)", block[0]):' \
+            '            i = j' \
+            '            continue' \
+            '        path, line = loc if loc else (None, 1)' \
+            '        emit(path, line, "\n".join(block))' \
+            '        ann += 1' \
+            '        i = j' \
+            '    else:' \
+            '        i += 1' \
+            'if ann == 0:' \
+            '    panics = []' \
+            '    for idx, l in enumerate(lines):' \
+            '        m = re.search(r"panicked at (.+?):(\d+):\d+", l)' \
+            '        if m:' \
+            '            nxt = lines[idx + 1] if idx + 1 < len(lines) else ""' \
+            '            panics.append((rel(m.group(1)), int(m.group(2)), l.strip() + " " + nxt.strip()))' \
+            '    for path, line, msg in panics[:9]:' \
+            '        emit(path, line, msg)' \
+            '        ann += 1' \
+            'if ann == 0:' \
+            '    blocks = re.findall(r"^failures:\n((?:    .*\n)+)", src, re.M)' \
+            '    results = re.findall(r"^test result:.*$", src, re.M)' \
+            '    tail = []' \
+            '    if blocks:' \
+            '        tail.append("FAILED TESTS:\n" + blocks[-1].strip())' \
+            '    if results:' \
+            '        tail.append("\n".join(results[-3:]))' \
+            '    if tail:' \
+            '        emit(None, 1, "\n".join(tail))' \
+            '    else:' \
+            '        emit(None, 1, "cargo failed; last lines:\n" + "\n".join(lines[-15:]))' \
+            > /tmp/surface.py
+          python3 /tmp/surface.py /tmp/test.txt
