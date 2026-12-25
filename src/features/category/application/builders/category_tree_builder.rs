@@ -255,6 +255,8 @@ mod tests {
             None,
             CategorySort::new(sort),
             parent_id,
+            chrono::Utc::now(),
+            chrono::Utc::now(),
         )
         .unwrap()
     }

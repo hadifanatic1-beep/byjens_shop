@@ -4,15 +4,21 @@ use uuid::Uuid;
 
 use crate::{
     features::product::{
-        application::UpdateProductDetailsCommand,
+        application::{ProductImageInput, UpdateProductDetailsCommand},
         domain::ProductId,
-        presentation::requests::request_validations::{
-            validate_product_description, validate_product_slug, validate_product_title_en,
-            validate_product_title_fa,
+        presentation::requests::{
+            ProductImageRequest,
+            request_validations::{
+                validate_product_currency, validate_product_description, validate_product_images,
+                validate_product_price_minor, validate_product_slug,
+                validate_product_stock_quantity, validate_product_title_en,
+                validate_product_title_fa,
+            },
         },
     },
     shared::{
         http::fields::{NullableField, OptionalField},
+        kernel::CategoryId,
         patch::FieldPatch,
     },
 };
@@ -25,6 +31,23 @@ impl From<(Uuid, UpdateProductDetailsRequest)> for UpdateProductDetailsCommand {
             title_en: request.title_en.into_option(),
             slug: request.slug.into_option(),
             description: FieldPatch::from(request.description),
+            category: match request.category_id {
+                NullableField::Missing => FieldPatch::Unchanged,
+                NullableField::Null => FieldPatch::Clear,
+                NullableField::Value(id) => FieldPatch::Set(Some(CategoryId::from_uuid(id))),
+            },
+            price_minor: request.price_minor.into_option(),
+            currency: request.currency.into_option(),
+            stock_quantity: request.stock_quantity.into_option(),
+            images: request.images.into_option().map(|images| {
+                images
+                    .into_iter()
+                    .map(|image| ProductImageInput {
+                        url: image.url,
+                        alt_text: image.alt_text,
+                    })
+                    .collect()
+            }),
         }
     }
 }
@@ -43,4 +66,19 @@ pub struct UpdateProductDetailsRequest {
 
     #[garde(custom(validate_product_description))]
     pub description: NullableField<String>,
+
+    #[garde(skip)]
+    pub category_id: NullableField<Uuid>,
+
+    #[garde(custom(validate_product_price_minor))]
+    pub price_minor: OptionalField<i64>,
+
+    #[garde(custom(validate_product_currency))]
+    pub currency: OptionalField<String>,
+
+    #[garde(custom(validate_product_stock_quantity))]
+    pub stock_quantity: OptionalField<i64>,
+
+    #[garde(custom(validate_product_images))]
+    pub images: OptionalField<Vec<ProductImageRequest>>,
 }

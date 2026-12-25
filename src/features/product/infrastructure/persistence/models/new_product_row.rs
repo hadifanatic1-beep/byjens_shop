@@ -14,6 +14,10 @@ pub struct NewProductRow {
     pub description: Option<String>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
+    pub category_id: Option<Uuid>,
+    pub price_minor: i64,
+    pub currency: String,
+    pub stock_quantity: i64,
 }
 
 impl From<&Product> for NewProductRow {
@@ -26,6 +30,10 @@ impl From<&Product> for NewProductRow {
             description: product.description().map(str::to_owned),
             created_at: product.created_at(),
             updated_at: product.updated_at(),
+            category_id: product.category_id().map(|id| id.value()),
+            price_minor: product.price_minor(),
+            currency: product.currency().to_owned(),
+            stock_quantity: product.stock_quantity(),
         }
     }
 }

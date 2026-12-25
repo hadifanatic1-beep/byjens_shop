@@ -1,5 +1,4 @@
 use async_trait::async_trait;
-use mockall::automock;
 use thiserror::Error;
 
 use crate::features::category::domain::{Category, CategoryId, CategorySlug, CategorySort};
@@ -11,6 +10,9 @@ pub enum CategoryRepositoryError {
 
     #[error("Category not found")]
     NotFound,
+
+    #[error("Category was modified concurrently")]
+    Conflict,
 
     #[error("Parent category not found")]
     ParentNotFound,
@@ -31,7 +33,7 @@ pub enum CategoryRepositoryError {
     Storage(#[source] Box<dyn std::error::Error + Send + Sync>),
 }
 
-#[automock]
+#[cfg_attr(test, mockall::automock)]
 #[async_trait]
 pub trait CategoryRepository: Send + Sync {
     async fn insert(&self, category: Category) -> Result<Category, CategoryRepositoryError>;

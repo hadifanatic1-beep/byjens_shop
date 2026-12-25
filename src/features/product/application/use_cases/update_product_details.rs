@@ -4,10 +4,13 @@ use thiserror::Error;
 
 use crate::{
     features::product::{
-        application::ports::{ProductRepository, ProductRepositoryError},
-        domain::{Product, ProductError, ProductId},
+        application::{
+            ProductImageInput,
+            ports::{ProductRepository, ProductRepositoryError},
+        },
+        domain::{Product, ProductError, ProductId, ProductImage},
     },
-    shared::patch::FieldPatch,
+    shared::{kernel::CategoryId, patch::FieldPatch},
 };
 
 pub struct UpdateProductDetails {
@@ -46,12 +49,40 @@ impl UpdateProductDetails {
             product.change_description(description)?;
         }
 
+        if let Some(category) = command.category.into_change() {
+            product.change_category(category.flatten());
+        }
+
+        if command.price_minor.is_some() || command.currency.is_some() {
+            product.change_price(
+                command.price_minor.unwrap_or_else(|| product.price_minor()),
+                command
+                    .currency
+                    .unwrap_or_else(|| product.currency().to_owned()),
+            )?;
+        }
+
+        if let Some(stock_quantity) = command.stock_quantity {
+            product.change_stock_quantity(stock_quantity)?;
+        }
+
+        if let Some(images) = command.images {
+            let images = images
+                .into_iter()
+                .map(|input| ProductImage::new(input.url, input.alt_text))
+                .collect::<Result<Vec<_>, _>>()?;
+            product.set_images(images)?;
+        }
+
         self.repository
             .update(product)
             .await
             .map_err(|error| match error {
                 ProductRepositoryError::NotFound => UpdateProductDetailsError::ProductNotFound,
                 ProductRepositoryError::DuplicateSlug => UpdateProductDetailsError::DuplicateSlug,
+                ProductRepositoryError::CategoryNotFound => {
+                    UpdateProductDetailsError::CategoryNotFound
+                }
                 ProductRepositoryError::Conflict => {
                     UpdateProductDetailsError::ConcurrentModification
                 }
@@ -66,6 +97,13 @@ pub struct UpdateProductDetailsCommand {
     pub title_en: Option<String>,
     pub slug: Option<String>,
     pub description: FieldPatch<String>,
+    /// `Unchanged`: keep the category. `Clear`: remove it.
+    /// `Set(Some(id))`: move the product to that category.
+    pub category: FieldPatch<Option<CategoryId>>,
+    pub price_minor: Option<i64>,
+    pub currency: Option<String>,
+    pub stock_quantity: Option<i64>,
+    pub images: Option<Vec<ProductImageInput>>,
 }
 
 #[derive(Debug, Error)]
@@ -75,6 +113,9 @@ pub enum UpdateProductDetailsError {
 
     #[error("Product slug already exists")]
     DuplicateSlug,
+
+    #[error("Product category was not found")]
+    CategoryNotFound,
 
     #[error("Product was modified concurrently")]
     ConcurrentModification,
@@ -115,6 +156,11 @@ mod tests {
             title_en: None,
             slug: None,
             description: FieldPatch::Unchanged,
+            category: FieldPatch::Unchanged,
+            price_minor: None,
+            currency: None,
+            stock_quantity: None,
+            images: None,
         }
     }
 

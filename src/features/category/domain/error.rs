@@ -15,4 +15,10 @@ pub enum CategoryError {
 
     #[error("A category cannot be its own parent")]
     SelfParenting,
+
+    #[error("Category description cannot exceed {max} characters")]
+    DescriptionTooLong { max: usize },
+
+    #[error("Stored category timestamps are invalid")]
+    InvalidStoredTimestamps,
 }

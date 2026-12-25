@@ -61,6 +61,16 @@ diesel::table! {
 }
 
 diesel::table! {
+    product_images (id) {
+        id -> Uuid,
+        product_id -> Uuid,
+        url -> Text,
+        alt_text -> Nullable<Text>,
+        sort_order -> Int4,
+    }
+}
+
+diesel::table! {
     products (id) {
         id -> Uuid,
         #[max_length = 100]
@@ -72,17 +82,24 @@ diesel::table! {
         description -> Nullable<Text>,
         created_at -> Timestamptz,
         updated_at -> Timestamptz,
+        category_id -> Nullable<Uuid>,
+        price_minor -> Int8,
+        #[max_length = 3]
+        currency -> Varchar,
+        stock_quantity -> Int8,
     }
 }
 
 diesel::joinable!(attribute_options -> attributes (attribute_id));
 diesel::joinable!(product_attribute_values -> attributes (attribute_id));
 diesel::joinable!(product_attribute_values -> products (product_id));
+diesel::joinable!(product_images -> products (product_id));
 
 diesel::allow_tables_to_appear_in_same_query!(
     attribute_options,
     attributes,
     categories,
     product_attribute_values,
+    product_images,
     products,
 );

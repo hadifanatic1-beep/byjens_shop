@@ -79,7 +79,7 @@ impl CreateAttribute {
             now,
         )?;
 
-        for (_, option) in command.options.into_iter().enumerate() {
+        for option in command.options.into_iter() {
             let code = AttributeOptionCode::new(option.code).map_err(AttributeError::from)?;
             let title_fa =
                 AttributeOptionTitleFa::new(option.title_fa).map_err(AttributeError::from)?;

@@ -8,7 +8,7 @@ fn should_change_individual_fields() {
     category.change_title_fa("موبایل").unwrap();
     category.change_title_en("Mobile Phones").unwrap();
     category.change_slug("mobile-phones").unwrap();
-    category.change_description(None);
+    category.change_description(None).unwrap();
     category.change_sort(2);
 
     assert_eq!(category.title_fa().as_str(), "موبایل");
@@ -98,4 +98,32 @@ fn should_reject_invalid_title_during_update() {
 
     assert!(matches!(result, Err(CategoryError::TitleFa(_))));
     assert_eq!(category.title_fa().as_str(), "الکترونیک");
+}
+
+#[test]
+fn should_trim_description_and_clear_blank_description() {
+    let mut category = create_category();
+
+    category
+        .change_description(Some("  Mobile devices  ".to_string()))
+        .unwrap();
+    assert_eq!(category.description(), Some("Mobile devices"));
+
+    category
+        .change_description(Some("   ".to_string()))
+        .unwrap();
+    assert_eq!(category.description(), None);
+}
+
+#[test]
+fn should_reject_too_long_description_and_keep_previous_one() {
+    let mut category = create_category();
+
+    let result = category.change_description(Some("a".repeat(2001)));
+
+    assert!(matches!(
+        result,
+        Err(CategoryError::DescriptionTooLong { .. })
+    ));
+    assert_eq!(category.description(), Some("Electronic products"));
 }

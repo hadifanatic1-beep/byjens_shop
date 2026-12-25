@@ -35,5 +35,7 @@ pub(super) fn reconstitute_category(
         None,
         CategorySort::new(sort),
         parent_id,
+        chrono::Utc::now(),
+        chrono::Utc::now(),
     )
 }

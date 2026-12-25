@@ -1,6 +1,5 @@
 use byjens_shop::features::category::{
-    application::ports::CategoryRepository,
-    domain::CategorySlug,
+    application::ports::CategoryRepository, domain::CategorySlug,
     infrastructure::PostgresCategoryRepository,
 };
 

@@ -175,6 +175,11 @@ impl From<UpdateCategoryDetailsError> for ApiError {
                 "Category slug already exists",
             ),
 
+            UpdateCategoryDetailsError::ConcurrentModification => Self::conflict(
+                "CATEGORY_CONCURRENTLY_MODIFIED",
+                "Category was modified concurrently, please retry",
+            ),
+
             UpdateCategoryDetailsError::Domain(source) => {
                 Self::unprocessable_entity("CATEGORY_VALIDATION_ERROR", source.to_string())
             }

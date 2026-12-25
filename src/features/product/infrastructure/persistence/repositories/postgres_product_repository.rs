@@ -1,28 +1,29 @@
 use async_trait::async_trait;
 use chrono::Utc;
-use diesel::prelude::*;
+use diesel::{pg::Pg, prelude::*};
 use diesel_async::{AsyncConnection, AsyncPgConnection, RunQueryDsl};
 use uuid::Uuid;
 
 use crate::{
     features::product::{
-        application::ports::{ProductRepository, ProductRepositoryError},
+        application::{
+            dtos::ProductListFilter,
+            ports::{ProductRepository, ProductRepositoryError},
+        },
         domain::{Product, ProductId, ProductSlug},
         infrastructure::persistence::{
             mapping::{
                 map_diesel_error, map_pool_error, map_product_attribute_value_rows,
-                map_product_row, map_product_rows,
+                map_product_image_rows, map_product_row, map_product_rows,
             },
             models::{
-                NewProductAttributeValueRow, NewProductRow, ProductAttributeValueRow, ProductRow,
+                NewProductAttributeValueRow, NewProductImageRow, NewProductRow,
+                ProductAttributeValueRow, ProductImageRow, ProductRow,
             },
         },
     },
-    schema::{product_attribute_values, products},
-    shared::{
-        database::DbPool,
-        pagination::{PaginatedResult, Pagination},
-    },
+    schema::{product_attribute_values, product_images, products},
+    shared::{database::DbPool, pagination::PaginatedResult},
 };
 
 pub struct PostgresProductRepository {
@@ -50,12 +51,26 @@ impl ProductRepository for PostgresProductRepository {
             .map(|value| NewProductAttributeValueRow::for_product(product_id, value))
             .collect();
 
+        let new_images: Vec<NewProductImageRow> = product
+            .images()
+            .iter()
+            .enumerate()
+            .map(|(index, image)| NewProductImageRow::for_product(product_id, image, index))
+            .collect();
+
         let result = conn
             .transaction::<_, TransactionError, _>(async |conn| {
                 diesel::insert_into(products::table)
                     .values(&new_product)
                     .execute(conn)
                     .await?;
+
+                if !new_images.is_empty() {
+                    diesel::insert_into(product_images::table)
+                        .values(&new_images)
+                        .execute(conn)
+                        .await?;
+                }
 
                 if !new_attribute_values.is_empty() {
                     diesel::insert_into(product_attribute_values::table)
@@ -153,6 +168,10 @@ impl ProductRepository for PostgresProductRepository {
                     products::title_en.eq(product.title_en().as_str()),
                     products::slug.eq(product.slug().as_str()),
                     products::description.eq(product.description()),
+                    products::category_id.eq(product.category_id().map(|id| id.value())),
+                    products::price_minor.eq(product.price_minor()),
+                    products::currency.eq(product.currency()),
+                    products::stock_quantity.eq(product.stock_quantity()),
                     products::updated_at.eq(now),
                 ))
                 .returning(ProductRow::as_returning())
@@ -196,6 +215,26 @@ impl ProductRepository for PostgresProductRepository {
                         .await?;
                 }
 
+                diesel::delete(
+                    product_images::table.filter(product_images::product_id.eq(product_id)),
+                )
+                .execute(conn)
+                .await?;
+
+                let new_images: Vec<NewProductImageRow> = product
+                    .images()
+                    .iter()
+                    .enumerate()
+                    .map(|(index, image)| NewProductImageRow::for_product(product_id, image, index))
+                    .collect();
+
+                if !new_images.is_empty() {
+                    diesel::insert_into(product_images::table)
+                        .values(&new_images)
+                        .execute(conn)
+                        .await?;
+                }
+
                 let updated_product = load_product(conn, updated).await?;
 
                 Ok(updated_product)
@@ -224,18 +263,22 @@ impl ProductRepository for PostgresProductRepository {
 
     async fn list(
         &self,
-        pagination: Pagination,
+        filter: ProductListFilter,
     ) -> Result<PaginatedResult<Product>, ProductRepositoryError> {
         let mut conn = self.pool.get().await.map_err(map_pool_error)?;
+        let pagination = filter.pagination;
 
         let result = conn
             .build_transaction()
             .repeatable_read()
             .read_only()
             .run::<_, TransactionError, _>(async |conn| {
-                let total = products::table.count().get_result::<i64>(conn).await?;
+                let total = filtered_query(&filter)
+                    .count()
+                    .get_result::<i64>(conn)
+                    .await?;
 
-                let rows = products::table
+                let rows = filtered_query(&filter)
                     .order((products::created_at.desc(), products::id.desc()))
                     .limit(i64::from(pagination.per_page()))
                     .offset(pagination.offset() as i64)
@@ -249,7 +292,7 @@ impl ProductRepository for PostgresProductRepository {
                     Vec::new()
                 } else {
                     product_attribute_values::table
-                        .filter(product_attribute_values::product_id.eq_any(product_ids))
+                        .filter(product_attribute_values::product_id.eq_any(product_ids.clone()))
                         .order((
                             product_attribute_values::product_id.asc(),
                             product_attribute_values::attribute_id.asc(),
@@ -259,7 +302,21 @@ impl ProductRepository for PostgresProductRepository {
                         .await?
                 };
 
-                let items = map_product_rows(rows, attribute_value_rows)?;
+                let image_rows = if product_ids.is_empty() {
+                    Vec::new()
+                } else {
+                    product_images::table
+                        .filter(product_images::product_id.eq_any(product_ids))
+                        .order((
+                            product_images::product_id.asc(),
+                            product_images::sort_order.asc(),
+                        ))
+                        .select(ProductImageRow::as_select())
+                        .load::<ProductImageRow>(conn)
+                        .await?
+                };
+
+                let items = map_product_rows(rows, attribute_value_rows, image_rows)?;
 
                 Ok(PaginatedResult {
                     items,
@@ -288,7 +345,50 @@ async fn load_product(
 
     let attribute_values = map_product_attribute_value_rows(attribute_value_rows)?;
 
-    map_product_row(row, attribute_values)
+    let image_rows = product_images::table
+        .filter(product_images::product_id.eq(row.id))
+        .order(product_images::sort_order.asc())
+        .select(ProductImageRow::as_select())
+        .load::<ProductImageRow>(conn)
+        .await
+        .map_err(map_diesel_error)?;
+
+    let images = map_product_image_rows(image_rows)?;
+
+    map_product_row(row, attribute_values, images)
+}
+
+fn filtered_query<'a>(filter: &'a ProductListFilter) -> products::BoxedQuery<'a, Pg> {
+    let mut query = products::table.into_boxed::<Pg>();
+
+    if let Some(category_id) = filter.category_id {
+        query = query.filter(products::category_id.eq(category_id.value()));
+    }
+
+    if let Some(search) = filter
+        .search
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+    {
+        let pattern = format!("%{}%", escape_like_pattern(search));
+
+        query = query.filter(
+            products::title_fa
+                .ilike(pattern.clone())
+                .or(products::title_en.ilike(pattern.clone()))
+                .or(products::slug.ilike(pattern)),
+        );
+    }
+
+    query
+}
+
+fn escape_like_pattern(value: &str) -> String {
+    value
+        .replace('\\', "\\\\")
+        .replace('%', "\\%")
+        .replace('_', "\\_")
 }
 
 #[derive(Debug, thiserror::Error)]

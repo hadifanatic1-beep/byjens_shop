@@ -1,5 +1,6 @@
 use garde::Validate;
 use serde::Deserialize;
+use uuid::Uuid;
 
 /// Query string of `GET /products`.
 ///
@@ -14,4 +15,12 @@ pub struct ListProductsQuery {
 
     #[garde(skip)]
     pub per_page: Option<u32>,
+
+    /// Only products assigned to this category.
+    #[garde(skip)]
+    pub category_id: Option<Uuid>,
+
+    /// Case-insensitive substring matched against titles and slug.
+    #[garde(skip)]
+    pub search: Option<String>,
 }

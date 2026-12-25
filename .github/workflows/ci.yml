@@ -1,0 +1,78 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+      - development
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  fmt:
+    name: Format check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+      - name: Check formatting
+        run: cargo fmt --all --check
+
+  clippy:
+    name: Clippy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Run clippy
+        run: cargo clippy --all-targets -- -D warnings
+
+  test:
+    name: Tests (unit + integration)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: byjens_shop
+          POSTGRES_PASSWORD: ci-test-password
+          POSTGRES_DB: byjens_shop_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U byjens_shop -d byjens_shop_test"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 12
+    env:
+      DATABASE_URL: postgres://byjens_shop:ci-test-password@localhost:5432/byjens_shop_test
+      TEST_DATABASE_URL: postgres://byjens_shop:ci-test-password@localhost:5432/byjens_shop_test
+    steps:
+      - uses: actions/checkout@v6
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Install libpq (needed by diesel's postgres feature)
+        run: sudo apt-get update && sudo apt-get install -y libpq-dev
+      - name: Install Diesel CLI
+        run: cargo install diesel_cli --locked --no-default-features --features postgres
+      - name: Run migrations
+        run: diesel migration run
+      - name: Unit tests
+        run: cargo test --lib
+      - name: Doc tests
+        run: cargo test --doc
+      # Integration tests share one database and clean up after
+      # themselves, so they must run serially: parallel tests would
+      # observe (and renumber) each other's rows.
+      - name: Integration tests
+        run: cargo test --tests -- --test-threads=1

@@ -44,6 +44,9 @@ impl UpdateCategoryDetails {
             .map_err(|error| match error {
                 CategoryRepositoryError::NotFound => UpdateCategoryDetailsError::CategoryNotFound,
                 CategoryRepositoryError::Duplicate => UpdateCategoryDetailsError::DuplicateSlug,
+                CategoryRepositoryError::Conflict => {
+                    UpdateCategoryDetailsError::ConcurrentModification
+                }
                 other => UpdateCategoryDetailsError::Unexpected(other),
             })
     }
@@ -64,6 +67,9 @@ pub enum UpdateCategoryDetailsError {
 
     #[error("Category slug already exists")]
     DuplicateSlug,
+
+    #[error("Category was modified concurrently")]
+    ConcurrentModification,
 
     #[error(transparent)]
     Domain(#[from] CategoryError),

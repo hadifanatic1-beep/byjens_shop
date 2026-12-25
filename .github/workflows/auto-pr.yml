@@ -18,9 +18,13 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          existing=$(gh pr list --head development --base main --state open --json number --jq 'length')
+          if [ "$existing" -gt 0 ]; then
+            echo "An open development → main pull request already exists; skipping."
+            exit 0
+          fi
           gh pr create \
             --base main \
             --head development \
             --title "Development → Main" \
-            --body "Automated pull request from development to main." \
-            || echo "Pull request already exists."
+            --body "Automated pull request from development to main."

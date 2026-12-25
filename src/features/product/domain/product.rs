@@ -1,12 +1,18 @@
+use std::collections::HashSet;
+
 use chrono::{DateTime, Utc};
 
 use crate::{
-    features::product::constraints::PRODUCT_DESCRIPTION_MAX_LENGTH, shared::kernel::AttributeId,
+    features::product::constraints::{
+        PRODUCT_CURRENCY_LENGTH, PRODUCT_DEFAULT_CURRENCY, PRODUCT_DESCRIPTION_MAX_LENGTH,
+    },
+    shared::kernel::{AttributeId, CategoryId},
 };
 
 use super::{
     error::ProductError,
     product_attribute_value::ProductAttributeValue,
+    product_image::ProductImage,
     value_objects::{ProductId, ProductSlug, ProductTitleEn, ProductTitleFa},
 };
 
@@ -17,6 +23,11 @@ pub struct Product {
     title_en: ProductTitleEn,
     slug: ProductSlug,
     description: Option<String>,
+    category_id: Option<CategoryId>,
+    price_minor: i64,
+    currency: String,
+    stock_quantity: i64,
+    images: Vec<ProductImage>,
     attribute_values: Vec<ProductAttributeValue>,
     created_at: DateTime<Utc>,
     updated_at: DateTime<Utc>,
@@ -38,6 +49,11 @@ impl Product {
             title_en: ProductTitleEn::new(title_en)?,
             slug: ProductSlug::new(slug)?,
             description: Self::normalize_description(description)?,
+            category_id: None,
+            price_minor: 0,
+            currency: PRODUCT_DEFAULT_CURRENCY.to_owned(),
+            stock_quantity: 0,
+            images: Vec::new(),
             attribute_values: Vec::new(),
             created_at: now,
             updated_at: now,
@@ -54,6 +70,11 @@ impl Product {
         title_en: ProductTitleEn,
         slug: ProductSlug,
         description: Option<String>,
+        category_id: Option<CategoryId>,
+        price_minor: i64,
+        currency: String,
+        stock_quantity: i64,
+        images: Vec<ProductImage>,
         attribute_values: Vec<ProductAttributeValue>,
         created_at: DateTime<Utc>,
         updated_at: DateTime<Utc>,
@@ -64,6 +85,11 @@ impl Product {
             title_en,
             slug,
             description,
+            category_id,
+            price_minor,
+            currency,
+            stock_quantity,
+            images,
             attribute_values,
             created_at,
             updated_at,
@@ -98,6 +124,82 @@ impl Product {
     /// than the allowed maximum are rejected.
     pub fn change_description(&mut self, description: Option<String>) -> Result<(), ProductError> {
         self.description = Self::normalize_description(description)?;
+
+        Ok(())
+    }
+
+    pub fn category_id(&self) -> Option<CategoryId> {
+        self.category_id
+    }
+
+    pub fn change_category(&mut self, category_id: Option<CategoryId>) {
+        self.category_id = category_id;
+    }
+
+    pub fn price_minor(&self) -> i64 {
+        self.price_minor
+    }
+
+    pub fn currency(&self) -> &str {
+        &self.currency
+    }
+
+    /// Sets the price. `price_minor` is the amount in the currency's
+    /// smallest unit (e.g. cents, or rial for IRR) and must not be
+    /// negative; `currency` is a three-letter code, normalized to
+    /// uppercase.
+    pub fn change_price(
+        &mut self,
+        price_minor: i64,
+        currency: impl Into<String>,
+    ) -> Result<(), ProductError> {
+        if price_minor < 0 {
+            return Err(ProductError::InvalidPrice);
+        }
+
+        let currency = currency.into().trim().to_ascii_uppercase();
+
+        if currency.len() != PRODUCT_CURRENCY_LENGTH
+            || !currency.bytes().all(|byte| byte.is_ascii_alphabetic())
+        {
+            return Err(ProductError::InvalidCurrency);
+        }
+
+        self.price_minor = price_minor;
+        self.currency = currency;
+
+        Ok(())
+    }
+
+    pub fn stock_quantity(&self) -> i64 {
+        self.stock_quantity
+    }
+
+    pub fn change_stock_quantity(&mut self, stock_quantity: i64) -> Result<(), ProductError> {
+        if stock_quantity < 0 {
+            return Err(ProductError::InvalidStockQuantity);
+        }
+
+        self.stock_quantity = stock_quantity;
+
+        Ok(())
+    }
+
+    pub fn images(&self) -> &[ProductImage] {
+        &self.images
+    }
+
+    /// Replaces the product images. URLs must be unique within the product.
+    pub fn set_images(&mut self, images: Vec<ProductImage>) -> Result<(), ProductError> {
+        let mut seen_urls = HashSet::new();
+
+        for image in &images {
+            if !seen_urls.insert(image.url()) {
+                return Err(ProductError::DuplicateImage);
+            }
+        }
+
+        self.images = images;
 
         Ok(())
     }

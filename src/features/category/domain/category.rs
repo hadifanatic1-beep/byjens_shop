@@ -1,3 +1,7 @@
+use chrono::{DateTime, Utc};
+
+use crate::features::category::constraints::DESCRIPTION_MAX_LENGTH;
+
 use super::{
     category_update::CategoryUpdate,
     error::CategoryError,
@@ -13,6 +17,8 @@ pub struct Category {
     description: Option<String>,
     sort: CategorySort,
     parent_id: Option<CategoryId>,
+    created_at: DateTime<Utc>,
+    updated_at: DateTime<Utc>,
 }
 
 impl Category {
@@ -32,6 +38,8 @@ impl Category {
         let title_fa = CategoryTitleFa::new(title_fa)?;
         let title_en = CategoryTitleEn::new(title_en)?;
         let slug = CategorySlug::new(slug)?;
+        let description = Self::normalize_description(description)?;
+        let now = Utc::now();
 
         Ok(Self::from_parts(
             id,
@@ -41,12 +49,15 @@ impl Category {
             description,
             sort,
             parent_id,
+            now,
+            now,
         ))
     }
 
     /// Reconstitutes a category from persisted data.
     ///
     /// The value objects are already validated at this point.
+    #[allow(clippy::too_many_arguments)]
     pub fn reconstitute(
         id: CategoryId,
         title_fa: CategoryTitleFa,
@@ -55,8 +66,16 @@ impl Category {
         description: Option<String>,
         sort: CategorySort,
         parent_id: Option<CategoryId>,
+        created_at: DateTime<Utc>,
+        updated_at: DateTime<Utc>,
     ) -> Result<Self, CategoryError> {
         Self::ensure_not_self_parent(id, parent_id)?;
+
+        if created_at > updated_at {
+            return Err(CategoryError::InvalidStoredTimestamps);
+        }
+
+        let description = Self::normalize_description(description)?;
 
         Ok(Self::from_parts(
             id,
@@ -66,9 +85,12 @@ impl Category {
             description,
             sort.value(),
             parent_id,
+            created_at,
+            updated_at,
         ))
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn from_parts(
         id: CategoryId,
         title_fa: CategoryTitleFa,
@@ -77,6 +99,8 @@ impl Category {
         description: Option<String>,
         sort: i32,
         parent_id: Option<CategoryId>,
+        created_at: DateTime<Utc>,
+        updated_at: DateTime<Utc>,
     ) -> Self {
         Self {
             id,
@@ -86,6 +110,8 @@ impl Category {
             description,
             sort: CategorySort::new(sort),
             parent_id,
+            created_at,
+            updated_at,
         }
     }
 
@@ -98,6 +124,27 @@ impl Category {
         }
 
         Ok(())
+    }
+
+    /// Trims the description, maps a blank one to `None`, and rejects
+    /// descriptions longer than the allowed maximum. This is the same
+    /// normalization `product` and `attribute` apply, so the domain — not
+    /// only the HTTP layer — owns the invariant.
+    fn normalize_description(description: Option<String>) -> Result<Option<String>, CategoryError> {
+        let description = description
+            .map(|value| value.trim().to_owned())
+            .filter(|value| !value.is_empty());
+
+        if description
+            .as_ref()
+            .is_some_and(|value| value.chars().count() > DESCRIPTION_MAX_LENGTH)
+        {
+            return Err(CategoryError::DescriptionTooLong {
+                max: DESCRIPTION_MAX_LENGTH,
+            });
+        }
+
+        Ok(description)
     }
 
     /// Changes the Persian title.
@@ -122,8 +169,14 @@ impl Category {
     }
 
     /// Changes the category description.
-    pub fn change_description(&mut self, description: Option<String>) {
-        self.description = description;
+    ///
+    /// The description is normalized the same way as on creation: it is
+    /// trimmed, a blank description becomes `None`, and descriptions longer
+    /// than the allowed maximum are rejected.
+    pub fn change_description(&mut self, description: Option<String>) -> Result<(), CategoryError> {
+        self.description = Self::normalize_description(description)?;
+
+        Ok(())
     }
 
     /// Changes the category sort order.
@@ -139,12 +192,17 @@ impl Category {
     /// - `Some(None)` means "clear the description".
     /// - `Some(Some(value))` means "set a new description".
     ///
-    /// All value objects are constructed before any field is changed.
-    /// Therefore, if validation fails, the category remains unchanged.
+    /// All value objects — and the normalized description — are constructed
+    /// before any field is changed. Therefore, if validation fails, the
+    /// category remains unchanged.
     pub fn update(&mut self, changes: CategoryUpdate) -> Result<(), CategoryError> {
         let title_fa = changes.title_fa.map(CategoryTitleFa::new).transpose()?;
         let title_en = changes.title_en.map(CategoryTitleEn::new).transpose()?;
         let slug = changes.slug.map(CategorySlug::new).transpose()?;
+        let description = changes
+            .description
+            .map(Self::normalize_description)
+            .transpose()?;
         let sort = changes.sort.map(CategorySort::new);
 
         if let Some(title_fa) = title_fa {
@@ -159,7 +217,7 @@ impl Category {
             self.slug = slug;
         }
 
-        if let Some(description) = changes.description {
+        if let Some(description) = description {
             self.description = description;
         }
 
@@ -208,5 +266,17 @@ impl Category {
 
     pub fn parent_id(&self) -> Option<CategoryId> {
         self.parent_id
+    }
+
+    pub fn created_at(&self) -> DateTime<Utc> {
+        self.created_at
+    }
+
+    /// The version this aggregate was loaded with. The repository uses it
+    /// for optimistic locking: a mutation only applies while the stored
+    /// row still carries this timestamp, and the repository itself stamps
+    /// the new `updated_at`.
+    pub fn updated_at(&self) -> DateTime<Utc> {
+        self.updated_at
     }
 }

@@ -1,5 +1,6 @@
+use chrono::{DateTime, Utc};
 use diesel::prelude::*;
-use diesel::sql_types::{Bool, Integer, Nullable, Text, Uuid as SqlUuid, Varchar};
+use diesel::sql_types::{Bool, Integer, Nullable, Text, Timestamptz, Uuid as SqlUuid, Varchar};
 use uuid::Uuid;
 
 #[derive(Debug, QueryableByName)]
@@ -30,4 +31,10 @@ pub struct CategoryTreeRow {
 
     #[diesel(sql_type = Bool)]
     pub is_cycle: bool,
+
+    #[diesel(sql_type = Timestamptz)]
+    pub created_at: DateTime<Utc>,
+
+    #[diesel(sql_type = Timestamptz)]
+    pub updated_at: DateTime<Utc>,
 }

@@ -30,4 +30,22 @@ pub enum ProductError {
 
     #[error("attribute value must not be empty")]
     EmptyAttributeValue,
+
+    #[error("product price cannot be negative")]
+    InvalidPrice,
+
+    #[error("product currency must be a three-letter code")]
+    InvalidCurrency,
+
+    #[error("product stock quantity cannot be negative")]
+    InvalidStockQuantity,
+
+    #[error("product image URL must be an absolute http(s) URL or a site-relative path")]
+    InvalidImageUrl,
+
+    #[error("product image alt text cannot exceed {max} characters")]
+    ImageAltTooLong { max: usize },
+
+    #[error("product has a duplicate image URL")]
+    DuplicateImage,
 }

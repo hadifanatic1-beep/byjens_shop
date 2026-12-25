@@ -21,10 +21,14 @@ anyhow = "1.0"
 
 tracing = "0.1"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter", "fmt"] }
-tower-http = { version = "0.7.1", features = ["trace"] }
+tower-http = { version = "0.7.1", features = ["trace", "cors", "timeout"] }
 
 async-trait = "0.1.92"
-mockall = "0.15.0"
 dotenvy = "0.15.7"
 garde = { version = "0.23", features = ["derive", "regex"] }
 regex = "1.13.2"
+
+[dev-dependencies]
+mockall = "0.15.0"
+# Only used by `Router::oneshot` in HTTP-layer tests (see src/app/router.rs).
+tower = { version = "0.5", features = ["util"] }

@@ -44,4 +44,4 @@ pub use use_cases::{
 };
 
 #[cfg(test)]
-pub use ports::MockAttributeRepository;
+pub use ports::{MockAttributeReadRepository, MockAttributeRepository};

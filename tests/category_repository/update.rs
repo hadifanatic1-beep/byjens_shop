@@ -25,6 +25,8 @@ fn updated_category(
         description.map(str::to_owned),
         category.sort(),
         parent_id,
+        category.created_at(),
+        category.updated_at(),
     )
     .expect("Failed to reconstitute updated category")
 }
@@ -144,6 +146,16 @@ async fn should_return_duplicate_when_updated_slug_already_exists() {
         .await
         .expect("Failed to create second category");
 
+    // Reload so the aggregate carries the currently stored `updated_at`:
+    // creating the second root may have renumbered sorts (and bumped
+    // `updated_at`) in the meantime, which must surface as a conflict only
+    // when the caller actually holds a stale copy.
+    let first_category = repository
+        .find_by_id(first_category.id())
+        .await
+        .expect("Failed to reload first category")
+        .expect("First category was not found");
+
     let updated = updated_category(
         &first_category,
         first_category.title_fa().as_str(),
@@ -179,6 +191,8 @@ async fn should_return_not_found_when_category_does_not_exist() {
         None,
         byjens_shop::features::category::domain::CategorySort::new(1),
         None,
+        chrono::Utc::now(),
+        chrono::Utc::now(),
     )
     .expect("Failed to reconstitute category");
 

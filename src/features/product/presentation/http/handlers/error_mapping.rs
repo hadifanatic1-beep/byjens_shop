@@ -31,6 +31,11 @@ impl From<CreateProductError> for ApiError {
                 "A product with this slug already exists",
             ),
 
+            CreateProductError::CategoryNotFound => Self::unprocessable_entity(
+                "PRODUCT_CATEGORY_NOT_FOUND",
+                "Product category was not found",
+            ),
+
             CreateProductError::Unexpected(source) => {
                 Self::internal_server_error().with_internal_detail(source.to_string())
             }
@@ -78,6 +83,11 @@ impl From<UpdateProductDetailsError> for ApiError {
             UpdateProductDetailsError::DuplicateSlug => {
                 Self::conflict("PRODUCT_SLUG_ALREADY_EXISTS", "Product slug already exists")
             }
+
+            UpdateProductDetailsError::CategoryNotFound => Self::unprocessable_entity(
+                "PRODUCT_CATEGORY_NOT_FOUND",
+                "Product category was not found",
+            ),
 
             UpdateProductDetailsError::ConcurrentModification => Self::conflict(
                 "PRODUCT_CONCURRENTLY_MODIFIED",

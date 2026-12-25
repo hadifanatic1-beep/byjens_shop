@@ -1,6 +1,9 @@
 use chrono::{TimeZone, Utc};
 
-use crate::features::product::domain::{Product, ProductError, ProductId};
+use crate::{
+    features::product::domain::{Product, ProductError, ProductId, ProductImage},
+    shared::kernel::CategoryId,
+};
 
 fn now() -> chrono::DateTime<Utc> {
     Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap()
@@ -203,4 +206,110 @@ fn should_keep_previous_description_when_change_fails() {
 
     assert!(product.change_description(Some("a".repeat(2001))).is_err());
     assert_eq!(product.description(), Some("A smartphone"));
+}
+
+#[test]
+fn should_set_category_price_stock_and_images() {
+    let mut product = Product::create(
+        ProductId::new(),
+        "گوشی هوشمند",
+        "Smartphone",
+        "smartphone",
+        None,
+        now(),
+    )
+    .unwrap();
+
+    let category_id = CategoryId::new();
+    product.change_category(Some(category_id));
+    product.change_price(12_990_000, "irr").unwrap();
+    product.change_stock_quantity(25).unwrap();
+    product
+        .set_images(vec![
+            ProductImage::new("https://example.com/phone.png", Some("Front".to_string())).unwrap(),
+        ])
+        .unwrap();
+
+    assert_eq!(product.category_id(), Some(category_id));
+    assert_eq!(product.price_minor(), 12_990_000);
+    assert_eq!(product.currency(), "IRR");
+    assert_eq!(product.stock_quantity(), 25);
+    assert_eq!(product.images().len(), 1);
+    assert_eq!(product.images()[0].url(), "https://example.com/phone.png");
+    assert_eq!(product.images()[0].alt_text(), Some("Front"));
+}
+
+#[test]
+fn should_reject_negative_price_and_stock() {
+    let mut product = Product::create(
+        ProductId::new(),
+        "گوشی هوشمند",
+        "Smartphone",
+        "smartphone",
+        None,
+        now(),
+    )
+    .unwrap();
+
+    assert!(matches!(
+        product.change_price(-1, "IRR"),
+        Err(ProductError::InvalidPrice)
+    ));
+    assert!(matches!(
+        product.change_stock_quantity(-1),
+        Err(ProductError::InvalidStockQuantity)
+    ));
+    assert_eq!(product.price_minor(), 0);
+    assert_eq!(product.stock_quantity(), 0);
+}
+
+#[test]
+fn should_reject_invalid_currency() {
+    let mut product = Product::create(
+        ProductId::new(),
+        "گوشی هوشمند",
+        "Smartphone",
+        "smartphone",
+        None,
+        now(),
+    )
+    .unwrap();
+
+    assert!(matches!(
+        product.change_price(100, "RIAL"),
+        Err(ProductError::InvalidCurrency)
+    ));
+    assert!(matches!(
+        product.change_price(100, "12"),
+        Err(ProductError::InvalidCurrency)
+    ));
+    assert_eq!(product.currency(), "IRR");
+}
+
+#[test]
+fn should_reject_invalid_and_duplicate_images() {
+    let mut product = Product::create(
+        ProductId::new(),
+        "گوشی هوشمند",
+        "Smartphone",
+        "smartphone",
+        None,
+        now(),
+    )
+    .unwrap();
+
+    assert!(matches!(
+        ProductImage::new("not-a-url", None),
+        Err(ProductError::InvalidImageUrl)
+    ));
+    assert!(matches!(
+        ProductImage::new("//evil.example.com/x.png", None),
+        Err(ProductError::InvalidImageUrl)
+    ));
+
+    let image = ProductImage::new("/images/phone.png", None).unwrap();
+    let result = product.set_images(vec![image.clone(), image]);
+
+    assert!(matches!(result, Err(ProductError::DuplicateImage)));
+    assert!(product.images().is_empty());
 }

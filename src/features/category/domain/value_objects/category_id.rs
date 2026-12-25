@@ -1,32 +1,7 @@
-use std::fmt::{Display, Formatter, Result};
+//! Compatibility shim: `CategoryId` now lives in the shared kernel
+//! (because `product` references categories by id) and is re-exported
+//! here so existing `category::domain::CategoryId` paths keep working.
+//! There is exactly one definition of the type, in
+//! `crate::shared::kernel`.
 
-use uuid::Uuid;
-
-#[derive(Debug, Hash, PartialEq, Eq, Clone, Copy)]
-pub struct CategoryId(Uuid);
-
-impl CategoryId {
-    pub fn new() -> Self {
-        Self(Uuid::new_v4())
-    }
-
-    pub fn from_uuid(value: Uuid) -> Self {
-        Self(value)
-    }
-
-    pub fn value(self) -> Uuid {
-        self.0
-    }
-}
-
-impl Default for CategoryId {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-impl Display for CategoryId {
-    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
-        write!(f, "{}", self.0)
-    }
-}
+pub use crate::shared::kernel::CategoryId;
