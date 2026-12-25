@@ -25,7 +25,7 @@ use crate::{
         },
     },
     integrations::product_attribute::AttributeCatalogAdapter,
-    shared::database::{DbPool, create_pool},
+    shared::database::{DbPool, create_pool_with_max_size},
 };
 
 pub async fn run() -> Result<()> {
@@ -34,10 +34,16 @@ pub async fn run() -> Result<()> {
 
     let config = Config::load()?;
 
-    let pool = create_pool(&config.database_url)
+    if config.admin_api_key.is_none() {
+        tracing::warn!(
+            "ADMIN_API_KEY is not set: mutating endpoints are open (development only)."
+        );
+    }
+
+    let pool = create_pool_with_max_size(&config.database_url, config.db_pool_max_size)
         .map_err(|err| anyhow::anyhow!("Failed to create database connection pool: {err:?}"))?;
 
-    let app = build_app(pool);
+    let app = build_app(pool, &config);
 
     let listener = TcpListener::bind(config.server_address)
         .await
@@ -49,10 +55,28 @@ pub async fn run() -> Result<()> {
     );
 
     serve(listener, app)
+        .with_graceful_shutdown(shutdown_signal())
         .await
         .context("HTTP server terminated unexpectedly")?;
 
     Ok(())
+}
+
+async fn shutdown_signal() {
+    #[cfg(unix)]
+    {
+        use tokio::signal::unix::{SignalKind, signal};
+
+        if let Ok(mut terminate) = signal(SignalKind::terminate()) {
+            tokio::select! {
+                _ = tokio::signal::ctrl_c() => {}
+                _ = terminate.recv() => {}
+            }
+            return;
+        }
+    }
+
+    let _ = tokio::signal::ctrl_c().await;
 }
 
 fn init_tracing() {
@@ -66,7 +90,8 @@ fn init_tracing() {
         .init();
 }
 
-fn build_app(pool: DbPool) -> Router {
+fn build_app(pool: DbPool, config: &Config) -> Router {
+    let readiness_pool = pool.clone();
     let category_repository: Arc<dyn CategoryRepository> =
         Arc::new(PostgresCategoryRepository::new(pool.clone()));
 
@@ -96,6 +121,10 @@ fn build_app(pool: DbPool) -> Router {
         attribute_state,
         attribute_reader_state,
         product_state,
+        config.admin_api_key.clone(),
+        Some(readiness_pool),
+        config.request_timeout_secs,
+        config.cors_allowed_origins.clone(),
     );
 
     app_router(state)

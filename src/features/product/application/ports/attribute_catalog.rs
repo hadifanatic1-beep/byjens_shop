@@ -1,5 +1,4 @@
 use async_trait::async_trait;
-use mockall::automock;
 use thiserror::Error;
 
 use crate::shared::kernel::{AttributeId, AttributeOptionId};
@@ -54,7 +53,7 @@ pub enum AttributeCatalogError {
 /// The adapter at `integrations::product_attribute` translates it to
 /// Attribute's application capability. Attribute rules stay in Attribute;
 /// Product depends on neither its aggregate nor its repository port.
-#[automock]
+#[cfg_attr(test, mockall::automock)]
 #[async_trait]
 pub trait AttributeCatalog: Send + Sync {
     async fn validate_attribute_value(

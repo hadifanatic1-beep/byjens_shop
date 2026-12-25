@@ -6,41 +6,85 @@ feature modules with clean architecture layers
 
 - `category` — hierarchical categories (tree, children, subtree, move, reorder)
 - `attribute` — product attributes and their options (draft/active/archived lifecycle)
-- `product` — products with attribute values
+- `product` — products with attribute values, category, price, stock, and images
 
 ## Running
 
 ```bash
-docker compose up -d                      # PostgreSQL on localhost:5432
-cp .env.example .env                      # or export DATABASE_URL (see below)
+cp .env.example .env        # fill in real values (see Environment below)
+docker compose up -d        # PostgreSQL on 127.0.0.1:5432
 diesel migration run
-cargo run                                 # http://127.0.0.1:3000
+cargo run                   # http://127.0.0.1:3000
 ```
 
-Environment variables:
+Or run the API in a container (the `Dockerfile` builds it and runs it as a
+non-root user with a healthcheck):
 
-| Variable         | Required | Default             |
-| ---------------- | -------- | ------------------- |
-| `DATABASE_URL`   | yes      | —                   |
-| `SERVER_ADDRESS` | no       | `127.0.0.1:3000`    |
-
-Example `.env`:
-
-```dotenv
-DATABASE_URL=postgres://byjens_shop:44561584a@localhost:5432/byjens_shop
+```bash
+docker build -t byjens_shop .
+docker run --rm -p 3000:3000 --env-file .env byjens_shop
 ```
+
+> **Security note:** an early version of this repository committed a real
+> database password in `compose.yaml`/README examples. That password must
+> be treated as compromised and rotated; it no longer appears in the tree,
+> and `docker compose` now refuses to start without `POSTGRES_PASSWORD`
+> from your environment.
+
+## Environment variables
+
+| Variable               | Required | Default       | Notes |
+| ---------------------- | -------- | ------------- | ----- |
+| `DATABASE_URL`         | yes      | —             | Postgres connection string for the API |
+| `POSTGRES_USER`        | compose  | `byjens_shop` | Used by `docker compose` |
+| `POSTGRES_PASSWORD`    | compose  | — (required)  | No default on purpose |
+| `POSTGRES_DB`          | compose  | `byjens_shop` | Used by `docker compose` |
+| `SERVER_ADDRESS`       | no       | `127.0.0.1:3000` | Use `0.0.0.0:3000` in containers |
+| `ADMIN_API_KEY`        | no       | — (open)      | Bearer token required for mutating requests; see **Authentication** |
+| `DB_POOL_MAX_SIZE`     | no       | `10`          | Postgres pool size |
+| `REQUEST_TIMEOUT_SECS` | no       | `30`          | Per-request timeout |
+| `CORS_ALLOWED_ORIGINS` | no       | — (disabled)  | Comma-separated allowed browser origins |
+
+## Authentication
+
+Read endpoints (`GET`) are public. Every mutating request
+(`POST`/`PUT`/`PATCH`/`DELETE`) requires the admin key **when
+`ADMIN_API_KEY` is set**:
+
+```bash
+curl -X POST http://127.0.0.1:3000/products \
+  -H "Authorization: Bearer $ADMIN_API_KEY" \
+  -H 'content-type: application/json' -d '{ ... }'
+# `x-api-key: <key>` is accepted as an alternative header.
+```
+
+Missing/wrong keys get `401 UNAUTHORIZED` (`application/problem+json`).
+When the variable is unset the server logs a startup warning and write
+endpoints are open — acceptable for local development only; always set a
+long random key in real deployments.
+
+Other operational endpoints:
+
+| Method | Path      | Description |
+| ------ | --------- | ----------- |
+| `GET`  | `/health` | Liveness probe (always `200 {"status":"ok"}`) |
+| `GET`  | `/ready`  | Readiness probe (`200` only when the DB pool answers, else `503 NOT_READY`) |
+
+Requests also have a 30s (configurable) timeout and a 1 MiB body limit.
 
 ## Tests
 
 ```bash
-cargo test                                        # unit tests (domain, use cases, requests)
-TEST_DATABASE_URL=postgres://byjens_shop:44561584a@localhost:5432/byjens_shop_test \
+cargo test                                        # unit tests (domain, use cases, requests, HTTP layer)
+TEST_DATABASE_URL=postgres://byjens_shop:change-me@localhost:5432/byjens_shop_test \
   cargo test --test category_repository --test attribute_repository \
     --test attribute_read_repository --test product_repository
 ```
 
 Integration tests expect a migrated `byjens_shop_test` database (see
-`tests/common/database.rs`) and clean up the rows they create.
+`tests/common/database.rs`) and clean up the rows they create. CI
+(`.github/workflows/ci.yml`) runs `cargo fmt --check`, `cargo clippy -D warnings`
+and the full test suite against a Postgres service on every push/PR.
 
 ## Architecture rules
 
@@ -60,11 +104,9 @@ Cross-feature rules:
   cross-feature identity types, not feature-specific application contracts.
 - Application layers never import another feature's `application` or
   `infrastructure`. The only shared types are value-object IDs
-  (e.g. product references attributes by `AttributeId`).
-- Identity value objects another feature may reference live in
-  `src/shared/kernel` (`AttributeId`, `AttributeOptionId`); the owning
-  feature re-exports them from its domain, so `product` depends on the
-  kernel, never on the `attribute` feature.
+  (e.g. product references attributes by `AttributeId`, categories by
+  `CategoryId` — both live in `src/shared/kernel` and are re-exported by
+  their owning feature's domain).
 - Application layers are transport-agnostic: they never touch
   `shared::http`. PATCH intent travels as `shared::patch::FieldPatch`
   (`Unchanged` / `Clear` / `Set`), and presentation converts its wire
@@ -75,35 +117,104 @@ Cross-feature rules:
 - Concrete adapters are wired only in the composition root
   (`src/app/bootstrap.rs`); feature states (`state.rs`) receive ports.
 
+## Categories
+
+| Method   | Path                              | Description |
+| -------- | --------------------------------- | ----------- |
+| `POST`   | `/categories`                     | Create a category |
+| `GET`    | `/categories/root`                | Root categories |
+| `GET`    | `/categories/tree`                | Whole category tree |
+| `GET`    | `/categories/slug/{slug}`         | Get by slug |
+| `GET`    | `/categories/{id}`                | Get by id |
+| `PATCH`  | `/categories/{id}`                | Update details (optimistic locking on `updated_at`, `409 CATEGORY_CONCURRENTLY_MODIFIED`) |
+| `DELETE` | `/categories/{id}`                | Delete (rejected while it has children) |
+| `PATCH`  | `/categories/{id}/move`           | Move to a new parent |
+| `PATCH`  | `/categories/{id}/sort`           | Reorder among siblings |
+| `GET`    | `/categories/{id}/children`       | Direct children |
+| `GET`    | `/categories/{id}/subtree`        | Node plus all descendants |
+
+Categories carry `created_at`/`updated_at` like the other aggregates;
+descriptions are trimmed, blank becomes `null`, and the 2000-character
+limit is enforced in the domain and by a database `CHECK` constraint.
+
+## Attributes
+
+| Method   | Path                                                        | Description |
+| -------- | ----------------------------------------------------------- | ----------- |
+| `POST`   | `/attributes`                                               | Create (with optional options) |
+| `GET`    | `/attributes?search=&status=&data_type=&page=&per_page=`    | Paginated, filterable list |
+| `GET`    | `/attributes/code/{code}`                                   | Get by code |
+| `GET`    | `/attributes/{id}`                                          | Get by id |
+| `PATCH`  | `/attributes/{id}`                                          | Update details |
+| `PATCH`  | `/attributes/{id}/unit`                                     | Change unit (draft only) |
+| `POST`   | `/attributes/{id}/activate`                                 | Activate |
+| `POST`   | `/attributes/{id}/archive`                                  | Archive |
+| `POST`   | `/attributes/{id}/options`                                  | Add an option |
+| `PATCH`  | `/attributes/{id}/options/{option_id}`                      | Update option details |
+| `POST`   | `/attributes/{id}/options/{option_id}/activate`             | Activate option |
+| `POST`   | `/attributes/{id}/options/{option_id}/deactivate`           | Deactivate option |
+| `PATCH`  | `/attributes/{id}/options/{option_id}/sort`                 | Reorder option |
+
+Data types: `text`, `number`, `boolean`, `select`, `multi_select`.
+`multi_select` remains a representable draft data type for future
+compatibility, but cannot be activated or assigned to products — both
+the Attribute domain rules and a PostgreSQL check constraint enforce
+that until the Product aggregate, API contract, and persistence model
+support multiple option IDs.
+
 ## Products
 
-| Method   | Path                                        | Description                                        |
-| -------- | ------------------------------------------- | -------------------------------------------------- |
+| Method   | Path                                        | Description |
+| -------- | ------------------------------------------- | ----------- |
 | `POST`   | `/products`                                 | Create a product (optionally with attribute values) |
-| `GET`    | `/products?page=1&per_page=20`              | Paginated product list                              |
-| `GET`    | `/products/{id}`                            | Get a product by id                                 |
-| `GET`    | `/products/slug/{slug}`                     | Get a product by slug                               |
-| `PATCH`  | `/products/{id}`                            | Update product details                              |
-| `DELETE` | `/products/{id}`                            | Delete a product (attribute values cascade)         |
-| `PUT`    | `/products/{id}/attributes/{attribute_id}`  | Set an attribute value (option or free-form)        |
-| `DELETE` | `/products/{id}/attributes/{attribute_id}`  | Remove an attribute value                           |
+| `GET`    | `/products?page=1&per_page=20&category_id={uuid}&search=phone` | Paginated list, optionally filtered by category and case-insensitive title/slug search |
+| `GET`    | `/products/{id}`                            | Get a product by id |
+| `GET`    | `/products/slug/{slug}`                     | Get a product by slug |
+| `PATCH`  | `/products/{id}`                            | Update details, category, price, stock, or images |
+| `DELETE` | `/products/{id}`                            | Delete a product (attribute values and images cascade) |
+| `PUT`    | `/products/{id}/attributes/{attribute_id}`  | Set an attribute value (option or free-form) |
+| `DELETE` | `/products/{id}/attributes/{attribute_id}`  | Remove an attribute value |
 
 Create a product with attribute values:
 
 ```bash
 curl -X POST http://127.0.0.1:3000/products \
+  -H "Authorization: Bearer $ADMIN_API_KEY" \
   -H 'content-type: application/json' \
   -d '{
     "title_fa": "گوشی هوشمند",
     "title_en": "Smartphone",
     "slug": "smartphone",
     "description": "A smartphone",
+    "category_id": "<category-id>",
+    "price_minor": 12990000,
+    "currency": "IRR",
+    "stock_quantity": 25,
+    "images": [
+      { "url": "https://example.com/phone.png", "alt_text": "Smartphone front" }
+    ],
     "attribute_values": [
       { "attribute_id": "<color-attribute-id>", "option_id": "<red-option-id>" },
       { "attribute_id": "<warranty-attribute-id>", "value": "18 months warranty" }
     ]
   }'
 ```
+
+Commerce fields:
+
+- `category_id` — optional; must reference an existing category
+  (`422 PRODUCT_CATEGORY_NOT_FOUND` otherwise; deleting a category sets
+  products back to uncategorized via `ON DELETE SET NULL`). In a
+  `PATCH`, omitted leaves it unchanged, `null` clears it, and a UUID
+  assigns it.
+- `price_minor` — amount in the currency's smallest unit (e.g. rial for
+  IRR); must not be negative. `currency` is a three-letter code,
+  normalized to uppercase (default `IRR`).
+- `stock_quantity` — must not be negative.
+- `images` — ordered list of `{url, alt_text}`; URLs must be absolute
+  `http(s)://` URLs or site-relative paths, unique per product
+  (enforced in the domain and by database constraints). In a `PATCH`,
+  providing `images` replaces the whole list.
 
 Attribute values are validated against the `attribute` feature: the
 attribute must be **active**, an `option_id` must belong to the attribute
@@ -112,10 +223,13 @@ the attribute data type (`number` values must be numeric, `boolean` values
 must be `true`/`false`). Exactly one of `option_id` / `value` is required,
 and each attribute can have at most one value per product.
 
-Product updates (including attribute-value changes) use optimistic locking
-on `updated_at`: if a product is modified concurrently, the later write
-fails with `409 PRODUCT_CONCURRENTLY_MODIFIED` instead of silently
-overwriting the earlier change.
+Product and category updates use optimistic locking
+on `updated_at`: if the record is modified concurrently, the later write
+fails with `409 PRODUCT_CONCURRENTLY_MODIFIED` /
+`409 CATEGORY_CONCURRENTLY_MODIFIED` instead of silently overwriting the
+earlier change. Attribute aggregates use the same mechanism
+(`409 ATTRIBUTE_CONCURRENTLY_MODIFIED`), while category hierarchy
+mutations are serialized with a transaction-scoped advisory lock.
 
 Attribute value eligibility is checked against the attribute snapshot read
 while processing the assignment request. This check and the product write are
@@ -124,18 +238,6 @@ with an in-flight assignment; that request may be accepted based on the snapshot
 it already validated. Existing product values are grandfathered: later
 attribute/option deactivation or archival does not retroactively invalidate
 them. A later assignment request performs validation again.
-
-Attribute aggregate writes use optimistic locking on the persisted `updated_at`
-version. A request based on a stale version receives
-`409 ATTRIBUTE_CONCURRENTLY_MODIFIED`; this applies to detail, lifecycle, and
-option changes. Product aggregates likewise use optimistic locking, while
-category hierarchy mutations are serialized with a transaction-scoped advisory
-lock.
-
-`multi_select` remains a representable draft data type for future compatibility,
-but cannot be activated or assigned to products. Both Attribute domain rules
-and a PostgreSQL check constraint enforce that restriction until the Product
-aggregate, API contract, and persistence model support multiple option IDs.
 
 Product owns the outbound `AttributeCatalog` port and its consumer-facing value
 contracts. Attribute exposes an application-level batch validator and batch
@@ -147,3 +249,39 @@ validation snapshot and product write are intentionally not one transaction:
 a concurrent Attribute deactivation may race with an in-flight assignment, as
 noted above. This boundary can be widened in the modular monolith later without
 making Product depend on Attribute's repository.
+
+## Errors
+
+Errors use RFC 9457 problem details (`application/problem+json`) with a
+stable machine-readable `code`. Codes used by the API:
+
+`UNAUTHORIZED`, `NOT_READY`, `INVALID_REQUEST_BODY`, `INVALID_QUERY`,
+`INVALID_PATH_PARAMETER`, `VALIDATION_ERROR`, `INTERNAL_SERVER_ERROR`,
+`CATEGORY_NOT_FOUND`, `CATEGORY_PARENT_NOT_FOUND`,
+`CATEGORY_SLUG_ALREADY_EXISTS`, `CATEGORY_HAS_CHILDREN`,
+`CATEGORY_CIRCULAR_HIERARCHY`, `CATEGORY_CONCURRENTLY_MODIFIED`,
+`CATEGORY_VALIDATION_ERROR`, `CATEGORY_INVALID`,
+`ATTRIBUTE_NOT_FOUND`, `ATTRIBUTE_CODE_ALREADY_EXISTS`,
+`ATTRIBUTE_NOT_ACTIVE`, `ATTRIBUTE_INVALID`,
+`ATTRIBUTE_MULTI_SELECT_NOT_SUPPORTED`, `ATTRIBUTE_OPTIONS_NOT_SUPPORTED`,
+`ATTRIBUTE_OPTION_REQUIRED`, `ATTRIBUTE_OPTION_NOT_FOUND`,
+`ATTRIBUTE_OPTION_NOT_ACTIVE`, `ATTRIBUTE_OPTION_CODE_ALREADY_EXISTS`,
+`ATTRIBUTE_OPTION_SORT_ORDER_CONFLICT`, `ATTRIBUTE_VALUE_INVALID`,
+`ATTRIBUTE_CONCURRENTLY_MODIFIED`,
+`PRODUCT_NOT_FOUND`, `PRODUCT_SLUG_ALREADY_EXISTS`,
+`PRODUCT_CONCURRENTLY_MODIFIED`, `PRODUCT_CATEGORY_NOT_FOUND`,
+`PRODUCT_INVALID`, `PRODUCT_ATTRIBUTE_VALUE_NOT_FOUND`.
+
+Successful responses (except `/health` and `/ready`) use the envelope
+`{"body": ..., "message": ..., "code": ...}`.
+
+## Roadmap
+
+Not implemented yet (deliberately, pending product decisions):
+
+- Customer accounts, carts, orders, and payment-provider integration
+  (the commerce fields above — category, price, stock — are the first
+  building blocks for them).
+- Full `multi_select` attribute support in the Product aggregate.
+- Category-tree caching if catalog sizes make the recursive query +
+  in-memory build noticeable.

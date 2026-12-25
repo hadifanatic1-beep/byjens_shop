@@ -17,4 +17,4 @@
 
 mod ids;
 
-pub use ids::{AttributeId, AttributeOptionId};
+pub use ids::{AttributeId, AttributeOptionId, CategoryId};

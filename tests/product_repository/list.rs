@@ -2,7 +2,8 @@ use byjens_shop::{
     features::{
         attribute::infrastructure::persistence::PostgresAttributeRepository,
         product::{
-            application::ports::ProductRepository, domain::ProductAttributeValue,
+            application::{ProductListFilter, ports::ProductRepository},
+            domain::ProductAttributeValue,
             infrastructure::persistence::PostgresProductRepository,
         },
     },
@@ -36,7 +37,11 @@ async fn should_list_products_with_attribute_values() {
         .expect("Failed to create product");
 
     let result = product_repository
-        .list(Pagination::new(Some(1), Some(100)))
+        .list(ProductListFilter {
+            pagination: Pagination::new(Some(1), Some(100)),
+            category_id: None,
+            search: None,
+        })
         .await
         .expect("Failed to list products");
 

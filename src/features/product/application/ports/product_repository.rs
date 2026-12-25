@@ -1,10 +1,12 @@
 use async_trait::async_trait;
-use mockall::automock;
 use thiserror::Error;
 
 use crate::{
-    features::product::domain::{Product, ProductId, ProductSlug},
-    shared::pagination::{PaginatedResult, Pagination},
+    features::product::{
+        application::dtos::ProductListFilter,
+        domain::{Product, ProductId, ProductSlug},
+    },
+    shared::pagination::PaginatedResult,
 };
 
 #[derive(Debug, Error)]
@@ -18,6 +20,9 @@ pub enum ProductRepositoryError {
     #[error("Product was modified concurrently")]
     Conflict,
 
+    #[error("Product category not found")]
+    CategoryNotFound,
+
     #[error("Invalid product data stored in database: {0}")]
     InvalidStoredData(String),
 
@@ -25,7 +30,7 @@ pub enum ProductRepositoryError {
     Storage(#[source] Box<dyn std::error::Error + Send + Sync>),
 }
 
-#[automock]
+#[cfg_attr(test, mockall::automock)]
 #[async_trait]
 pub trait ProductRepository: Send + Sync {
     async fn insert(&self, product: Product) -> Result<(), ProductRepositoryError>;
@@ -43,6 +48,6 @@ pub trait ProductRepository: Send + Sync {
 
     async fn list(
         &self,
-        pagination: Pagination,
+        filter: ProductListFilter,
     ) -> Result<PaginatedResult<Product>, ProductRepositoryError>;
 }

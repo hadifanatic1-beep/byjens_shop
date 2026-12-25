@@ -3,13 +3,16 @@ use std::collections::{HashMap, HashSet};
 use crate::{
     features::product::{
         application::ports::ProductRepositoryError,
-        constraints::PRODUCT_DESCRIPTION_MAX_LENGTH,
+        constraints::{PRODUCT_CURRENCY_LENGTH, PRODUCT_DESCRIPTION_MAX_LENGTH},
         domain::{
-            Product, ProductAttributeValue, ProductId, ProductSlug, ProductTitleEn, ProductTitleFa,
+            Product, ProductAttributeValue, ProductId, ProductImage, ProductSlug, ProductTitleEn,
+            ProductTitleFa,
         },
-        infrastructure::persistence::models::{ProductAttributeValueRow, ProductRow},
+        infrastructure::persistence::models::{
+            ProductAttributeValueRow, ProductImageRow, ProductRow,
+        },
     },
-    shared::kernel::{AttributeId, AttributeOptionId},
+    shared::kernel::{AttributeId, AttributeOptionId, CategoryId},
 };
 
 impl TryFrom<ProductAttributeValueRow> for ProductAttributeValue {
@@ -35,9 +38,25 @@ pub fn map_product_attribute_value_rows(
         .collect()
 }
 
+impl TryFrom<ProductImageRow> for ProductImage {
+    type Error = ProductRepositoryError;
+
+    fn try_from(row: ProductImageRow) -> Result<Self, Self::Error> {
+        ProductImage::new(row.url, row.alt_text)
+            .map_err(|error| ProductRepositoryError::InvalidStoredData(error.to_string()))
+    }
+}
+
+pub fn map_product_image_rows(
+    rows: Vec<ProductImageRow>,
+) -> Result<Vec<ProductImage>, ProductRepositoryError> {
+    rows.into_iter().map(ProductImage::try_from).collect()
+}
+
 pub fn map_product_row(
     row: ProductRow,
     attribute_values: Vec<ProductAttributeValue>,
+    images: Vec<ProductImage>,
 ) -> Result<Product, ProductRepositoryError> {
     let title_fa = ProductTitleFa::new(row.title_fa)
         .map_err(|error| ProductRepositoryError::InvalidStoredData(error.to_string()))?;
@@ -49,6 +68,8 @@ pub fn map_product_row(
         .map_err(|error| ProductRepositoryError::InvalidStoredData(error.to_string()))?;
 
     validate_stored_description(row.description.as_deref())?;
+
+    validate_stored_commerce_fields(&row)?;
 
     if row.created_at > row.updated_at {
         return Err(ProductRepositoryError::InvalidStoredData(
@@ -64,6 +85,11 @@ pub fn map_product_row(
         title_en,
         slug,
         row.description,
+        row.category_id.map(CategoryId::from_uuid),
+        row.price_minor,
+        row.currency,
+        row.stock_quantity,
+        images,
         attribute_values,
         row.created_at,
         row.updated_at,
@@ -73,6 +99,7 @@ pub fn map_product_row(
 pub fn map_product_rows(
     rows: Vec<ProductRow>,
     attribute_value_rows: Vec<ProductAttributeValueRow>,
+    image_rows: Vec<ProductImageRow>,
 ) -> Result<Vec<Product>, ProductRepositoryError> {
     let mut values_by_product_id: HashMap<uuid::Uuid, Vec<ProductAttributeValue>> = HashMap::new();
 
@@ -86,11 +113,24 @@ pub fn map_product_rows(
             .push(value);
     }
 
+    let mut images_by_product_id: HashMap<uuid::Uuid, Vec<ProductImage>> = HashMap::new();
+
+    for row in image_rows {
+        let product_id = row.product_id;
+        let image = ProductImage::try_from(row)?;
+
+        images_by_product_id
+            .entry(product_id)
+            .or_default()
+            .push(image);
+    }
+
     rows.into_iter()
         .map(|row| {
             let attribute_values = values_by_product_id.remove(&row.id).unwrap_or_default();
+            let images = images_by_product_id.remove(&row.id).unwrap_or_default();
 
-            map_product_row(row, attribute_values)
+            map_product_row(row, attribute_values, images)
         })
         .collect()
 }
@@ -120,6 +160,21 @@ fn ensure_no_duplicate_attribute_values(
                 "Stored product has duplicate attribute values".to_owned(),
             ));
         }
+    }
+
+    Ok(())
+}
+
+fn validate_stored_commerce_fields(row: &ProductRow) -> Result<(), ProductRepositoryError> {
+    let invalid = row.price_minor < 0
+        || row.stock_quantity < 0
+        || row.currency.len() != PRODUCT_CURRENCY_LENGTH
+        || !row.currency.bytes().all(|byte| byte.is_ascii_alphabetic());
+
+    if invalid {
+        return Err(ProductRepositoryError::InvalidStoredData(
+            "Stored product price, currency, or stock is invalid".to_owned(),
+        ));
     }
 
     Ok(())

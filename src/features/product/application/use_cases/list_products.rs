@@ -4,10 +4,12 @@ use thiserror::Error;
 
 use crate::{
     features::product::{
-        application::ports::{ProductRepository, ProductRepositoryError},
+        application::{
+            dtos::ProductListFilter, ports::{ProductRepository, ProductRepositoryError},
+        },
         domain::Product,
     },
-    shared::pagination::{PaginatedResult, Pagination},
+    shared::pagination::PaginatedResult,
 };
 
 pub struct ListProducts {
@@ -21,10 +23,10 @@ impl ListProducts {
 
     pub async fn execute(
         &self,
-        pagination: Pagination,
+        filter: ProductListFilter,
     ) -> Result<PaginatedResult<Product>, ListProductsError> {
         self.repository
-            .list(pagination)
+            .list(filter)
             .await
             .map_err(ListProductsError::Unexpected)
     }

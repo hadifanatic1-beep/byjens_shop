@@ -53,3 +53,36 @@ impl Default for AttributeOptionId {
         Self::new()
     }
 }
+
+/// Identity of a `category` aggregate.
+///
+/// Defined in the shared kernel because `product` references a category
+/// by id; the `category` feature re-exports it from its domain.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct CategoryId(Uuid);
+
+impl CategoryId {
+    pub fn new() -> Self {
+        Self(Uuid::new_v4())
+    }
+
+    pub const fn from_uuid(value: Uuid) -> Self {
+        Self(value)
+    }
+
+    pub const fn value(self) -> Uuid {
+        self.0
+    }
+}
+
+impl Default for CategoryId {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl std::fmt::Display for CategoryId {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}", self.0)
+    }
+}

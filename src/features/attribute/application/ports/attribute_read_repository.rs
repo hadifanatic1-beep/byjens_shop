@@ -22,6 +22,7 @@ pub enum AttributeReadRepositoryError {
     InvalidStoredData(String),
 }
 
+#[cfg_attr(test, mockall::automock)]
 #[async_trait]
 pub trait AttributeReadRepository: Send + Sync {
     async fn list(

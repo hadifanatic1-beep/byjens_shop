@@ -25,6 +25,8 @@ impl TryFrom<CategoryRow> for Category {
             row.description,
             CategorySort::new(row.sort),
             row.parent_id.map(CategoryId::from_uuid),
+            row.created_at,
+            row.updated_at,
         )
         .map_err(|error| CategoryRepositoryError::InvalidStoredData(error.to_string()))
     }
@@ -51,6 +53,8 @@ impl TryFrom<CategoryTreeRow> for Category {
             row.description,
             CategorySort::new(row.sort),
             row.parent_id.map(CategoryId::from_uuid),
+            row.created_at,
+            row.updated_at,
         )
         .map_err(|error| CategoryRepositoryError::InvalidStoredData(error.to_string()))
     }

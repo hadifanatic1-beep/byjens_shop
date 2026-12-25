@@ -3,13 +3,20 @@ services:
     image: postgres:18
     container_name: byjens_shop
     environment:
-      POSTGRES_USER: byjens_shop
-      POSTGRES_PASSWORD: 44561584a
-      POSTGRES_DB: byjens_shop
+      POSTGRES_USER: ${POSTGRES_USER:-byjens_shop}
+      # Required: set POSTGRES_PASSWORD in your environment / .env file.
+      # There is intentionally no default password in the repository.
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set (see .env.example)}
+      POSTGRES_DB: ${POSTGRES_DB:-byjens_shop}
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - byjens_shop:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
 
 volumes:
   byjens_shop:

@@ -6,3 +6,6 @@ pub use attribute_repository::{AttributeRepository, AttributeRepositoryError};
 
 #[cfg(test)]
 pub use attribute_repository::MockAttributeRepository;
+
+#[cfg(test)]
+pub use attribute_read_repository::MockAttributeReadRepository;

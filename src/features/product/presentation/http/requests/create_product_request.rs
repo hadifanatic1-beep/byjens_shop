@@ -1,19 +1,28 @@
 use garde::Validate;
 use serde::Deserialize;
+use uuid::Uuid;
 
 use crate::{
     features::product::{
-        application::{CreateProductCommand, ProductAttributeValueInput},
+        application::{CreateProductCommand, ProductAttributeValueInput, ProductImageInput},
+        constraints::PRODUCT_DEFAULT_CURRENCY,
         presentation::requests::{
-            ProductAttributeValueRequest,
+            ProductAttributeValueRequest, ProductImageRequest,
             request_validations::{
-                validate_product_attribute_values, validate_product_description,
-                validate_product_slug, validate_product_title_en, validate_product_title_fa,
+                validate_product_attribute_values, validate_product_currency,
+                validate_product_description, validate_product_images,
+                validate_product_price_minor, validate_product_slug,
+                validate_product_stock_quantity, validate_product_title_en,
+                validate_product_title_fa,
             },
         },
     },
-    shared::http::fields::NullableField,
+    shared::{http::fields::NullableField, kernel::CategoryId},
 };
+
+fn default_currency() -> String {
+    PRODUCT_DEFAULT_CURRENCY.to_owned()
+}
 
 impl From<CreateProductRequest> for CreateProductCommand {
     fn from(request: CreateProductRequest) -> Self {
@@ -24,6 +33,18 @@ impl From<CreateProductRequest> for CreateProductCommand {
             title_en: request.title_en,
             slug: request.slug,
             description,
+            category_id: request.category_id.map(CategoryId::from_uuid),
+            price_minor: request.price_minor,
+            currency: request.currency,
+            stock_quantity: request.stock_quantity,
+            images: request
+                .images
+                .into_iter()
+                .map(|image| ProductImageInput {
+                    url: image.url,
+                    alt_text: image.alt_text,
+                })
+                .collect(),
             attribute_values: request
                 .attribute_values
                 .into_iter()
@@ -51,6 +72,26 @@ pub struct CreateProductRequest {
     #[serde(default)]
     #[garde(custom(validate_product_attribute_values))]
     pub attribute_values: Vec<ProductAttributeValueRequest>,
+
+    #[serde(default)]
+    #[garde(skip)]
+    pub category_id: Option<Uuid>,
+
+    #[serde(default)]
+    #[garde(custom(validate_product_price_minor))]
+    pub price_minor: i64,
+
+    #[serde(default = "default_currency")]
+    #[garde(custom(validate_product_currency))]
+    pub currency: String,
+
+    #[serde(default)]
+    #[garde(custom(validate_product_stock_quantity))]
+    pub stock_quantity: i64,
+
+    #[serde(default)]
+    #[garde(custom(validate_product_images))]
+    pub images: Vec<ProductImageRequest>,
 }
 
 #[cfg(test)]
@@ -64,6 +105,11 @@ mod tests {
             slug: "smartphone".to_string(),
             description: NullableField::Missing,
             attribute_values: Vec::new(),
+            category_id: None,
+            price_minor: 0,
+            currency: default_currency(),
+            stock_quantity: 0,
+            images: Vec::new(),
         }
     }
 

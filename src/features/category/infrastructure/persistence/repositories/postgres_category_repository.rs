@@ -181,18 +181,43 @@ impl CategoryRepository for PostgresCategoryRepository {
     async fn update(&self, category: Category) -> Result<Category, CategoryRepositoryError> {
         let mut connection = self.pool.get().await.map_err(map_pool_error)?;
 
-        let row = diesel::update(categories::table.find(category.id().value()))
-            .set((
-                categories::title_fa.eq(category.title_fa().as_str()),
-                categories::title_en.eq(category.title_en().as_str()),
-                categories::slug.eq(category.slug().as_str()),
-                categories::description.eq(category.description()),
-                categories::updated_at.eq(diesel::dsl::now),
-            ))
-            .returning(CategoryRow::as_returning())
-            .get_result::<CategoryRow>(&mut connection)
-            .await
-            .map_err(map_diesel_error)?;
+        // Optimistic locking, mirroring ProductRepository: the update only
+        // applies while the stored row still carries the `updated_at` this
+        // aggregate was loaded with.
+        let row = diesel::update(
+            categories::table
+                .find(category.id().value())
+                .filter(categories::updated_at.eq(category.updated_at())),
+        )
+        .set((
+            categories::title_fa.eq(category.title_fa().as_str()),
+            categories::title_en.eq(category.title_en().as_str()),
+            categories::slug.eq(category.slug().as_str()),
+            categories::description.eq(category.description()),
+            categories::updated_at.eq(diesel::dsl::now),
+        ))
+        .returning(CategoryRow::as_returning())
+        .get_result::<CategoryRow>(&mut connection)
+        .await
+        .optional()
+        .map_err(map_diesel_error)?;
+
+        let Some(row) = row else {
+            let exists = categories::table
+                .find(category.id().value())
+                .select(categories::id)
+                .first::<uuid::Uuid>(&mut connection)
+                .await
+                .optional()
+                .map_err(map_diesel_error)?
+                .is_some();
+
+            return Err(if exists {
+                CategoryRepositoryError::Conflict
+            } else {
+                CategoryRepositoryError::NotFound
+            });
+        };
 
         map_category_row(row)
     }
@@ -384,6 +409,8 @@ impl CategoryRepository for PostgresCategoryRepository {
                     description,
                     parent_id,
                     sort,
+                    created_at,
+                    updated_at,
                     0 AS depth
                 FROM categories
                 WHERE
@@ -400,6 +427,8 @@ impl CategoryRepository for PostgresCategoryRepository {
                     child.description,
                     child.parent_id,
                     child.sort,
+                    child.created_at,
+                    child.updated_at,
                     parent.depth + 1 AS depth
                 FROM categories AS child
                 INNER JOIN category_tree AS parent
@@ -416,7 +445,9 @@ impl CategoryRepository for PostgresCategoryRepository {
                 parent_id,
                 sort,
                 depth,
-                is_cycle
+                is_cycle,
+                created_at,
+                updated_at
             FROM category_tree
             ORDER BY depth, sort, id
         "#,

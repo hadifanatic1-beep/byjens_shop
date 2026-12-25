@@ -1,3 +1,4 @@
+use chrono::{DateTime, Utc};
 use serde::Serialize;
 use uuid::Uuid;
 
@@ -12,6 +13,8 @@ pub struct CategoryResponse {
     pub description: Option<String>,
     pub sort: i32,
     pub parent_id: Option<Uuid>,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
 }
 
 impl From<Category> for CategoryResponse {
@@ -24,6 +27,8 @@ impl From<Category> for CategoryResponse {
             description: category.description().map(str::to_owned),
             sort: category.sort().value(),
             parent_id: category.parent_id().map(CategoryId::value),
+            created_at: category.created_at(),
+            updated_at: category.updated_at(),
         }
     }
 }

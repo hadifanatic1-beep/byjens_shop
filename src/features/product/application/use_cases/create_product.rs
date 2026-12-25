@@ -5,14 +5,15 @@ use thiserror::Error;
 
 use crate::features::product::{
     application::{
-        dtos::ProductAttributeValueInput,
+        dtos::{ProductAttributeValueInput, ProductImageInput},
         ports::{AttributeCatalog, ProductRepository, ProductRepositoryError},
         use_cases::attribute_value_validation::{
             ProductAttributeValueValidationError, build_product_attribute_values,
         },
     },
-    domain::{Product, ProductError, ProductId},
+    domain::{Product, ProductError, ProductId, ProductImage},
 };
+use crate::shared::kernel::CategoryId;
 
 pub struct CreateProduct {
     repository: Arc<dyn ProductRepository>,
@@ -43,6 +44,17 @@ impl CreateProduct {
             Utc::now(),
         )?;
 
+        product.change_category(command.category_id);
+        product.change_price(command.price_minor, command.currency)?;
+        product.change_stock_quantity(command.stock_quantity)?;
+
+        let images = command
+            .images
+            .into_iter()
+            .map(|input| ProductImage::new(input.url, input.alt_text))
+            .collect::<Result<Vec<_>, _>>()?;
+        product.set_images(images)?;
+
         let attribute_values = build_product_attribute_values(
             self.attribute_catalog.as_ref(),
             command.attribute_values,
@@ -66,6 +78,11 @@ pub struct CreateProductCommand {
     pub title_en: String,
     pub slug: String,
     pub description: Option<String>,
+    pub category_id: Option<CategoryId>,
+    pub price_minor: i64,
+    pub currency: String,
+    pub stock_quantity: i64,
+    pub images: Vec<ProductImageInput>,
     pub attribute_values: Vec<ProductAttributeValueInput>,
 }
 
@@ -80,6 +97,9 @@ pub enum CreateProductError {
     #[error("Product slug already exists")]
     DuplicateSlug,
 
+    #[error("Product category was not found")]
+    CategoryNotFound,
+
     #[error("Unexpected error during product creation: {0}")]
     Unexpected(#[source] ProductRepositoryError),
 }
@@ -88,6 +108,7 @@ impl From<ProductRepositoryError> for CreateProductError {
     fn from(error: ProductRepositoryError) -> Self {
         match error {
             ProductRepositoryError::DuplicateSlug => Self::DuplicateSlug,
+            ProductRepositoryError::CategoryNotFound => Self::CategoryNotFound,
             other => Self::Unexpected(other),
         }
     }
@@ -113,6 +134,11 @@ mod tests {
             title_en: "Smartphone".to_owned(),
             slug: "smartphone".to_owned(),
             description: None,
+            category_id: None,
+            price_minor: 0,
+            currency: "IRR".to_owned(),
+            stock_quantity: 0,
+            images: Vec::new(),
             attribute_values,
         }
     }
