@@ -22,34 +22,100 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt
-      - name: Check formatting
+      - name: Run rustfmt check
+        run: cargo fmt --all --check > /tmp/fmt.txt 2>&1 || true
+      - name: Surface rustfmt hunks 1
+        if: always()
         run: |
-          if cargo fmt --all --check > /tmp/fmt.txt 2>&1; then
-            echo "rustfmt: all files formatted"
-          else
-            grep '^Diff in ' /tmp/fmt.txt | awk -v ws="$GITHUB_WORKSPACE/" '
-              /^Diff in / {
-                line = $0
-                sub(/^Diff in /, "", line)
-                sub(/:[0-9]+:$/, "", line)
-                n = split(line, p, ":")
-                ln = p[n]
-                path = line
-                sub(/:[0-9]+$/, "", path)
-                sub(ws, "", path)
-                count[path]++
-                lines[path] = lines[path] (lines[path] ? "," : "") ln
-                if (!(path in first)) first[path] = ln
-              }
-              END {
-                for (f in count)
-                  printf "::error file=%s,line=%s::%d rustfmt hunk(s) at line(s) %s\n", f, first[f], count[f], lines[f]
-              }'
-            echo "::group::rustfmt diff"
-            cat /tmp/fmt.txt
-            echo "::endgroup::"
+          printf '%s\n' \
+            'import os, re, pathlib, sys' \
+            'off = int(sys.argv[1])' \
+            'lim = 9' \
+            'ws = os.environ.get("GITHUB_WORKSPACE", "")' \
+            'text = pathlib.Path("/tmp/fmt.txt").read_text(errors="ignore")' \
+            'parts = re.split(r"^Diff in (.+):(\d+):\s*$", text, flags=re.M)' \
+            'hunks = []' \
+            'for i in range(1, len(parts), 3):' \
+            '    path, line, body = parts[i], int(parts[i + 1]), parts[i + 2]' \
+            '    if ws and path.startswith(ws + "/"):' \
+            '        path = path[len(ws) + 1:]' \
+            '    hunks.append((path, line, body.strip("\n")))' \
+            'for path, line, body in hunks[off:off + lim]:' \
+            '    msg = body.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")' \
+            '    print(f"::error file={path},line={line}::rustfmt:%0A{msg}")' \
+            > /tmp/ann.py
+          python3 /tmp/ann.py 0
+      - name: Surface rustfmt hunks 2
+        if: always()
+        run: |
+          printf '%s\n' \
+            'import os, re, pathlib, sys' \
+            'off = int(sys.argv[1])' \
+            'lim = 9' \
+            'ws = os.environ.get("GITHUB_WORKSPACE", "")' \
+            'text = pathlib.Path("/tmp/fmt.txt").read_text(errors="ignore")' \
+            'parts = re.split(r"^Diff in (.+):(\d+):\s*$", text, flags=re.M)' \
+            'hunks = []' \
+            'for i in range(1, len(parts), 3):' \
+            '    path, line, body = parts[i], int(parts[i + 1]), parts[i + 2]' \
+            '    if ws and path.startswith(ws + "/"):' \
+            '        path = path[len(ws) + 1:]' \
+            '    hunks.append((path, line, body.strip("\n")))' \
+            'for path, line, body in hunks[off:off + lim]:' \
+            '    msg = body.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")' \
+            '    print(f"::error file={path},line={line}::rustfmt:%0A{msg}")' \
+            > /tmp/ann.py
+          python3 /tmp/ann.py 9
+      - name: Surface rustfmt hunks 3
+        if: always()
+        run: |
+          printf '%s\n' \
+            'import os, re, pathlib, sys' \
+            'off = int(sys.argv[1])' \
+            'lim = 9' \
+            'ws = os.environ.get("GITHUB_WORKSPACE", "")' \
+            'text = pathlib.Path("/tmp/fmt.txt").read_text(errors="ignore")' \
+            'parts = re.split(r"^Diff in (.+):(\d+):\s*$", text, flags=re.M)' \
+            'hunks = []' \
+            'for i in range(1, len(parts), 3):' \
+            '    path, line, body = parts[i], int(parts[i + 1]), parts[i + 2]' \
+            '    if ws and path.startswith(ws + "/"):' \
+            '        path = path[len(ws) + 1:]' \
+            '    hunks.append((path, line, body.strip("\n")))' \
+            'for path, line, body in hunks[off:off + lim]:' \
+            '    msg = body.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")' \
+            '    print(f"::error file={path},line={line}::rustfmt:%0A{msg}")' \
+            > /tmp/ann.py
+          python3 /tmp/ann.py 18
+      - name: Surface rustfmt hunks 4
+        if: always()
+        run: |
+          printf '%s\n' \
+            'import os, re, pathlib, sys' \
+            'off = int(sys.argv[1])' \
+            'lim = 9' \
+            'ws = os.environ.get("GITHUB_WORKSPACE", "")' \
+            'text = pathlib.Path("/tmp/fmt.txt").read_text(errors="ignore")' \
+            'parts = re.split(r"^Diff in (.+):(\d+):\s*$", text, flags=re.M)' \
+            'hunks = []' \
+            'for i in range(1, len(parts), 3):' \
+            '    path, line, body = parts[i], int(parts[i + 1]), parts[i + 2]' \
+            '    if ws and path.startswith(ws + "/"):' \
+            '        path = path[len(ws) + 1:]' \
+            '    hunks.append((path, line, body.strip("\n")))' \
+            'for path, line, body in hunks[off:off + lim]:' \
+            '    msg = body.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")' \
+            '    print(f"::error file={path},line={line}::rustfmt:%0A{msg}")' \
+            > /tmp/ann.py
+          python3 /tmp/ann.py 27
+      - name: Fail if formatting differs
+        if: always()
+        run: |
+          if [ -s /tmp/fmt.txt ]; then
+            echo "::error::rustfmt found formatting differences (see annotations above)"
             exit 1
           fi
+          echo "rustfmt: all files formatted"
 
   clippy:
     name: Clippy
