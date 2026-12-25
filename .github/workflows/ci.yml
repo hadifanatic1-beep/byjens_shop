@@ -25,6 +25,16 @@ jobs:
       - name: Check formatting
         run: |
           cargo fmt --all --check > /tmp/fmt.txt 2>&1 || {
+            python3 - <<'PYEOF'
+            import os, re, pathlib
+            ws = os.environ.get("GITHUB_WORKSPACE", "")
+            text = pathlib.Path("/tmp/fmt.txt").read_text(errors="ignore")
+            for m in re.finditer(r"^Diff in (.+):(\d+):$", text, re.M):
+                path = m.group(1)
+                if ws and path.startswith(ws + "/"):
+                    path = path[len(ws) + 1:]
+                print(f"::error file={path},line={m.group(2)}::rustfmt reformat needed")
+            PYEOF
             echo "::group::rustfmt diff"
             head -c 600000 /tmp/fmt.txt
             echo "::endgroup::"
