@@ -58,6 +58,9 @@ pub fn map_product_row(
     attribute_values: Vec<ProductAttributeValue>,
     images: Vec<ProductImage>,
 ) -> Result<Product, ProductRepositoryError> {
+    validate_stored_commerce_fields(&row)?;
+    validate_stored_description(row.description.as_deref())?;
+
     let title_fa = ProductTitleFa::new(row.title_fa)
         .map_err(|error| ProductRepositoryError::InvalidStoredData(error.to_string()))?;
 
@@ -66,10 +69,6 @@ pub fn map_product_row(
 
     let slug = ProductSlug::new(row.slug)
         .map_err(|error| ProductRepositoryError::InvalidStoredData(error.to_string()))?;
-
-    validate_stored_description(row.description.as_deref())?;
-
-    validate_stored_commerce_fields(&row)?;
 
     if row.created_at > row.updated_at {
         return Err(ProductRepositoryError::InvalidStoredData(

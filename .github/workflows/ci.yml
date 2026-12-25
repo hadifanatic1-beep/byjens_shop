@@ -136,6 +136,7 @@ jobs:
           printf '%s\n' \
             'import os, re, pathlib, sys' \
             'src = pathlib.Path(sys.argv[1]).read_text(errors="ignore")' \
+            'src = re.sub(r"\x1b\[[0-9;]*m", "", src)' \
             'ws = os.environ.get("GITHUB_WORKSPACE", "") + "/"' \
             'def rel(p):' \
             '    return p[len(ws):] if ws and p.startswith(ws) else p' \
@@ -233,6 +234,7 @@ jobs:
           printf '%s\n' \
             'import os, re, pathlib, sys' \
             'src = pathlib.Path(sys.argv[1]).read_text(errors="ignore")' \
+            'src = re.sub(r"\x1b\[[0-9;]*m", "", src)' \
             'ws = os.environ.get("GITHUB_WORKSPACE", "") + "/"' \
             'def rel(p):' \
             '    return p[len(ws):] if ws and p.startswith(ws) else p' \
