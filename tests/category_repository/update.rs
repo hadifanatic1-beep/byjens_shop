@@ -146,6 +146,16 @@ async fn should_return_duplicate_when_updated_slug_already_exists() {
         .await
         .expect("Failed to create second category");
 
+    // Reload so the aggregate carries the currently stored `updated_at`:
+    // creating the second root may have renumbered sorts (and bumped
+    // `updated_at`) in the meantime, which must surface as a conflict only
+    // when the caller actually holds a stale copy.
+    let first_category = repository
+        .find_by_id(first_category.id())
+        .await
+        .expect("Failed to reload first category")
+        .expect("First category was not found");
+
     let updated = updated_category(
         &first_category,
         first_category.title_fa().as_str(),

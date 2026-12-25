@@ -227,7 +227,11 @@ jobs:
       - name: Unit and integration tests
         run: |
           set -o pipefail
-          cargo test 2>&1 | tee /tmp/test.txt
+          cargo test --lib --doc 2>&1 | tee -a /tmp/test.txt
+          # Integration tests share one database and clean up after
+          # themselves, so they must run serially: parallel tests would
+          # observe (and renumber) each other's rows.
+          cargo test --tests -- --test-threads=1 2>&1 | tee -a /tmp/test.txt
       - name: Surface test errors
         if: failure()
         run: |

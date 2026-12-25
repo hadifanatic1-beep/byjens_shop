@@ -6,7 +6,7 @@ use tokio::net::TcpListener;
 use tracing_subscriber::{EnvFilter, fmt};
 
 use crate::{
-    app::{AppState, config::Config, router::app_router},
+    app::{AppState, AppStateOptions, config::Config, router::app_router},
     features::{
         attribute::{
             application::AttributeValueValidator,
@@ -119,10 +119,12 @@ fn build_app(pool: DbPool, config: &Config) -> Router {
         attribute_state,
         attribute_reader_state,
         product_state,
-        config.admin_api_key.clone(),
-        Some(readiness_pool),
-        config.request_timeout_secs,
-        config.cors_allowed_origins.clone(),
+        AppStateOptions {
+            admin_api_key: config.admin_api_key.clone(),
+            db_pool: Some(readiness_pool),
+            request_timeout_secs: config.request_timeout_secs,
+            cors_allowed_origins: config.cors_allowed_origins.clone(),
+        },
     );
 
     app_router(state)

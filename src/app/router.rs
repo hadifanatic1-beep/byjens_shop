@@ -1,4 +1,4 @@
-use std::{str::FromStr as _, time::Duration};
+use std::time::Duration;
 
 use axum::{
     Json, Router,
@@ -18,7 +18,7 @@ use tower_http::{
 };
 
 use crate::{
-    app::AppState,
+    app::{AppState, AppStateOptions},
     features::{
         attribute::presentation::http::route::attribute_routes,
         category::presentation::http::route::category_routes,
@@ -41,7 +41,10 @@ pub fn app_router(state: AppState) -> Router {
         .nest("/attributes", attribute_routes())
         .nest("/products", product_routes())
         .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
-        .layer(TimeoutLayer::new(Duration::from_secs(timeout_secs.max(1))))
+        .layer(TimeoutLayer::with_status_code(
+            StatusCode::REQUEST_TIMEOUT,
+            Duration::from_secs(timeout_secs.max(1)),
+        ))
         .layer(middleware::from_fn_with_state(
             auth_state,
             require_admin_for_writes,
@@ -195,10 +198,12 @@ mod tests {
                 Arc::new(MockProductRepository::new()),
                 Arc::new(MockAttributeCatalog::new()),
             ),
-            admin_api_key,
-            None,
-            30,
-            Vec::new(),
+            AppStateOptions {
+                admin_api_key,
+                db_pool: None,
+                request_timeout_secs: 30,
+                cors_allowed_origins: Vec::new(),
+            },
         )
     }
 

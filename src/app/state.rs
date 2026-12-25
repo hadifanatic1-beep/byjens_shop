@@ -24,26 +24,35 @@ pub struct AppState {
     pub cors_allowed_origins: Vec<String>,
 }
 
+/// Runtime options that are not part of the feature states: auth, the
+/// readiness pool, and HTTP server tuning. Grouped so `AppState::new`
+/// stays readable as the options grow.
+pub struct AppStateOptions {
+    pub admin_api_key: Option<String>,
+    /// Kept for the `/ready` probe. `None` in tests that build the router
+    /// without a database.
+    pub db_pool: Option<DbPool>,
+    pub request_timeout_secs: u64,
+    pub cors_allowed_origins: Vec<String>,
+}
+
 impl AppState {
     pub fn new(
         category: CategoryState,
         attribute: AttributeState,
         attribute_reader: AttributeReaderState,
         product: ProductState,
-        admin_api_key: Option<String>,
-        db_pool: Option<DbPool>,
-        request_timeout_secs: u64,
-        cors_allowed_origins: Vec<String>,
+        options: AppStateOptions,
     ) -> Self {
         Self {
             category,
             attribute,
             attribute_reader,
             product,
-            admin_api_key,
-            db_pool,
-            request_timeout_secs,
-            cors_allowed_origins,
+            admin_api_key: options.admin_api_key,
+            db_pool: options.db_pool,
+            request_timeout_secs: options.request_timeout_secs,
+            cors_allowed_origins: options.cors_allowed_origins,
         }
     }
 }
