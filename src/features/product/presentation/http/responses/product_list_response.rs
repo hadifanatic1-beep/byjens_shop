@@ -1,9 +1,6 @@
 use serde::Serialize;
 
-use crate::{
-    features::product::application::ProductDetails,
-    shared::pagination::PaginatedResult,
-};
+use crate::{features::product::application::ProductDetails, shared::pagination::PaginatedResult};
 
 use super::ProductResponse;
 

@@ -5,7 +5,9 @@ use thiserror::Error;
 use crate::{
     features::product::application::{
         ProductDetails, ProductListFilter,
-        ports::{AttributeCatalog, AttributeCatalogError, ProductRepository, ProductRepositoryError},
+        ports::{
+            AttributeCatalog, AttributeCatalogError, ProductRepository, ProductRepositoryError,
+        },
     },
     shared::pagination::PaginatedResult,
 };
@@ -36,10 +38,9 @@ impl ListProducts {
             .await
             .map_err(ListProductsError::Unexpected)?;
 
-        let items =
-            ProductDetails::from_products(result.items, self.attribute_catalog.as_ref())
-                .await
-                .map_err(ListProductsError::AttributeDetailsUnavailable)?;
+        let items = ProductDetails::from_products(result.items, self.attribute_catalog.as_ref())
+            .await
+            .map_err(ListProductsError::AttributeDetailsUnavailable)?;
 
         Ok(PaginatedResult {
             items,

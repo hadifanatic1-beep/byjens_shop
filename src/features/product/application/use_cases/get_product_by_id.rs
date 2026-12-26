@@ -5,7 +5,9 @@ use thiserror::Error;
 use crate::features::product::{
     application::{
         ProductDetails,
-        ports::{AttributeCatalog, AttributeCatalogError, ProductRepository, ProductRepositoryError},
+        ports::{
+            AttributeCatalog, AttributeCatalogError, ProductRepository, ProductRepositoryError,
+        },
     },
     domain::ProductId,
 };

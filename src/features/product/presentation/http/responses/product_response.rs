@@ -51,4 +51,3 @@ impl From<ProductDetails> for ProductResponse {
         }
     }
 }
-

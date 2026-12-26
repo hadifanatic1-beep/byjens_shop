@@ -36,10 +36,7 @@ pub struct ProductAttributeValueDetails {
 }
 
 impl ProductAttributeValueDetails {
-    fn enriched(
-        value: &ProductAttributeValue,
-        details: Option<&AttributeCatalogDetails>,
-    ) -> Self {
+    fn enriched(value: &ProductAttributeValue, details: Option<&AttributeCatalogDetails>) -> Self {
         let option = details.and_then(|details| {
             value.option_id().and_then(|option_id| {
                 details

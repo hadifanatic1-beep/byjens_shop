@@ -39,21 +39,25 @@ impl From<&ProductAttributeValueDetails> for ProductAttributeValueResponse {
     fn from(details: &ProductAttributeValueDetails) -> Self {
         Self {
             attribute_id: details.attribute_id.value(),
-            attribute: details.attribute.as_ref().map(|attribute| {
-                ProductAttributeResponse {
+            attribute: details
+                .attribute
+                .as_ref()
+                .map(|attribute| ProductAttributeResponse {
                     code: attribute.code.clone(),
                     title_fa: attribute.title_fa.clone(),
                     title_en: attribute.title_en.clone(),
                     data_type: attribute.data_type.clone(),
                     unit: attribute.unit.clone(),
-                }
-            }),
+                }),
             option_id: details.option_id.map(|option_id| option_id.value()),
-            option: details.option.as_ref().map(|option| ProductAttributeOptionResponse {
-                code: option.code.clone(),
-                title_fa: option.title_fa.clone(),
-                title_en: option.title_en.clone(),
-            }),
+            option: details
+                .option
+                .as_ref()
+                .map(|option| ProductAttributeOptionResponse {
+                    code: option.code.clone(),
+                    title_fa: option.title_fa.clone(),
+                    title_en: option.title_en.clone(),
+                }),
             value: details.value.clone(),
         }
     }

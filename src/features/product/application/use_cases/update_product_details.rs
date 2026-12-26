@@ -200,10 +200,8 @@ mod tests {
             Ok(product)
         });
 
-        let use_case = UpdateProductDetails::new(
-            Arc::new(repository),
-            Arc::new(MockAttributeCatalog::new()),
-        );
+        let use_case =
+            UpdateProductDetails::new(Arc::new(repository), Arc::new(MockAttributeCatalog::new()));
 
         let mut command = command(product_id);
         command.description = FieldPatch::Clear;
@@ -231,10 +229,8 @@ mod tests {
             Ok(product)
         });
 
-        let use_case = UpdateProductDetails::new(
-            Arc::new(repository),
-            Arc::new(MockAttributeCatalog::new()),
-        );
+        let use_case =
+            UpdateProductDetails::new(Arc::new(repository), Arc::new(MockAttributeCatalog::new()));
 
         let result = use_case.execute(command(product_id)).await;
 
@@ -250,10 +246,8 @@ mod tests {
             .times(1)
             .returning(|_| Ok(None));
 
-        let use_case = UpdateProductDetails::new(
-            Arc::new(repository),
-            Arc::new(MockAttributeCatalog::new()),
-        );
+        let use_case =
+            UpdateProductDetails::new(Arc::new(repository), Arc::new(MockAttributeCatalog::new()));
 
         let result = use_case.execute(command(ProductId::new())).await;
 
@@ -281,10 +275,8 @@ mod tests {
             .times(1)
             .returning(|_| Err(ProductRepositoryError::Conflict));
 
-        let use_case = UpdateProductDetails::new(
-            Arc::new(repository),
-            Arc::new(MockAttributeCatalog::new()),
-        );
+        let use_case =
+            UpdateProductDetails::new(Arc::new(repository), Arc::new(MockAttributeCatalog::new()));
 
         let result = use_case.execute(command(product_id)).await;
 
