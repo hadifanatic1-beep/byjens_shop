@@ -65,14 +65,16 @@ impl ListProductTypeAttributes {
         Ok(attribute_ids
             .into_iter()
             .filter_map(|attribute_id| {
-                details.get(&attribute_id).map(|details| ProductTypeAttributeDetails {
-                    attribute_id,
-                    code: details.code.clone(),
-                    title_fa: details.title_fa.clone(),
-                    title_en: details.title_en.clone(),
-                    data_type: details.data_type.clone(),
-                    unit: details.unit.clone(),
-                })
+                details
+                    .get(&attribute_id)
+                    .map(|details| ProductTypeAttributeDetails {
+                        attribute_id,
+                        code: details.code.clone(),
+                        title_fa: details.title_fa.clone(),
+                        title_en: details.title_en.clone(),
+                        data_type: details.data_type.clone(),
+                        unit: details.unit.clone(),
+                    })
             })
             .collect())
     }

@@ -41,9 +41,7 @@ impl ProductTypeState {
             detach_attribute_from_product_type: Arc::new(DetachAttributeFromProductType::new(
                 Arc::clone(&repository),
             )),
-            get_product_type_by_code: Arc::new(GetProductTypeByCode::new(Arc::clone(
-                &repository,
-            ))),
+            get_product_type_by_code: Arc::new(GetProductTypeByCode::new(Arc::clone(&repository))),
             get_product_type_by_id: Arc::new(GetProductTypeById::new(Arc::clone(&repository))),
             list_product_type_attributes: Arc::new(ListProductTypeAttributes::new(
                 Arc::clone(&repository),

@@ -26,8 +26,8 @@ fn reconstitute(
 fn should_reconstitute_valid_product_type() {
     let now = Utc::now();
 
-    let product_type = reconstitute(Some("A phone".to_owned()), now, now)
-        .expect("valid stored product type");
+    let product_type =
+        reconstitute(Some("A phone".to_owned()), now, now).expect("valid stored product type");
 
     assert_eq!(product_type.status(), ProductTypeStatus::Active);
     assert_eq!(product_type.description(), Some("A phone"));

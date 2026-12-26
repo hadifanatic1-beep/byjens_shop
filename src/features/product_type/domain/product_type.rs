@@ -42,6 +42,7 @@ impl ProductType {
         })
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn reconstitute(
         id: ProductTypeId,
         code: ProductTypeCode,

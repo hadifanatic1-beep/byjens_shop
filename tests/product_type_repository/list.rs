@@ -1,9 +1,6 @@
 use byjens_shop::{
     features::product_type::{
-        application::{
-            dtos::ProductTypeListFilter,
-            ports::ProductTypeReadRepository,
-        },
+        application::{dtos::ProductTypeListFilter, ports::ProductTypeReadRepository},
         domain::ProductTypeStatus,
         infrastructure::persistence::{
             PostgresProductTypeReadRepository, PostgresProductTypeRepository,

@@ -146,11 +146,7 @@ impl ProductTypeReadRepository for PostgresProductTypeReadRepository {
         &self,
         filter: ProductTypeListFilter,
     ) -> Result<PaginatedResult<ProductTypeListItem>, ProductTypeReadRepositoryError> {
-        let mut connection = self
-            .pool
-            .get()
-            .await
-            .map_err(map_read_storage_error)?;
+        let mut connection = self.pool.get().await.map_err(map_read_storage_error)?;
 
         let pagination = filter.pagination;
 
@@ -202,11 +198,7 @@ impl ProductTypeReadRepository for PostgresProductTypeReadRepository {
         &self,
         id: ProductTypeId,
     ) -> Result<Option<ProductTypeSnapshot>, ProductTypeReadRepositoryError> {
-        let mut connection = self
-            .pool
-            .get()
-            .await
-            .map_err(map_read_storage_error)?;
+        let mut connection = self.pool.get().await.map_err(map_read_storage_error)?;
 
         let result = connection
             .build_transaction()
@@ -259,9 +251,7 @@ enum ReadTransactionError {
     Read(#[from] ProductTypeReadRepositoryError),
 }
 
-fn map_read_transaction_error(
-    error: ReadTransactionError,
-) -> ProductTypeReadRepositoryError {
+fn map_read_transaction_error(error: ReadTransactionError) -> ProductTypeReadRepositoryError {
     match error {
         ReadTransactionError::Diesel(error) => map_read_storage_error(error),
         ReadTransactionError::Read(error) => error,

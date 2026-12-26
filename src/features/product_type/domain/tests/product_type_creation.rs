@@ -36,10 +36,7 @@ fn should_normalize_code_to_lowercase() {
 fn should_reject_code_with_invalid_format() {
     let result = ProductTypeCode::new("smart phone!");
 
-    assert_eq!(
-        result,
-        Err(ProductTypeCodeError::InvalidFormat)
-    );
+    assert_eq!(result, Err(ProductTypeCodeError::InvalidFormat));
 }
 
 #[test]

@@ -6,8 +6,7 @@ use axum::{
 use crate::{
     app::AppState,
     features::product_type::presentation::http::handlers::{
-        activate_product_type::activate_product_type,
-        archive_product_type::archive_product_type,
+        activate_product_type::activate_product_type, archive_product_type::archive_product_type,
         attach_attribute_to_product_type::attach_attribute_to_product_type,
         create_product_type::create_product_type,
         detach_attribute_from_product_type::detach_attribute_from_product_type,
@@ -32,7 +31,6 @@ pub fn product_type_routes() -> Router<AppState> {
         .route("/{id}/attributes", get(list_product_type_attributes))
         .route(
             "/{id}/attributes/{attribute_id}",
-            post(attach_attribute_to_product_type)
-                .delete(detach_attribute_from_product_type),
+            post(attach_attribute_to_product_type).delete(detach_attribute_from_product_type),
         )
 }

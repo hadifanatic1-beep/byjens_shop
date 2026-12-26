@@ -41,10 +41,8 @@ impl CreateProductType {
         command: CreateProductTypeCommand,
     ) -> Result<ProductTypeId, CreateProductTypeError> {
         let code = ProductTypeCode::new(command.code).map_err(ProductTypeError::from)?;
-        let title_fa =
-            ProductTypeTitleFa::new(command.title_fa).map_err(ProductTypeError::from)?;
-        let title_en =
-            ProductTypeTitleEn::new(command.title_en).map_err(ProductTypeError::from)?;
+        let title_fa = ProductTypeTitleFa::new(command.title_fa).map_err(ProductTypeError::from)?;
+        let title_en = ProductTypeTitleEn::new(command.title_en).map_err(ProductTypeError::from)?;
 
         let product_type = ProductType::create(
             ProductTypeId::new(),

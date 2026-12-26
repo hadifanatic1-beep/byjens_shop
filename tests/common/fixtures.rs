@@ -29,8 +29,7 @@ use byjens_shop::{
         product_type::{
             application::ports::ProductTypeRepository,
             domain::{
-                ProductType, ProductTypeCode, ProductTypeId, ProductTypeTitleEn,
-                ProductTypeTitleFa,
+                ProductType, ProductTypeCode, ProductTypeId, ProductTypeTitleEn, ProductTypeTitleFa,
             },
             infrastructure::persistence::PostgresProductTypeRepository,
         },

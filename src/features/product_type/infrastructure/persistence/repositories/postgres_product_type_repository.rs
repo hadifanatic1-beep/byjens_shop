@@ -32,10 +32,7 @@ impl PostgresProductTypeRepository {
 
 #[async_trait]
 impl ProductTypeRepository for PostgresProductTypeRepository {
-    async fn insert(
-        &self,
-        product_type: ProductType,
-    ) -> Result<(), ProductTypeRepositoryError> {
+    async fn insert(&self, product_type: ProductType) -> Result<(), ProductTypeRepositoryError> {
         let mut conn = self.pool.get().await.map_err(map_pool_error)?;
 
         let result = conn

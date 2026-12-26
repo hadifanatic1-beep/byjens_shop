@@ -1,6 +1,5 @@
 use byjens_shop::features::product_type::{
-    application::ports::ProductTypeRepository,
-    domain::ProductTypeId,
+    application::ports::ProductTypeRepository, domain::ProductTypeId,
     infrastructure::persistence::PostgresProductTypeRepository,
 };
 

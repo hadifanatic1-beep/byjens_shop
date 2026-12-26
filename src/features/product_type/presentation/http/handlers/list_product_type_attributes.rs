@@ -3,8 +3,7 @@ use uuid::Uuid;
 
 use crate::{
     features::product_type::{
-        domain::ProductTypeId,
-        presentation::http::responses::ProductTypeAttributeResponse,
+        domain::ProductTypeId, presentation::http::responses::ProductTypeAttributeResponse,
         state::ProductTypeState,
     },
     shared::http::{error::ApiError, extractors::ApiPath, response::ApiResponse},

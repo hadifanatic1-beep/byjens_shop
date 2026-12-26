@@ -165,21 +165,16 @@ impl From<AttachAttributeToProductTypeError> for ApiError {
                 Self::not_found("PRODUCT_TYPE_NOT_FOUND", PRODUCT_TYPE_NOT_FOUND_DETAIL)
             }
 
-            AttachAttributeToProductTypeError::ProductTypeArchived => Self::conflict(
-                "PRODUCT_TYPE_ARCHIVED",
-                "Product type is archived",
+            AttachAttributeToProductTypeError::ProductTypeArchived => {
+                Self::conflict("PRODUCT_TYPE_ARCHIVED", "Product type is archived")
+            }
+
+            AttachAttributeToProductTypeError::AttributeNotFound => Self::unprocessable_entity(
+                "PRODUCT_TYPE_ATTRIBUTE_NOT_FOUND",
+                "Attribute was not found",
             ),
 
-            AttachAttributeToProductTypeError::AttributeNotFound => {
-                Self::unprocessable_entity(
-                    "PRODUCT_TYPE_ATTRIBUTE_NOT_FOUND",
-                    "Attribute was not found",
-                )
-            }
-
-            AttachAttributeToProductTypeError::AttributeCatalogUnavailable(source) => {
-                source.into()
-            }
+            AttachAttributeToProductTypeError::AttributeCatalogUnavailable(source) => source.into(),
 
             AttachAttributeToProductTypeError::Repository(source) => source.into(),
         }
@@ -193,10 +188,9 @@ impl From<DetachAttributeFromProductTypeError> for ApiError {
                 Self::not_found("PRODUCT_TYPE_NOT_FOUND", PRODUCT_TYPE_NOT_FOUND_DETAIL)
             }
 
-            DetachAttributeFromProductTypeError::ProductTypeArchived => Self::conflict(
-                "PRODUCT_TYPE_ARCHIVED",
-                "Product type is archived",
-            ),
+            DetachAttributeFromProductTypeError::ProductTypeArchived => {
+                Self::conflict("PRODUCT_TYPE_ARCHIVED", "Product type is archived")
+            }
 
             DetachAttributeFromProductTypeError::Repository(source) => source.into(),
         }
@@ -210,9 +204,7 @@ impl From<ListProductTypeAttributesError> for ApiError {
                 Self::not_found("PRODUCT_TYPE_NOT_FOUND", PRODUCT_TYPE_NOT_FOUND_DETAIL)
             }
 
-            ListProductTypeAttributesError::AttributeCatalogUnavailable(source) => {
-                source.into()
-            }
+            ListProductTypeAttributesError::AttributeCatalogUnavailable(source) => source.into(),
 
             ListProductTypeAttributesError::Repository(source) => source.into(),
         }
