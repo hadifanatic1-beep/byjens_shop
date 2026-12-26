@@ -67,7 +67,7 @@ async fn should_load_multiple_details_and_return_empty_for_empty_batch() {
         .create_active_text_attribute()
         .await
         .expect("Failed to create first text attribute");
-    let second = fixtures
+    let (second, _) = fixtures
         .create_active_select_attribute()
         .await
         .expect("Failed to create second select attribute");

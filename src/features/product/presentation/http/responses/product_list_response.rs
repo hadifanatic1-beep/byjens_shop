@@ -3,9 +3,7 @@ use std::collections::HashMap;
 use serde::Serialize;
 
 use crate::{
-    features::product::{
-        application::ports::AttributeCatalogDetails, domain::Product,
-    },
+    features::product::{application::ports::AttributeCatalogDetails, domain::Product},
     shared::{kernel::AttributeId, pagination::PaginatedResult},
 };
 

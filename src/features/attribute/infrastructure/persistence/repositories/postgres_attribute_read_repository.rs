@@ -340,9 +340,10 @@ impl AttributeReadRepository for PostgresAttributeReadRepository {
                 let mut details = HashMap::with_capacity(attribute_rows.len());
                 for row in attribute_rows {
                     let id = AttributeId::from_uuid(row.id);
-                    let data_type = attribute_data_type_from_db(&row.data_type).map_err(|error| {
-                        AttributeReadRepositoryError::InvalidStoredData(error.to_string())
-                    })?;
+                    let data_type =
+                        attribute_data_type_from_db(&row.data_type).map_err(|error| {
+                            AttributeReadRepositoryError::InvalidStoredData(error.to_string())
+                        })?;
                     details.insert(
                         id,
                         AttributeDetails {

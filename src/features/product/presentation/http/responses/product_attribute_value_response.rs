@@ -132,12 +132,9 @@ mod tests {
     #[test]
     fn enriched_free_value_keeps_value_and_has_no_option() {
         let attribute_id = AttributeId::new();
-        let value = ProductAttributeValue::reconstitute(
-            attribute_id,
-            None,
-            Some("18 months".to_owned()),
-        )
-        .unwrap();
+        let value =
+            ProductAttributeValue::reconstitute(attribute_id, None, Some("18 months".to_owned()))
+                .unwrap();
         let details = AttributeCatalogDetails {
             code: "warranty".to_owned(),
             title_fa: "گارانتی".to_owned(),
@@ -161,9 +158,8 @@ mod tests {
     fn enriched_unknown_option_keeps_attribute_but_not_option_details() {
         let attribute_id = AttributeId::new();
         let stored_option_id = AttributeOptionId::new();
-        let value =
-            ProductAttributeValue::reconstitute(attribute_id, Some(stored_option_id), None)
-                .unwrap();
+        let value = ProductAttributeValue::reconstitute(attribute_id, Some(stored_option_id), None)
+            .unwrap();
         let details = select_details(AttributeOptionId::new());
 
         let response = ProductAttributeValueResponse::enriched(&value, Some(&details));
@@ -177,8 +173,7 @@ mod tests {
     fn missing_details_fall_back_to_ids_only() {
         let attribute_id = AttributeId::new();
         let value =
-            ProductAttributeValue::reconstitute(attribute_id, None, Some("42".to_owned()))
-                .unwrap();
+            ProductAttributeValue::reconstitute(attribute_id, None, Some("42".to_owned())).unwrap();
 
         let response = ProductAttributeValueResponse::enriched(&value, None);
 

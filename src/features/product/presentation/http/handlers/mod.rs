@@ -57,7 +57,5 @@ pub(crate) async fn load_attribute_details(
         .attribute_catalog
         .attribute_details(&attribute_ids)
         .await
-        .map_err(|error| {
-            ApiError::internal_server_error().with_internal_detail(error.to_string())
-        })
+        .map_err(|error| ApiError::internal_server_error().with_internal_detail(error.to_string()))
 }

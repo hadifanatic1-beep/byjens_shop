@@ -6,6 +6,9 @@ on:
     branches:
       - main
       - development
+      # Arena work branches: CI must run on direct pushes too, because
+      # pull requests opened by the auto-PR workflow (GITHUB_TOKEN) do
+      # not trigger pull_request workflows.
       - 'arena/**'
 
 permissions:
@@ -23,100 +26,8 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt
-      - name: Run rustfmt check
-        run: cargo fmt --all --check > /tmp/fmt.txt 2>&1 || true
-      - name: Surface rustfmt hunks 1
-        if: always()
-        run: |
-          printf '%s\n' \
-            'import os, re, pathlib, sys' \
-            'off = int(sys.argv[1])' \
-            'lim = 9' \
-            'ws = os.environ.get("GITHUB_WORKSPACE", "")' \
-            'text = pathlib.Path("/tmp/fmt.txt").read_text(errors="ignore")' \
-            'parts = re.split(r"^Diff in (.+):(\d+):\s*$", text, flags=re.M)' \
-            'hunks = []' \
-            'for i in range(1, len(parts), 3):' \
-            '    path, line, body = parts[i], int(parts[i + 1]), parts[i + 2]' \
-            '    if ws and path.startswith(ws + "/"):' \
-            '        path = path[len(ws) + 1:]' \
-            '    hunks.append((path, line, body.strip("\n")))' \
-            'for path, line, body in hunks[off:off + lim]:' \
-            '    msg = body.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")' \
-            '    print(f"::error file={path},line={line}::rustfmt:%0A{msg}")' \
-            > /tmp/ann.py
-          python3 /tmp/ann.py 0
-      - name: Surface rustfmt hunks 2
-        if: always()
-        run: |
-          printf '%s\n' \
-            'import os, re, pathlib, sys' \
-            'off = int(sys.argv[1])' \
-            'lim = 9' \
-            'ws = os.environ.get("GITHUB_WORKSPACE", "")' \
-            'text = pathlib.Path("/tmp/fmt.txt").read_text(errors="ignore")' \
-            'parts = re.split(r"^Diff in (.+):(\d+):\s*$", text, flags=re.M)' \
-            'hunks = []' \
-            'for i in range(1, len(parts), 3):' \
-            '    path, line, body = parts[i], int(parts[i + 1]), parts[i + 2]' \
-            '    if ws and path.startswith(ws + "/"):' \
-            '        path = path[len(ws) + 1:]' \
-            '    hunks.append((path, line, body.strip("\n")))' \
-            'for path, line, body in hunks[off:off + lim]:' \
-            '    msg = body.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")' \
-            '    print(f"::error file={path},line={line}::rustfmt:%0A{msg}")' \
-            > /tmp/ann.py
-          python3 /tmp/ann.py 9
-      - name: Surface rustfmt hunks 3
-        if: always()
-        run: |
-          printf '%s\n' \
-            'import os, re, pathlib, sys' \
-            'off = int(sys.argv[1])' \
-            'lim = 9' \
-            'ws = os.environ.get("GITHUB_WORKSPACE", "")' \
-            'text = pathlib.Path("/tmp/fmt.txt").read_text(errors="ignore")' \
-            'parts = re.split(r"^Diff in (.+):(\d+):\s*$", text, flags=re.M)' \
-            'hunks = []' \
-            'for i in range(1, len(parts), 3):' \
-            '    path, line, body = parts[i], int(parts[i + 1]), parts[i + 2]' \
-            '    if ws and path.startswith(ws + "/"):' \
-            '        path = path[len(ws) + 1:]' \
-            '    hunks.append((path, line, body.strip("\n")))' \
-            'for path, line, body in hunks[off:off + lim]:' \
-            '    msg = body.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")' \
-            '    print(f"::error file={path},line={line}::rustfmt:%0A{msg}")' \
-            > /tmp/ann.py
-          python3 /tmp/ann.py 18
-      - name: Surface rustfmt hunks 4
-        if: always()
-        run: |
-          printf '%s\n' \
-            'import os, re, pathlib, sys' \
-            'off = int(sys.argv[1])' \
-            'lim = 9' \
-            'ws = os.environ.get("GITHUB_WORKSPACE", "")' \
-            'text = pathlib.Path("/tmp/fmt.txt").read_text(errors="ignore")' \
-            'parts = re.split(r"^Diff in (.+):(\d+):\s*$", text, flags=re.M)' \
-            'hunks = []' \
-            'for i in range(1, len(parts), 3):' \
-            '    path, line, body = parts[i], int(parts[i + 1]), parts[i + 2]' \
-            '    if ws and path.startswith(ws + "/"):' \
-            '        path = path[len(ws) + 1:]' \
-            '    hunks.append((path, line, body.strip("\n")))' \
-            'for path, line, body in hunks[off:off + lim]:' \
-            '    msg = body.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")' \
-            '    print(f"::error file={path},line={line}::rustfmt:%0A{msg}")' \
-            > /tmp/ann.py
-          python3 /tmp/ann.py 27
-      - name: Fail if formatting differs
-        if: always()
-        run: |
-          if [ -s /tmp/fmt.txt ]; then
-            echo "::error::rustfmt found formatting differences (see annotations above)"
-            exit 1
-          fi
-          echo "rustfmt: all files formatted"
+      - name: Check formatting
+        run: cargo fmt --all --check
 
   clippy:
     name: Clippy
@@ -128,72 +39,7 @@ jobs:
           components: clippy
       - uses: Swatinem/rust-cache@v2
       - name: Run clippy
-        run: |
-          set -o pipefail
-          cargo clippy --all-targets -- -D warnings 2>&1 | tee /tmp/clippy.txt
-      - name: Surface clippy errors
-        if: failure()
-        run: |
-          printf '%s\n' \
-            'import os, re, pathlib, sys' \
-            'src = pathlib.Path(sys.argv[1]).read_text(errors="ignore")' \
-            'src = re.sub(r"\x1b\[[0-9;]*m", "", src)' \
-            'ws = os.environ.get("GITHUB_WORKSPACE", "") + "/"' \
-            'def rel(p):' \
-            '    return p[len(ws):] if ws and p.startswith(ws) else p' \
-            'def emit(path, line, msg):' \
-            '    msg = msg.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")[:6000]' \
-            '    if path:' \
-            '        print(f"::error file={path},line={line}::{msg}")' \
-            '    else:' \
-            '        print(f"::error::{msg}")' \
-            'lines = src.splitlines()' \
-            'ann = 0' \
-            'i = 0' \
-            'while i < len(lines) and ann < 9:' \
-            '    if re.match(r"^error(\[|:)", lines[i]):' \
-            '        block = [lines[i]]' \
-            '        loc = None' \
-            '        j = i + 1' \
-            '        while j < len(lines) and lines[j].strip() and not re.match(r"^(error|warning)(\[|:)", lines[j]) and len(block) < 14:' \
-            '            m = re.match(r"\s*-->\s*(.+):(\d+):(\d+)", lines[j])' \
-            '            if m and loc is None:' \
-            '                loc = (rel(m.group(1)), int(m.group(2)))' \
-            '            block.append(lines[j])' \
-            '            j += 1' \
-            '        if loc is None and re.match(r"^error: (could not compile|test failed)", block[0]):' \
-            '            i = j' \
-            '            continue' \
-            '        path, line = loc if loc else (None, 1)' \
-            '        emit(path, line, "\n".join(block))' \
-            '        ann += 1' \
-            '        i = j' \
-            '    else:' \
-            '        i += 1' \
-            'if ann == 0:' \
-            '    panics = []' \
-            '    for idx, l in enumerate(lines):' \
-            '        m = re.search(r"panicked at (.+?):(\d+):\d+", l)' \
-            '        if m:' \
-            '            nxt = lines[idx + 1] if idx + 1 < len(lines) else ""' \
-            '            panics.append((rel(m.group(1)), int(m.group(2)), l.strip() + " " + nxt.strip()))' \
-            '    for path, line, msg in panics[:9]:' \
-            '        emit(path, line, msg)' \
-            '        ann += 1' \
-            'if ann == 0:' \
-            '    blocks = re.findall(r"^failures:\n((?:    .*\n)+)", src, re.M)' \
-            '    results = re.findall(r"^test result:.*$", src, re.M)' \
-            '    tail = []' \
-            '    if blocks:' \
-            '        tail.append("FAILED TESTS:\n" + blocks[-1].strip())' \
-            '    if results:' \
-            '        tail.append("\n".join(results[-3:]))' \
-            '    if tail:' \
-            '        emit(None, 1, "\n".join(tail))' \
-            '    else:' \
-            '        emit(None, 1, "cargo failed; last lines:\n" + "\n".join(lines[-15:]))' \
-            > /tmp/surface.py
-          python3 /tmp/surface.py /tmp/clippy.txt
+        run: cargo clippy --all-targets -- -D warnings
 
   test:
     name: Tests (unit + integration)
@@ -225,75 +71,12 @@ jobs:
         run: cargo install diesel_cli --locked --no-default-features --features postgres
       - name: Run migrations
         run: diesel migration run
-      - name: Unit and integration tests
-        run: |
-          set -o pipefail
-          cargo test --lib 2>&1 | tee -a /tmp/test.txt
-          cargo test --doc 2>&1 | tee -a /tmp/test.txt
-          # Integration tests share one database and clean up after
-          # themselves, so they must run serially: parallel tests would
-          # observe (and renumber) each other's rows.
-          cargo test --tests -- --test-threads=1 2>&1 | tee -a /tmp/test.txt
-      - name: Surface test errors
-        if: failure()
-        run: |
-          printf '%s\n' \
-            'import os, re, pathlib, sys' \
-            'src = pathlib.Path(sys.argv[1]).read_text(errors="ignore")' \
-            'src = re.sub(r"\x1b\[[0-9;]*m", "", src)' \
-            'ws = os.environ.get("GITHUB_WORKSPACE", "") + "/"' \
-            'def rel(p):' \
-            '    return p[len(ws):] if ws and p.startswith(ws) else p' \
-            'def emit(path, line, msg):' \
-            '    msg = msg.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")[:6000]' \
-            '    if path:' \
-            '        print(f"::error file={path},line={line}::{msg}")' \
-            '    else:' \
-            '        print(f"::error::{msg}")' \
-            'lines = src.splitlines()' \
-            'ann = 0' \
-            'i = 0' \
-            'while i < len(lines) and ann < 9:' \
-            '    if re.match(r"^error(\[|:)", lines[i]):' \
-            '        block = [lines[i]]' \
-            '        loc = None' \
-            '        j = i + 1' \
-            '        while j < len(lines) and lines[j].strip() and not re.match(r"^(error|warning)(\[|:)", lines[j]) and len(block) < 14:' \
-            '            m = re.match(r"\s*-->\s*(.+):(\d+):(\d+)", lines[j])' \
-            '            if m and loc is None:' \
-            '                loc = (rel(m.group(1)), int(m.group(2)))' \
-            '            block.append(lines[j])' \
-            '            j += 1' \
-            '        if loc is None and re.match(r"^error: (could not compile|test failed)", block[0]):' \
-            '            i = j' \
-            '            continue' \
-            '        path, line = loc if loc else (None, 1)' \
-            '        emit(path, line, "\n".join(block))' \
-            '        ann += 1' \
-            '        i = j' \
-            '    else:' \
-            '        i += 1' \
-            'if ann == 0:' \
-            '    panics = []' \
-            '    for idx, l in enumerate(lines):' \
-            '        m = re.search(r"panicked at (.+?):(\d+):\d+", l)' \
-            '        if m:' \
-            '            nxt = lines[idx + 1] if idx + 1 < len(lines) else ""' \
-            '            panics.append((rel(m.group(1)), int(m.group(2)), l.strip() + " " + nxt.strip()))' \
-            '    for path, line, msg in panics[:9]:' \
-            '        emit(path, line, msg)' \
-            '        ann += 1' \
-            'if ann == 0:' \
-            '    blocks = re.findall(r"^failures:\n((?:    .*\n)+)", src, re.M)' \
-            '    results = re.findall(r"^test result:.*$", src, re.M)' \
-            '    tail = []' \
-            '    if blocks:' \
-            '        tail.append("FAILED TESTS:\n" + blocks[-1].strip())' \
-            '    if results:' \
-            '        tail.append("\n".join(results[-3:]))' \
-            '    if tail:' \
-            '        emit(None, 1, "\n".join(tail))' \
-            '    else:' \
-            '        emit(None, 1, "cargo failed; last lines:\n" + "\n".join(lines[-15:]))' \
-            > /tmp/surface.py
-          python3 /tmp/surface.py /tmp/test.txt
+      - name: Unit tests
+        run: cargo test --lib
+      - name: Doc tests
+        run: cargo test --doc
+      # Integration tests share one database and clean up after
+      # themselves, so they must run serially: parallel tests would
+      # observe (and renumber) each other's rows.
+      - name: Integration tests
+        run: cargo test --tests -- --test-threads=1
