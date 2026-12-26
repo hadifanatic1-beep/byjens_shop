@@ -14,15 +14,22 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          ref: development
+
       - name: Create or Update PR
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           existing=$(gh pr list --head development --base main --state open --json number --jq 'length')
+
           if [ "$existing" -gt 0 ]; then
             echo "An open development → main pull request already exists; skipping."
             exit 0
           fi
+
           gh pr create \
             --base main \
             --head development \

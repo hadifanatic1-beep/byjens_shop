@@ -94,6 +94,7 @@ diesel::joinable!(attribute_options -> attributes (attribute_id));
 diesel::joinable!(product_attribute_values -> attributes (attribute_id));
 diesel::joinable!(product_attribute_values -> products (product_id));
 diesel::joinable!(product_images -> products (product_id));
+diesel::joinable!(products -> categories (category_id));
 
 diesel::allow_tables_to_appear_in_same_query!(
     attribute_options,
