@@ -36,15 +36,13 @@ impl From<CreateProductError> for ApiError {
                 "Product category was not found",
             ),
 
-            CreateProductError::ProductTypeNotFound => Self::unprocessable_entity(
-                "PRODUCT_TYPE_NOT_FOUND",
-                "Product type was not found",
-            ),
+            CreateProductError::ProductTypeNotFound => {
+                Self::unprocessable_entity("PRODUCT_TYPE_NOT_FOUND", "Product type was not found")
+            }
 
-            CreateProductError::ProductTypeNotActive => Self::unprocessable_entity(
-                "PRODUCT_TYPE_NOT_ACTIVE",
-                "Product type is not active",
-            ),
+            CreateProductError::ProductTypeNotActive => {
+                Self::unprocessable_entity("PRODUCT_TYPE_NOT_ACTIVE", "Product type is not active")
+            }
 
             CreateProductError::UnexpectedProductTypeCatalog(source) => {
                 Self::internal_server_error().with_internal_detail(source.to_string())
@@ -224,15 +222,13 @@ impl From<SetProductAttributeValueError> for ApiError {
                 "Product was modified concurrently, please retry",
             ),
 
-            SetProductAttributeValueError::ProductTypeNotFound => Self::unprocessable_entity(
-                "PRODUCT_TYPE_NOT_FOUND",
-                "Product type was not found",
-            ),
+            SetProductAttributeValueError::ProductTypeNotFound => {
+                Self::unprocessable_entity("PRODUCT_TYPE_NOT_FOUND", "Product type was not found")
+            }
 
-            SetProductAttributeValueError::ProductTypeNotActive => Self::unprocessable_entity(
-                "PRODUCT_TYPE_NOT_ACTIVE",
-                "Product type is not active",
-            ),
+            SetProductAttributeValueError::ProductTypeNotActive => {
+                Self::unprocessable_entity("PRODUCT_TYPE_NOT_ACTIVE", "Product type is not active")
+            }
 
             SetProductAttributeValueError::UnexpectedProductTypeCatalog(source) => {
                 Self::internal_server_error().with_internal_detail(source.to_string())

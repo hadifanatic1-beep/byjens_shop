@@ -34,8 +34,8 @@ use crate::{
     },
     integrations::{
         product_attribute::AttributeCatalogAdapter,
-        product_type_catalog::ProductTypeCatalogAdapter,
         product_type_attribute::ProductTypeAttributeCatalogAdapter,
+        product_type_catalog::ProductTypeCatalogAdapter,
     },
     shared::database::{DbPool, create_pool_with_max_size},
 };
@@ -136,11 +136,8 @@ fn build_app(pool: DbPool, config: &Config) -> Router {
         ProductTypeCatalogAdapter::new(Arc::clone(&product_type_read_repository)),
     );
 
-    let product_state = ProductState::new(
-        product_repository,
-        attribute_catalog,
-        product_type_catalog,
-    );
+    let product_state =
+        ProductState::new(product_repository, attribute_catalog, product_type_catalog);
 
     let product_type_attribute_catalog: Arc<dyn ProductTypeAttributeCatalog> = Arc::new(
         ProductTypeAttributeCatalogAdapter::new(Arc::clone(&attribute_read_repository)),

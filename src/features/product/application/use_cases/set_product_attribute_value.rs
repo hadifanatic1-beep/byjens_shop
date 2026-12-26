@@ -17,7 +17,7 @@ use crate::{
         },
         domain::ProductId,
     },
-    shared::kernel::{AttributeId, AttributeOptionId, ProductTypeId},
+    shared::kernel::{AttributeId, AttributeOptionId},
 };
 
 pub struct SetProductAttributeValue {
@@ -147,6 +147,7 @@ mod tests {
         },
         domain::{Product, ProductAttributeValue},
     };
+    use crate::shared::kernel::ProductTypeId;
 
     fn product() -> Product {
         Product::create(
@@ -229,12 +230,11 @@ mod tests {
                 Ok(product)
             });
 
-        let use_case =
-            SetProductAttributeValue::new(
-                Arc::new(repository),
-                Arc::new(attribute_catalog),
-                Arc::new(active_product_type_catalog(vec![attribute_id])),
-            );
+        let use_case = SetProductAttributeValue::new(
+            Arc::new(repository),
+            Arc::new(attribute_catalog),
+            Arc::new(active_product_type_catalog(vec![attribute_id])),
+        );
 
         let result = use_case
             .execute(SetProductAttributeValueCommand {
@@ -294,12 +294,11 @@ mod tests {
                 Ok(product)
             });
 
-        let use_case =
-            SetProductAttributeValue::new(
-                Arc::new(repository),
-                Arc::new(attribute_catalog),
-                Arc::new(active_product_type_catalog(vec![attribute_id])),
-            );
+        let use_case = SetProductAttributeValue::new(
+            Arc::new(repository),
+            Arc::new(attribute_catalog),
+            Arc::new(active_product_type_catalog(vec![attribute_id])),
+        );
 
         let result = use_case
             .execute(SetProductAttributeValueCommand {
@@ -323,12 +322,11 @@ mod tests {
             .times(1)
             .returning(|_| Ok(None));
 
-        let use_case =
-            SetProductAttributeValue::new(
-                Arc::new(repository),
-                Arc::new(attribute_catalog),
-                Arc::new(MockProductTypeCatalog::new()),
-            );
+        let use_case = SetProductAttributeValue::new(
+            Arc::new(repository),
+            Arc::new(attribute_catalog),
+            Arc::new(MockProductTypeCatalog::new()),
+        );
 
         let result = use_case
             .execute(SetProductAttributeValueCommand {
@@ -369,12 +367,11 @@ mod tests {
                 ))
             });
 
-        let use_case =
-            SetProductAttributeValue::new(
-                Arc::new(repository),
-                Arc::new(attribute_catalog),
-                Arc::new(active_product_type_catalog(vec![attribute_id])),
-            );
+        let use_case = SetProductAttributeValue::new(
+            Arc::new(repository),
+            Arc::new(attribute_catalog),
+            Arc::new(active_product_type_catalog(vec![attribute_id])),
+        );
 
         let result = use_case
             .execute(SetProductAttributeValueCommand {
@@ -418,12 +415,11 @@ mod tests {
                 ))
             });
 
-        let use_case =
-            SetProductAttributeValue::new(
-                Arc::new(repository),
-                Arc::new(attribute_catalog),
-                Arc::new(active_product_type_catalog(vec![attribute_id])),
-            );
+        let use_case = SetProductAttributeValue::new(
+            Arc::new(repository),
+            Arc::new(attribute_catalog),
+            Arc::new(active_product_type_catalog(vec![attribute_id])),
+        );
 
         let result = use_case
             .execute(SetProductAttributeValueCommand {
@@ -468,12 +464,11 @@ mod tests {
             .times(1)
             .returning(|_| Err(ProductRepositoryError::Conflict));
 
-        let use_case =
-            SetProductAttributeValue::new(
-                Arc::new(repository),
-                Arc::new(attribute_catalog),
-                Arc::new(active_product_type_catalog(vec![attribute_id])),
-            );
+        let use_case = SetProductAttributeValue::new(
+            Arc::new(repository),
+            Arc::new(attribute_catalog),
+            Arc::new(active_product_type_catalog(vec![attribute_id])),
+        );
 
         let result = use_case
             .execute(SetProductAttributeValueCommand {
@@ -520,12 +515,11 @@ mod tests {
             Ok(product)
         });
 
-        let use_case =
-            SetProductAttributeValue::new(
-                Arc::new(repository),
-                Arc::new(attribute_catalog),
-                Arc::new(active_product_type_catalog(vec![attribute_id])),
-            );
+        let use_case = SetProductAttributeValue::new(
+            Arc::new(repository),
+            Arc::new(attribute_catalog),
+            Arc::new(active_product_type_catalog(vec![attribute_id])),
+        );
 
         let result = use_case
             .execute(SetProductAttributeValueCommand {
@@ -563,12 +557,11 @@ mod tests {
                 ))
             });
 
-        let use_case =
-            SetProductAttributeValue::new(
-                Arc::new(repository),
-                Arc::new(attribute_catalog),
-                Arc::new(active_product_type_catalog(vec![attribute_id])),
-            );
+        let use_case = SetProductAttributeValue::new(
+            Arc::new(repository),
+            Arc::new(attribute_catalog),
+            Arc::new(active_product_type_catalog(vec![attribute_id])),
+        );
 
         let result = use_case
             .execute(SetProductAttributeValueCommand {

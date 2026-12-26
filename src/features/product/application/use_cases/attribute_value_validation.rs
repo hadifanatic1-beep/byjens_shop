@@ -91,9 +91,7 @@ pub(crate) async fn build_product_attribute_value(
     allowed_attribute_ids: &HashSet<AttributeId>,
 ) -> Result<ProductAttributeValue, ProductAttributeValueValidationError> {
     if !allowed_attribute_ids.contains(&attribute_id) {
-        return Err(
-            ProductAttributeValueValidationError::AttributeNotAllowedForProductType,
-        );
+        return Err(ProductAttributeValueValidationError::AttributeNotAllowedForProductType);
     }
 
     let candidate = into_candidate(option_id, value)?;
@@ -119,9 +117,7 @@ pub(crate) async fn build_product_attribute_values(
     let mut seen_attribute_ids = HashSet::new();
     for input in &inputs {
         if !allowed_attribute_ids.contains(&input.attribute_id) {
-            return Err(
-                ProductAttributeValueValidationError::AttributeNotAllowedForProductType,
-            );
+            return Err(ProductAttributeValueValidationError::AttributeNotAllowedForProductType);
         }
         if !seen_attribute_ids.insert(input.attribute_id) {
             return Err(ProductError::DuplicateAttributeValue.into());

@@ -164,14 +164,15 @@ mod tests {
 
     fn active_product_type_catalog(attribute_ids: Vec<AttributeId>) -> MockProductTypeCatalog {
         let mut catalog = MockProductTypeCatalog::new();
-        catalog.expect_product_type_snapshot().times(1).returning(
-            move |_| {
+        catalog
+            .expect_product_type_snapshot()
+            .times(1)
+            .returning(move |_| {
                 Ok(Some(ProductTypeSnapshot {
                     status: ProductTypeStatus::Active,
                     attribute_ids: attribute_ids.clone(),
                 }))
-            },
-        );
+            });
         catalog
     }
 
@@ -265,13 +266,14 @@ mod tests {
             .times(1)
             .returning(|_| Ok(vec![Err(AttributeValueRejection::AttributeNotFound)]));
 
+        let attribute_id = AttributeId::new();
+
         let use_case = CreateProduct::new(
             Arc::new(repository),
             Arc::new(attribute_catalog),
             Arc::new(active_product_type_catalog(vec![attribute_id])),
         );
 
-        let attribute_id = AttributeId::new();
         let result = use_case
             .execute(command(vec![ProductAttributeValueInput::with_value(
                 attribute_id,
@@ -508,5 +510,4 @@ mod tests {
             ))
         ));
     }
-
 }
