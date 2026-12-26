@@ -4,25 +4,37 @@ use thiserror::Error;
 
 use crate::{
     features::product::{
-        application::ports::{ProductRepository, ProductRepositoryError},
-        domain::{Product, ProductError, ProductId},
+        application::{
+            ProductDetails,
+            ports::{
+                AttributeCatalog, AttributeCatalogError, ProductRepository, ProductRepositoryError,
+            },
+        },
+        domain::{ProductError, ProductId},
     },
     shared::kernel::AttributeId,
 };
 
 pub struct RemoveProductAttributeValue {
     repository: Arc<dyn ProductRepository>,
+    attribute_catalog: Arc<dyn AttributeCatalog>,
 }
 
 impl RemoveProductAttributeValue {
-    pub fn new(repository: Arc<dyn ProductRepository>) -> Self {
-        Self { repository }
+    pub fn new(
+        repository: Arc<dyn ProductRepository>,
+        attribute_catalog: Arc<dyn AttributeCatalog>,
+    ) -> Self {
+        Self {
+            repository,
+            attribute_catalog,
+        }
     }
 
     pub async fn execute(
         &self,
         command: RemoveProductAttributeValueCommand,
-    ) -> Result<Product, RemoveProductAttributeValueError> {
+    ) -> Result<ProductDetails, RemoveProductAttributeValueError> {
         let mut product = self
             .repository
             .find_by_id(command.product_id)
@@ -39,7 +51,8 @@ impl RemoveProductAttributeValue {
                 other => RemoveProductAttributeValueError::Domain(other),
             })?;
 
-        self.repository
+        let updated = self
+            .repository
             .update(product)
             .await
             .map_err(|error| match error {
@@ -50,7 +63,11 @@ impl RemoveProductAttributeValue {
                     RemoveProductAttributeValueError::ConcurrentModification
                 }
                 other => RemoveProductAttributeValueError::Unexpected(other),
-            })
+            })?;
+
+        ProductDetails::from_product(updated, self.attribute_catalog.as_ref())
+            .await
+            .map_err(RemoveProductAttributeValueError::AttributeDetailsUnavailable)
     }
 }
 
@@ -75,6 +92,9 @@ pub enum RemoveProductAttributeValueError {
 
     #[error("Unexpected error while removing product attribute value")]
     Unexpected(#[source] ProductRepositoryError),
+
+    #[error("Failed to load attribute details")]
+    AttributeDetailsUnavailable(#[source] AttributeCatalogError),
 }
 
 #[cfg(test)]
@@ -84,8 +104,8 @@ mod tests {
 
     use super::*;
     use crate::features::product::{
-        application::{MockProductRepository, ports::ProductRepositoryError},
-        domain::ProductAttributeValue,
+        application::{MockAttributeCatalog, MockProductRepository, ports::ProductRepositoryError},
+        domain::{Product, ProductAttributeValue},
     };
 
     fn product_with_value(attribute_id: AttributeId) -> Product {
@@ -127,7 +147,10 @@ mod tests {
             Ok(product)
         });
 
-        let use_case = RemoveProductAttributeValue::new(Arc::new(repository));
+        let use_case = RemoveProductAttributeValue::new(
+            Arc::new(repository),
+            Arc::new(MockAttributeCatalog::new()),
+        );
 
         let result = use_case
             .execute(RemoveProductAttributeValueCommand {
@@ -137,7 +160,7 @@ mod tests {
             .await;
 
         let product = result.expect("Attribute value should be removed");
-        assert!(product.attribute_values().is_empty());
+        assert!(product.attribute_values.is_empty());
     }
 
     #[tokio::test]
@@ -149,7 +172,10 @@ mod tests {
             .times(1)
             .returning(|_| Ok(None));
 
-        let use_case = RemoveProductAttributeValue::new(Arc::new(repository));
+        let use_case = RemoveProductAttributeValue::new(
+            Arc::new(repository),
+            Arc::new(MockAttributeCatalog::new()),
+        );
 
         let result = use_case
             .execute(RemoveProductAttributeValueCommand {
@@ -176,7 +202,10 @@ mod tests {
             .times(1)
             .returning(move |_| Ok(Some(product.clone())));
 
-        let use_case = RemoveProductAttributeValue::new(Arc::new(repository));
+        let use_case = RemoveProductAttributeValue::new(
+            Arc::new(repository),
+            Arc::new(MockAttributeCatalog::new()),
+        );
 
         let result = use_case
             .execute(RemoveProductAttributeValueCommand {
@@ -210,7 +239,10 @@ mod tests {
             .times(1)
             .returning(|_| Err(ProductRepositoryError::Conflict));
 
-        let use_case = RemoveProductAttributeValue::new(Arc::new(repository));
+        let use_case = RemoveProductAttributeValue::new(
+            Arc::new(repository),
+            Arc::new(MockAttributeCatalog::new()),
+        );
 
         let result = use_case
             .execute(RemoveProductAttributeValueCommand {

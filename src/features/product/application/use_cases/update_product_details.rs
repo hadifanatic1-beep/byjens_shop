@@ -5,27 +5,36 @@ use thiserror::Error;
 use crate::{
     features::product::{
         application::{
-            ProductImageInput,
-            ports::{ProductRepository, ProductRepositoryError},
+            ProductDetails, ProductImageInput,
+            ports::{
+                AttributeCatalog, AttributeCatalogError, ProductRepository, ProductRepositoryError,
+            },
         },
-        domain::{Product, ProductError, ProductId, ProductImage},
+        domain::{ProductError, ProductId, ProductImage},
     },
     shared::{kernel::CategoryId, patch::FieldPatch},
 };
 
 pub struct UpdateProductDetails {
     repository: Arc<dyn ProductRepository>,
+    attribute_catalog: Arc<dyn AttributeCatalog>,
 }
 
 impl UpdateProductDetails {
-    pub fn new(repository: Arc<dyn ProductRepository>) -> Self {
-        Self { repository }
+    pub fn new(
+        repository: Arc<dyn ProductRepository>,
+        attribute_catalog: Arc<dyn AttributeCatalog>,
+    ) -> Self {
+        Self {
+            repository,
+            attribute_catalog,
+        }
     }
 
     pub async fn execute(
         &self,
         command: UpdateProductDetailsCommand,
-    ) -> Result<Product, UpdateProductDetailsError> {
+    ) -> Result<ProductDetails, UpdateProductDetailsError> {
         let mut product = self
             .repository
             .find_by_id(command.id)
@@ -74,7 +83,8 @@ impl UpdateProductDetails {
             product.set_images(images)?;
         }
 
-        self.repository
+        let updated = self
+            .repository
             .update(product)
             .await
             .map_err(|error| match error {
@@ -87,7 +97,11 @@ impl UpdateProductDetails {
                     UpdateProductDetailsError::ConcurrentModification
                 }
                 other => UpdateProductDetailsError::Unexpected(other),
-            })
+            })?;
+
+        ProductDetails::from_product(updated, self.attribute_catalog.as_ref())
+            .await
+            .map_err(UpdateProductDetailsError::AttributeDetailsUnavailable)
     }
 }
 
@@ -125,6 +139,9 @@ pub enum UpdateProductDetailsError {
 
     #[error("Unexpected error during product update")]
     Unexpected(#[source] ProductRepositoryError),
+
+    #[error("Failed to load attribute details")]
+    AttributeDetailsUnavailable(#[source] AttributeCatalogError),
 }
 
 #[cfg(test)]
@@ -133,8 +150,9 @@ mod tests {
     use mockall::predicate::eq;
 
     use super::*;
-    use crate::features::product::application::{
-        MockProductRepository, ports::ProductRepositoryError,
+    use crate::features::product::{
+        application::{MockAttributeCatalog, MockProductRepository, ports::ProductRepositoryError},
+        domain::Product,
     };
 
     fn product() -> Product {
@@ -182,7 +200,10 @@ mod tests {
             Ok(product)
         });
 
-        let use_case = UpdateProductDetails::new(Arc::new(repository));
+        let use_case = UpdateProductDetails::new(
+            Arc::new(repository),
+            Arc::new(MockAttributeCatalog::new()),
+        );
 
         let mut command = command(product_id);
         command.description = FieldPatch::Clear;
@@ -190,7 +211,7 @@ mod tests {
         let result = use_case.execute(command).await;
 
         let updated = result.expect("Product details should be updated");
-        assert_eq!(updated.description(), None);
+        assert_eq!(updated.description, None);
     }
 
     #[tokio::test]
@@ -210,7 +231,10 @@ mod tests {
             Ok(product)
         });
 
-        let use_case = UpdateProductDetails::new(Arc::new(repository));
+        let use_case = UpdateProductDetails::new(
+            Arc::new(repository),
+            Arc::new(MockAttributeCatalog::new()),
+        );
 
         let result = use_case.execute(command(product_id)).await;
 
@@ -226,7 +250,10 @@ mod tests {
             .times(1)
             .returning(|_| Ok(None));
 
-        let use_case = UpdateProductDetails::new(Arc::new(repository));
+        let use_case = UpdateProductDetails::new(
+            Arc::new(repository),
+            Arc::new(MockAttributeCatalog::new()),
+        );
 
         let result = use_case.execute(command(ProductId::new())).await;
 
@@ -254,7 +281,10 @@ mod tests {
             .times(1)
             .returning(|_| Err(ProductRepositoryError::Conflict));
 
-        let use_case = UpdateProductDetails::new(Arc::new(repository));
+        let use_case = UpdateProductDetails::new(
+            Arc::new(repository),
+            Arc::new(MockAttributeCatalog::new()),
+        );
 
         let result = use_case.execute(command(product_id)).await;
 

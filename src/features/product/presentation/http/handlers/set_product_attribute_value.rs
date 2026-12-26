@@ -18,8 +18,6 @@ use crate::{
     },
 };
 
-use super::load_attribute_details;
-
 pub async fn set_product_attribute_value(
     State(state): State<ProductState>,
     ApiPath((product_id, attribute_id)): ApiPath<(Uuid, Uuid)>,
@@ -34,9 +32,7 @@ pub async fn set_product_attribute_value(
 
     let product = state.set_product_attribute_value.execute(command).await?;
 
-    let details = load_attribute_details(&state, std::slice::from_ref(&product)).await?;
-
-    let response = ApiResponse::new(ProductResponse::enriched(product, &details))
+    let response = ApiResponse::new(ProductResponse::from(product))
         .with_message("Product attribute value set successfully")
         .with_code("PRODUCT_ATTRIBUTE_VALUE_SET");
 
