@@ -1,0 +1,39 @@
+name: Auto Pull Request to Main
+
+# Flow: arena/** ──(this workflow)──▶ main (direct)
+# Work done in an Arena session lands on an `arena/<session>` branch;
+# pushing it opens (or reuses) a PR straight into `main`. The
+# sync-development workflow still mirrors every merge to main back
+# into `development`, so that branch stays aligned.
+
+on:
+  push:
+    branches:
+      - 'arena/**'
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  create-pr:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Create or reuse PR into main
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          branch="${{ github.ref_name }}"
+          existing=$(gh pr list --head "$branch" --base main --state open --json number --jq 'length')
+          if [ "$existing" -gt 0 ]; then
+            echo "An open $branch → main pull request already exists; skipping."
+            exit 0
+          fi
+          gh pr create \
+            --base main \
+            --head "$branch" \
+            --title "$branch → Main" \
+            --body "Automated pull request from \`$branch\` directly to \`main\`. The sync-development workflow mirrors the merge back into \`development\`."
