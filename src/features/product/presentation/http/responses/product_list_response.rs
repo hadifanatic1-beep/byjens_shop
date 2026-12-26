@@ -1,6 +1,13 @@
+use std::collections::HashMap;
+
 use serde::Serialize;
 
-use crate::{features::product::domain::Product, shared::pagination::PaginatedResult};
+use crate::{
+    features::product::{
+        application::ports::AttributeCatalogDetails, domain::Product,
+    },
+    shared::{kernel::AttributeId, pagination::PaginatedResult},
+};
 
 use super::ProductResponse;
 
@@ -12,17 +19,26 @@ pub struct ProductListResponse {
     pub per_page: u32,
 }
 
-impl From<PaginatedResult<Product>> for ProductListResponse {
-    fn from(result: PaginatedResult<Product>) -> Self {
+impl ProductListResponse {
+    pub fn enriched(
+        result: PaginatedResult<Product>,
+        attribute_details: &HashMap<AttributeId, AttributeCatalogDetails>,
+    ) -> Self {
         Self {
             items: result
                 .items
                 .into_iter()
-                .map(ProductResponse::from)
+                .map(|product| ProductResponse::enriched(product, attribute_details))
                 .collect(),
             total: result.total,
             page: result.page,
             per_page: result.per_page,
         }
+    }
+}
+
+impl From<PaginatedResult<Product>> for ProductListResponse {
+    fn from(result: PaginatedResult<Product>) -> Self {
+        Self::enriched(result, &HashMap::new())
     }
 }

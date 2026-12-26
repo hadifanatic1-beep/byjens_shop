@@ -1,10 +1,16 @@
+use std::collections::HashMap;
+
 use chrono::{DateTime, Utc};
 use serde::Serialize;
 use uuid::Uuid;
 
-use crate::features::product::{
-    domain::Product,
-    presentation::responses::{ProductAttributeValueResponse, ProductImageResponse},
+use crate::{
+    features::product::{
+        application::ports::AttributeCatalogDetails,
+        domain::Product,
+        presentation::responses::{ProductAttributeValueResponse, ProductImageResponse},
+    },
+    shared::kernel::AttributeId,
 };
 
 #[derive(Debug, Serialize)]
@@ -24,8 +30,14 @@ pub struct ProductResponse {
     pub updated_at: DateTime<Utc>,
 }
 
-impl From<Product> for ProductResponse {
-    fn from(product: Product) -> Self {
+impl ProductResponse {
+    /// Builds the response with attribute values enriched by the
+    /// given attribute details (keyed by attribute id). Attributes
+    /// missing from the map degrade to id-only entries.
+    pub fn enriched(
+        product: Product,
+        attribute_details: &HashMap<AttributeId, AttributeCatalogDetails>,
+    ) -> Self {
         Self {
             id: product.id().value(),
             title_fa: product.title_fa().as_str().to_owned(),
@@ -44,10 +56,21 @@ impl From<Product> for ProductResponse {
             attribute_values: product
                 .attribute_values()
                 .iter()
-                .map(ProductAttributeValueResponse::from)
+                .map(|value| {
+                    ProductAttributeValueResponse::enriched(
+                        value,
+                        attribute_details.get(&value.attribute_id()),
+                    )
+                })
                 .collect(),
             created_at: product.created_at(),
             updated_at: product.updated_at(),
         }
+    }
+}
+
+impl From<Product> for ProductResponse {
+    fn from(product: Product) -> Self {
+        Self::enriched(product, &HashMap::new())
     }
 }

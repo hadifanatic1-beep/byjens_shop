@@ -223,6 +223,32 @@ the attribute data type (`number` values must be numeric, `boolean` values
 must be `true`/`false`). Exactly one of `option_id` / `value` is required,
 and each attribute can have at most one value per product.
 
+Product responses embed each attribute value together with the attribute
+and (for select-like attributes) the selected option, so clients do not
+need separate lookups by id:
+
+```json
+"attribute_values": [
+  {
+    "attribute_id": "<color-attribute-id>",
+    "attribute": {
+      "code": "color",
+      "title_fa": "رنگ",
+      "title_en": "Color",
+      "data_type": "select",
+      "unit": null
+    },
+    "option_id": "<red-option-id>",
+    "option": { "code": "red", "title_fa": "قرمز", "title_en": "Red" },
+    "value": null
+  }
+]
+```
+
+For free-form values `option` is `null` and `value` carries the text. If
+the attribute (or option) has been deleted since the value was stored,
+`attribute`/`option` are `null` and only the ids remain.
+
 Product and category updates use optimistic locking
 on `updated_at`: if the record is modified concurrently, the later write
 fails with `409 PRODUCT_CONCURRENTLY_MODIFIED` /

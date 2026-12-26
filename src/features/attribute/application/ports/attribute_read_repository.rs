@@ -6,7 +6,7 @@ use crate::{
     features::attribute::{
         application::{
             dtos::AttributeListFilter,
-            read_models::{AttributeListItem, AttributeValidationSnapshot},
+            read_models::{AttributeDetails, AttributeListItem, AttributeValidationSnapshot},
         },
         domain::AttributeId,
     },
@@ -37,4 +37,12 @@ pub trait AttributeReadRepository: Send + Sync {
         &self,
         attribute_ids: &[AttributeId],
     ) -> Result<HashMap<AttributeId, AttributeValidationSnapshot>, AttributeReadRepositoryError>;
+
+    /// Loads display details (code, titles, data type, unit, options)
+    /// for the given attributes. Attributes that do not exist are
+    /// omitted from the result.
+    async fn find_details_by_ids(
+        &self,
+        attribute_ids: &[AttributeId],
+    ) -> Result<HashMap<AttributeId, AttributeDetails>, AttributeReadRepositoryError>;
 }
