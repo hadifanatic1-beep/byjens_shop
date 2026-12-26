@@ -6,6 +6,9 @@ on:
     branches:
       - main
       - development
+      # Arena work branches: CI must run on direct pushes too, because
+      # pull requests opened by the auto-PR workflow (GITHUB_TOKEN) do
+      # not trigger pull_request workflows.
       - 'arena/**'
 
 permissions:
@@ -24,12 +27,7 @@ jobs:
         with:
           components: rustfmt
       - name: Check formatting
-        run: |
-          set +e
-          cargo fmt --all --check > /tmp/out.log 2>&1
-          code=$?
-          if [ $code -ne 0 ]; then python3 .github/emit_error.py /tmp/out.log; fi
-          exit $code
+        run: cargo fmt --all --check
 
   clippy:
     name: Clippy
@@ -41,12 +39,7 @@ jobs:
           components: clippy
       - uses: Swatinem/rust-cache@v2
       - name: Run clippy
-        run: |
-          set +e
-          cargo clippy --all-targets -- -D warnings > /tmp/out.log 2>&1
-          code=$?
-          if [ $code -ne 0 ]; then python3 .github/emit_error.py /tmp/out.log; fi
-          exit $code
+        run: cargo clippy --all-targets -- -D warnings
 
   test:
     name: Tests (unit + integration)
@@ -77,30 +70,13 @@ jobs:
       - name: Install Diesel CLI
         run: cargo install diesel_cli --locked --no-default-features --features postgres
       - name: Run migrations
-        run: |
-          set +e
-          diesel migration run > /tmp/out.log 2>&1
-          code=$?
-          if [ $code -ne 0 ]; then python3 .github/emit_error.py /tmp/out.log; fi
-          exit $code
+        run: diesel migration run
       - name: Unit tests
-        run: |
-          set +e
-          cargo test --lib > /tmp/out.log 2>&1
-          code=$?
-          if [ $code -ne 0 ]; then python3 .github/emit_error.py /tmp/out.log; fi
-          exit $code
+        run: cargo test --lib
       - name: Doc tests
-        run: |
-          set +e
-          cargo test --doc > /tmp/out.log 2>&1
-          code=$?
-          if [ $code -ne 0 ]; then python3 .github/emit_error.py /tmp/out.log; fi
-          exit $code
+        run: cargo test --doc
+      # Integration tests share one database and clean up after
+      # themselves, so they must run serially: parallel tests would
+      # observe (and renumber) each other's rows.
       - name: Integration tests
-        run: |
-          set +e
-          cargo test --tests -- --test-threads=1 > /tmp/out.log 2>&1
-          code=$?
-          if [ $code -ne 0 ]; then python3 .github/emit_error.py /tmp/out.log; fi
-          exit $code
+        run: cargo test --tests -- --test-threads=1
