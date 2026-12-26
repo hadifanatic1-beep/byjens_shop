@@ -3,6 +3,7 @@ use crate::{
         attribute::state::{AttributeReaderState, AttributeState},
         category::state::CategoryState,
         product::state::ProductState,
+        product_type::state::{ProductTypeReaderState, ProductTypeState},
     },
     impl_app_state_extractor,
     shared::database::DbPool,
@@ -14,6 +15,8 @@ pub struct AppState {
     pub attribute: AttributeState,
     pub attribute_reader: AttributeReaderState,
     pub product: ProductState,
+    pub product_type: ProductTypeState,
+    pub product_type_reader: ProductTypeReaderState,
     /// When set, mutating requests must present this as
     /// `Authorization: Bearer <key>` (or `x-api-key: <key>`).
     pub admin_api_key: Option<String>,
@@ -42,6 +45,8 @@ impl AppState {
         attribute: AttributeState,
         attribute_reader: AttributeReaderState,
         product: ProductState,
+        product_type: ProductTypeState,
+        product_type_reader: ProductTypeReaderState,
         options: AppStateOptions,
     ) -> Self {
         Self {
@@ -49,6 +54,8 @@ impl AppState {
             attribute,
             attribute_reader,
             product,
+            product_type,
+            product_type_reader,
             admin_api_key: options.admin_api_key,
             db_pool: options.db_pool,
             request_timeout_secs: options.request_timeout_secs,
@@ -61,3 +68,5 @@ impl_app_state_extractor!(AppState => CategoryState, category);
 impl_app_state_extractor!(AppState => AttributeState, attribute);
 impl_app_state_extractor!(AppState => AttributeReaderState, attribute_reader);
 impl_app_state_extractor!(AppState => ProductState, product);
+impl_app_state_extractor!(AppState => ProductTypeState, product_type);
+impl_app_state_extractor!(AppState => ProductTypeReaderState, product_type_reader);

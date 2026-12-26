@@ -23,8 +23,19 @@ use crate::{
             infrastructure::PostgresProductRepository,
             state::ProductState,
         },
+        product_type::{
+            application::ports::{
+                AttributeCatalog as ProductTypeAttributeCatalog, ProductTypeReadRepository,
+                ProductTypeRepository,
+            },
+            infrastructure::{PostgresProductTypeReadRepository, PostgresProductTypeRepository},
+            state::{ProductTypeReaderState, ProductTypeState},
+        },
     },
-    integrations::product_attribute::AttributeCatalogAdapter,
+    integrations::{
+        product_attribute::AttributeCatalogAdapter,
+        product_type_attribute::ProductTypeAttributeCatalogAdapter,
+    },
     shared::database::{DbPool, create_pool_with_max_size},
 };
 
@@ -99,6 +110,12 @@ fn build_app(pool: DbPool, config: &Config) -> Router {
     let attribute_read_repository: Arc<dyn AttributeReadRepository> =
         Arc::new(PostgresAttributeReadRepository::new(pool.clone()));
 
+    let product_type_repository: Arc<dyn ProductTypeRepository> =
+        Arc::new(PostgresProductTypeRepository::new(pool.clone()));
+
+    let product_type_read_repository: Arc<dyn ProductTypeReadRepository> =
+        Arc::new(PostgresProductTypeReadRepository::new(pool.clone()));
+
     let product_repository: Arc<dyn ProductRepository> =
         Arc::new(PostgresProductRepository::new(pool));
 
@@ -116,11 +133,23 @@ fn build_app(pool: DbPool, config: &Config) -> Router {
 
     let product_state = ProductState::new(product_repository, attribute_catalog);
 
+    let product_type_attribute_catalog: Arc<dyn ProductTypeAttributeCatalog> =
+        Arc::new(ProductTypeAttributeCatalogAdapter::new(Arc::clone(
+            &attribute_read_repository,
+        )));
+
+    let product_type_state =
+        ProductTypeState::new(product_type_repository, product_type_attribute_catalog);
+    let product_type_reader_state =
+        ProductTypeReaderState::new(product_type_read_repository);
+
     let state = AppState::new(
         category_state,
         attribute_state,
         attribute_reader_state,
         product_state,
+        product_type_state,
+        product_type_reader_state,
         AppStateOptions {
             admin_api_key: config.admin_api_key.clone(),
             db_pool: Some(readiness_pool),

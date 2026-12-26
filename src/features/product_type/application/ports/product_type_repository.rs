@@ -1,0 +1,78 @@
+use chrono::{DateTime, Utc};
+
+use crate::{
+    features::product_type::domain::{ProductType, ProductTypeCode, ProductTypeError},
+    shared::kernel::{AttributeId, ProductTypeId},
+};
+
+#[derive(Debug, thiserror::Error)]
+pub enum ProductTypeRepositoryError {
+    #[error("Product type code already exists")]
+    DuplicateCode,
+
+    #[error("Product type was not found")]
+    NotFound,
+
+    #[error("Product type was modified concurrently")]
+    Conflict,
+
+    #[error("Attribute is already attached to this product type")]
+    DuplicateAttributeLink,
+
+    #[error("Attribute is not attached to this product type")]
+    AttributeLinkNotFound,
+
+    #[error("Attribute was not found")]
+    AttributeNotFound,
+
+    #[error(transparent)]
+    Domain(#[from] ProductTypeError),
+
+    #[error("Invalid product type data stored in database: {0}")]
+    InvalidStoredData(String),
+
+    #[error("Product type storage operation failed")]
+    Storage(#[source] Box<dyn std::error::Error + Send + Sync>),
+}
+
+#[cfg_attr(test, mockall::automock)]
+#[async_trait::async_trait]
+pub trait ProductTypeRepository: Send + Sync {
+    async fn insert(
+        &self,
+        product_type: ProductType,
+    ) -> Result<(), ProductTypeRepositoryError>;
+
+    async fn find_by_id(
+        &self,
+        id: ProductTypeId,
+    ) -> Result<Option<ProductType>, ProductTypeRepositoryError>;
+
+    async fn find_by_code(
+        &self,
+        code: &ProductTypeCode,
+    ) -> Result<Option<ProductType>, ProductTypeRepositoryError>;
+
+    async fn update(
+        &self,
+        product_type: ProductType,
+        expected_updated_at: DateTime<Utc>,
+    ) -> Result<ProductType, ProductTypeRepositoryError>;
+
+    async fn attach_attribute(
+        &self,
+        product_type_id: ProductTypeId,
+        attribute_id: AttributeId,
+    ) -> Result<(), ProductTypeRepositoryError>;
+
+    async fn detach_attribute(
+        &self,
+        product_type_id: ProductTypeId,
+        attribute_id: AttributeId,
+    ) -> Result<(), ProductTypeRepositoryError>;
+
+    async fn list_attribute_ids(
+        &self,
+        product_type_id: ProductTypeId,
+    ) -> Result<Vec<AttributeId>, ProductTypeRepositoryError>;
+}

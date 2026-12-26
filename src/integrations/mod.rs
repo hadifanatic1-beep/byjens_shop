@@ -1,1 +1,2 @@
 pub mod product_attribute;
+pub mod product_type_attribute;
