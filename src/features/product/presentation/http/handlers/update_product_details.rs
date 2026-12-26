@@ -14,6 +14,8 @@ use crate::{
     },
 };
 
+use super::load_attribute_details;
+
 pub async fn update_product_details(
     State(state): State<ProductState>,
     ApiPath(id): ApiPath<Uuid>,
@@ -23,7 +25,9 @@ pub async fn update_product_details(
 
     let product = state.update_product_details.execute(command).await?;
 
-    let response = ApiResponse::new(ProductResponse::from(product))
+    let details = load_attribute_details(&state, std::slice::from_ref(&product)).await?;
+
+    let response = ApiResponse::new(ProductResponse::enriched(product, &details))
         .with_message("Product details updated successfully")
         .with_code("PRODUCT_DETAILS_UPDATED");
 

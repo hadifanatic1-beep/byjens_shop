@@ -15,6 +15,9 @@ pub struct ProductState {
     pub remove_product_attribute_value: Arc<RemoveProductAttributeValue>,
     pub set_product_attribute_value: Arc<SetProductAttributeValue>,
     pub update_product_details: Arc<UpdateProductDetails>,
+    /// Exposed so handlers can enrich responses with attribute details
+    /// (see `presentation::handlers::load_attribute_details`).
+    pub attribute_catalog: Arc<dyn AttributeCatalog>,
 }
 
 impl ProductState {
@@ -36,9 +39,10 @@ impl ProductState {
             ))),
             set_product_attribute_value: Arc::new(SetProductAttributeValue::new(
                 Arc::clone(&repository),
-                attribute_catalog,
+                Arc::clone(&attribute_catalog),
             )),
             update_product_details: Arc::new(UpdateProductDetails::new(repository)),
+            attribute_catalog,
         }
     }
 }

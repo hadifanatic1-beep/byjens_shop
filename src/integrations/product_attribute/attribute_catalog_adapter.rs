@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::{collections::HashMap, sync::Arc};
 
 use async_trait::async_trait;
 
@@ -6,10 +6,12 @@ use crate::{
     features::{
         attribute::application::{
             AttributeValueCandidate as AttributeCandidate, AttributeValueValidator,
+            ports::{AttributeReadRepository, AttributeReadRepositoryError},
         },
         product::application::ports::{
-            AttributeCatalog, AttributeCatalogError, AttributeValueCandidate,
-            AttributeValueRejection, ValidatedAttributeValue,
+            AttributeCatalog, AttributeCatalogDetails, AttributeCatalogError,
+            AttributeCatalogOptionDetails, AttributeValueCandidate, AttributeValueRejection,
+            ValidatedAttributeValue,
         },
     },
     shared::kernel::AttributeId,
@@ -19,11 +21,18 @@ use crate::{
 /// application capability. Kept outside both features at the composition boundary.
 pub struct AttributeCatalogAdapter {
     validator: Arc<AttributeValueValidator>,
+    read_repository: Arc<dyn AttributeReadRepository>,
 }
 
 impl AttributeCatalogAdapter {
-    pub fn new(validator: Arc<AttributeValueValidator>) -> Self {
-        Self { validator }
+    pub fn new(
+        validator: Arc<AttributeValueValidator>,
+        read_repository: Arc<dyn AttributeReadRepository>,
+    ) -> Self {
+        Self {
+            validator,
+            read_repository,
+        }
     }
 
     fn to_attribute_candidate(candidate: AttributeValueCandidate) -> AttributeCandidate {
@@ -101,6 +110,50 @@ impl AttributeCatalog for AttributeCatalogAdapter {
         Ok(results
             .into_iter()
             .map(Self::from_attribute_result)
+            .collect())
+    }
+
+    async fn attribute_details(
+        &self,
+        attribute_ids: &[AttributeId],
+    ) -> Result<HashMap<AttributeId, AttributeCatalogDetails>, AttributeCatalogError> {
+        let details = self
+            .read_repository
+            .find_details_by_ids(attribute_ids)
+            .await
+            .map_err(|error| match error {
+                AttributeReadRepositoryError::Storage(source) => {
+                    AttributeCatalogError::Storage(source)
+                }
+                AttributeReadRepositoryError::InvalidStoredData(_) => {
+                    AttributeCatalogError::InvalidResponse
+                }
+            })?;
+
+        Ok(details
+            .into_iter()
+            .map(|(id, details)| {
+                (
+                    id,
+                    AttributeCatalogDetails {
+                        code: details.code,
+                        title_fa: details.title_fa,
+                        title_en: details.title_en,
+                        data_type: details.data_type.as_str().to_owned(),
+                        unit: details.unit,
+                        options: details
+                            .options
+                            .into_iter()
+                            .map(|option| AttributeCatalogOptionDetails {
+                                id: option.id,
+                                code: option.code,
+                                title_fa: option.title_fa,
+                                title_en: option.title_en,
+                            })
+                            .collect(),
+                    },
+                )
+            })
             .collect())
     }
 }

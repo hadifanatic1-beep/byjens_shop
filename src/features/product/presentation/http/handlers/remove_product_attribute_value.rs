@@ -12,6 +12,8 @@ use crate::{
     },
 };
 
+use super::load_attribute_details;
+
 pub async fn remove_product_attribute_value(
     State(state): State<ProductState>,
     ApiPath((product_id, attribute_id)): ApiPath<(Uuid, Uuid)>,
@@ -26,7 +28,9 @@ pub async fn remove_product_attribute_value(
         .execute(command)
         .await?;
 
-    let response = ApiResponse::new(ProductResponse::from(product))
+    let details = load_attribute_details(&state, std::slice::from_ref(&product)).await?;
+
+    let response = ApiResponse::new(ProductResponse::enriched(product, &details))
         .with_message("Product attribute value removed successfully")
         .with_code("PRODUCT_ATTRIBUTE_VALUE_REMOVED");
 

@@ -9,6 +9,8 @@ use crate::{
     shared::http::{error::ApiError, extractors::ValidatedJson, response::ApiResponse},
 };
 
+use super::load_attribute_details;
+
 pub async fn create_product(
     State(state): State<ProductState>,
     ValidatedJson(request): ValidatedJson<CreateProductRequest>,
@@ -23,7 +25,9 @@ pub async fn create_product(
         .await?
         .ok_or_else(|| ApiError::not_found("PRODUCT_NOT_FOUND", "Product was not found"))?;
 
-    let response = ApiResponse::new(ProductResponse::from(product))
+    let details = load_attribute_details(&state, std::slice::from_ref(&product)).await?;
+
+    let response = ApiResponse::new(ProductResponse::enriched(product, &details))
         .with_message("Product created successfully")
         .with_code("PRODUCT_CREATED");
 

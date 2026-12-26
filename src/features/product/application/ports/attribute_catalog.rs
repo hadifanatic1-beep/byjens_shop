@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use async_trait::async_trait;
 use thiserror::Error;
 
@@ -35,6 +37,28 @@ pub enum AttributeValueRejection {
     InvalidValue,
 }
 
+/// Display details for one attribute option, as needed to render a
+/// stored product attribute value.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AttributeCatalogOptionDetails {
+    pub id: AttributeOptionId,
+    pub code: String,
+    pub title_fa: String,
+    pub title_en: String,
+}
+
+/// Display details for one attribute: its code, titles, data type,
+/// unit, and options.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AttributeCatalogDetails {
+    pub code: String,
+    pub title_fa: String,
+    pub title_en: String,
+    pub data_type: String,
+    pub unit: Option<String>,
+    pub options: Vec<AttributeCatalogOptionDetails>,
+}
+
 #[derive(Debug, Error)]
 pub enum AttributeCatalogError {
     #[error(transparent)]
@@ -66,4 +90,13 @@ pub trait AttributeCatalog: Send + Sync {
         &self,
         candidates: Vec<(AttributeId, AttributeValueCandidate)>,
     ) -> Result<Vec<Result<ValidatedAttributeValue, AttributeValueRejection>>, AttributeCatalogError>;
+
+    /// Loads display details for the given attributes so product
+    /// responses can embed attribute and option information next to
+    /// stored values. Attributes that no longer exist are absent from
+    /// the result.
+    async fn attribute_details(
+        &self,
+        attribute_ids: &[AttributeId],
+    ) -> Result<HashMap<AttributeId, AttributeCatalogDetails>, AttributeCatalogError>;
 }

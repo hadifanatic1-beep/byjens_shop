@@ -6,6 +6,10 @@ on:
     branches:
       - main
       - development
+      # Arena work branches: CI must run on direct pushes too, because
+      # pull requests opened by the auto-PR workflow (GITHUB_TOKEN) do
+      # not trigger pull_request workflows.
+      - 'arena/**'
 
 permissions:
   contents: read

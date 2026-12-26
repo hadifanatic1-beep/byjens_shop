@@ -7,6 +7,8 @@ use crate::{
     shared::http::{error::ApiError, extractors::ApiPath, response::ApiResponse},
 };
 
+use super::load_attribute_details;
+
 pub async fn get_product_by_slug(
     State(state): State<ProductState>,
     ApiPath(slug): ApiPath<String>,
@@ -19,7 +21,9 @@ pub async fn get_product_by_slug(
     let product =
         product.ok_or_else(|| ApiError::not_found("PRODUCT_NOT_FOUND", "Product was not found"))?;
 
-    let response = ApiResponse::new(ProductResponse::from(product))
+    let details = load_attribute_details(&state, std::slice::from_ref(&product)).await?;
+
+    let response = ApiResponse::new(ProductResponse::enriched(product, &details))
         .with_message("Product found successfully")
         .with_code("PRODUCT_FOUND");
 

@@ -109,8 +109,10 @@ fn build_app(pool: DbPool, config: &Config) -> Router {
     let attribute_validator = Arc::new(AttributeValueValidator::new(Arc::clone(
         &attribute_read_repository,
     )));
-    let attribute_catalog: Arc<dyn AttributeCatalog> =
-        Arc::new(AttributeCatalogAdapter::new(attribute_validator));
+    let attribute_catalog: Arc<dyn AttributeCatalog> = Arc::new(AttributeCatalogAdapter::new(
+        attribute_validator,
+        Arc::clone(&attribute_read_repository),
+    ));
 
     let product_state = ProductState::new(product_repository, attribute_catalog);
 
