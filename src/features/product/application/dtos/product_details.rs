@@ -143,17 +143,19 @@ fn resolve_attributes(
             continue;
         };
 
-        let index = *index_by_attribute_id.entry(attribute_id).or_insert_with(|| {
-            attributes.push(ProductAttributeDetails {
-                code: details.code.clone(),
-                title_fa: details.title_fa.clone(),
-                title_en: details.title_en.clone(),
-                data_type: details.data_type.clone(),
-                unit: details.unit.clone(),
-                values: Vec::new(),
+        let index = *index_by_attribute_id
+            .entry(attribute_id)
+            .or_insert_with(|| {
+                attributes.push(ProductAttributeDetails {
+                    code: details.code.clone(),
+                    title_fa: details.title_fa.clone(),
+                    title_en: details.title_en.clone(),
+                    data_type: details.data_type.clone(),
+                    unit: details.unit.clone(),
+                    values: Vec::new(),
+                });
+                attributes.len() - 1
             });
-            attributes.len() - 1
-        });
 
         attributes[index].values.push(resolved);
     }
@@ -170,7 +172,10 @@ fn resolve_value(
     details: &AttributeCatalogDetails,
 ) -> Option<ProductAttributeValueDetails> {
     if let Some(option_id) = value.option_id() {
-        let option = details.options.iter().find(|option| option.id == option_id)?;
+        let option = details
+            .options
+            .iter()
+            .find(|option| option.id == option_id)?;
 
         return Some(ProductAttributeValueDetails::Option(
             ProductAttributeOptionDetails {

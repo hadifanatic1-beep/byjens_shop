@@ -200,9 +200,7 @@ mod tests {
         assert_eq!(product.attributes[0].code, "color");
         assert_eq!(product.attributes[0].values.len(), 1);
 
-        let ProductAttributeValueDetails::Option(option) =
-            &product.attributes[0].values[0]
-        else {
+        let ProductAttributeValueDetails::Option(option) = &product.attributes[0].values[0] else {
             panic!("expected the resolved value to be the selected option");
         };
         assert_eq!(option.code, "red");
