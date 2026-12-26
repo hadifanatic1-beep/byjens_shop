@@ -4,7 +4,7 @@ use uuid::Uuid;
 
 use crate::features::product::{
     application::ProductDetails,
-    presentation::responses::{ProductAttributeValueResponse, ProductImageResponse},
+    presentation::responses::{ProductAttributeResponse, ProductImageResponse},
 };
 
 #[derive(Debug, Serialize)]
@@ -19,7 +19,7 @@ pub struct ProductResponse {
     pub currency: String,
     pub stock_quantity: i64,
     pub images: Vec<ProductImageResponse>,
-    pub attribute_values: Vec<ProductAttributeValueResponse>,
+    pub attributes: Vec<ProductAttributeResponse>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -41,10 +41,10 @@ impl From<ProductDetails> for ProductResponse {
                 .iter()
                 .map(ProductImageResponse::from)
                 .collect(),
-            attribute_values: product
-                .attribute_values
+            attributes: product
+                .attributes
                 .iter()
-                .map(ProductAttributeValueResponse::from)
+                .map(ProductAttributeResponse::from)
                 .collect(),
             created_at: product.created_at,
             updated_at: product.updated_at,

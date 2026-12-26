@@ -3,8 +3,8 @@ pub mod ports;
 pub mod use_cases;
 
 pub use dtos::{
-    ProductAttributeValueDetails, ProductAttributeValueInput, ProductDetails, ProductImageInput,
-    ProductListFilter,
+    ProductAttributeDetails, ProductAttributeOptionDetails, ProductAttributeValueDetails,
+    ProductAttributeValueInput, ProductDetails, ProductImageInput, ProductListFilter,
 };
 pub use ports::{
     AttributeCatalog, AttributeCatalogError, AttributeValueCandidate, AttributeValueRejection,

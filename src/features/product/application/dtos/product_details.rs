@@ -4,62 +4,56 @@ use chrono::{DateTime, Utc};
 
 use crate::{
     features::product::{
-        application::ports::{
-            AttributeCatalog, AttributeCatalogDetails, AttributeCatalogError,
-            AttributeCatalogOptionDetails,
-        },
+        application::ports::{AttributeCatalog, AttributeCatalogDetails, AttributeCatalogError},
         domain::{
             Product, ProductAttributeValue, ProductId, ProductImage, ProductSlug, ProductTitleEn,
             ProductTitleFa,
         },
     },
-    shared::kernel::{AttributeId, AttributeOptionId, CategoryId},
+    shared::kernel::{AttributeId, CategoryId},
 };
 
-/// A stored attribute value together with the display details of its
-/// attribute and (for option-based values) the selected option.
+/// Display details of the attribute option selected by a stored
+/// product attribute value.
 ///
-/// This is the application-layer view of one entry of
-/// `Product::attribute_values`: consumers of the product use cases
-/// receive this model directly instead of resolving bare ids.
+/// Deliberately id-less: an option is always presented inside the
+/// attribute that owns it, so clients never need its id.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ProductAttributeValueDetails {
-    pub attribute_id: AttributeId,
-    /// Attribute display details; `None` when the attribute no longer
-    /// exists (stored values are grandfathered).
-    pub attribute: Option<AttributeCatalogDetails>,
-    pub option_id: Option<AttributeOptionId>,
-    /// Selected option display details; `None` for free values and
-    /// when the option no longer exists on the attribute.
-    pub option: Option<AttributeCatalogOptionDetails>,
-    pub value: Option<String>,
+pub struct ProductAttributeOptionDetails {
+    pub code: String,
+    pub title_fa: String,
+    pub title_en: String,
 }
 
-impl ProductAttributeValueDetails {
-    fn enriched(value: &ProductAttributeValue, details: Option<&AttributeCatalogDetails>) -> Self {
-        let option = details.and_then(|details| {
-            value.option_id().and_then(|option_id| {
-                details
-                    .options
-                    .iter()
-                    .find(|option| option.id == option_id)
-                    .cloned()
-            })
-        });
+/// A single value of a product attribute: either the attribute
+/// option the stored value selects, or the free-form product
+/// attribute value itself.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ProductAttributeValueDetails {
+    Option(ProductAttributeOptionDetails),
+    Value(String),
+}
 
-        Self {
-            attribute_id: value.attribute_id(),
-            attribute: details.cloned(),
-            option_id: value.option_id(),
-            option,
-            value: value.value().map(str::to_owned),
-        }
-    }
+/// One attribute of a product: its display details, resolved from
+/// the attribute feature through the [`AttributeCatalog`] port
+/// (Product depends on no attribute aggregate or repository), plus
+/// the product's values for it.
+///
+/// Attributes carry no id. A stored value whose attribute no longer
+/// exists cannot be represented in this model and is omitted.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProductAttributeDetails {
+    pub code: String,
+    pub title_fa: String,
+    pub title_en: String,
+    pub data_type: String,
+    pub unit: Option<String>,
+    pub values: Vec<ProductAttributeValueDetails>,
 }
 
 /// The product as returned by the product use cases: the aggregate's
-/// fields plus every attribute value enriched with its attribute (and
-/// option) display details.
+/// fields plus its attributes, each with display details and the
+/// product's resolved values (selected options or free-form values).
 ///
 /// Built via [`ProductDetails::from_product`] /
 /// [`ProductDetails::from_products`], which resolve all attribute
@@ -77,7 +71,7 @@ pub struct ProductDetails {
     pub currency: String,
     pub stock_quantity: i64,
     pub images: Vec<ProductImage>,
-    pub attribute_values: Vec<ProductAttributeValueDetails>,
+    pub attributes: Vec<ProductAttributeDetails>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -120,20 +114,76 @@ impl ProductDetails {
             currency: product.currency().to_owned(),
             stock_quantity: product.stock_quantity(),
             images: product.images().to_vec(),
-            attribute_values: product
-                .attribute_values()
-                .iter()
-                .map(|value| {
-                    ProductAttributeValueDetails::enriched(
-                        value,
-                        attribute_details.get(&value.attribute_id()),
-                    )
-                })
-                .collect(),
+            attributes: resolve_attributes(product.attribute_values(), attribute_details),
             created_at: product.created_at(),
             updated_at: product.updated_at(),
         }
     }
+}
+
+/// Groups the product's stored values by attribute (preserving the
+/// stored order) and resolves each group against the catalog
+/// details: values whose attribute no longer exists, or whose
+/// selected option is gone, are omitted.
+fn resolve_attributes(
+    values: &[ProductAttributeValue],
+    attribute_details: &HashMap<AttributeId, AttributeCatalogDetails>,
+) -> Vec<ProductAttributeDetails> {
+    let mut attributes: Vec<ProductAttributeDetails> = Vec::new();
+    let mut index_by_attribute_id: HashMap<AttributeId, usize> = HashMap::new();
+
+    for value in values {
+        let attribute_id = value.attribute_id();
+
+        let Some(details) = attribute_details.get(&attribute_id) else {
+            continue;
+        };
+
+        let Some(resolved) = resolve_value(value, details) else {
+            continue;
+        };
+
+        let index = *index_by_attribute_id.entry(attribute_id).or_insert_with(|| {
+            attributes.push(ProductAttributeDetails {
+                code: details.code.clone(),
+                title_fa: details.title_fa.clone(),
+                title_en: details.title_en.clone(),
+                data_type: details.data_type.clone(),
+                unit: details.unit.clone(),
+                values: Vec::new(),
+            });
+            attributes.len() - 1
+        });
+
+        attributes[index].values.push(resolved);
+    }
+
+    attributes
+}
+
+/// Resolves one stored value against its attribute's catalog
+/// details: an option-backed value becomes the selected option, a
+/// free-form value becomes the stored text. Returns `None` when the
+/// selected option no longer exists on the attribute.
+fn resolve_value(
+    value: &ProductAttributeValue,
+    details: &AttributeCatalogDetails,
+) -> Option<ProductAttributeValueDetails> {
+    if let Some(option_id) = value.option_id() {
+        let option = details.options.iter().find(|option| option.id == option_id)?;
+
+        return Some(ProductAttributeValueDetails::Option(
+            ProductAttributeOptionDetails {
+                code: option.code.clone(),
+                title_fa: option.title_fa.clone(),
+                title_en: option.title_en.clone(),
+            },
+        ));
+    }
+
+    value
+        .value()
+        .map(|value| ProductAttributeValueDetails::Value(value.to_owned()))
 }
 
 /// Loads the display details of every attribute referenced by the

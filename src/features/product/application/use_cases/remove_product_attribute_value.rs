@@ -160,7 +160,7 @@ mod tests {
             .await;
 
         let product = result.expect("Attribute value should be removed");
-        assert!(product.attribute_values.is_empty());
+        assert!(product.attributes.is_empty());
     }
 
     #[tokio::test]

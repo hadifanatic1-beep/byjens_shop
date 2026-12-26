@@ -108,10 +108,10 @@ mod tests {
     use super::*;
     use crate::features::product::{
         application::{
-            MockAttributeCatalog, MockProductRepository,
+            MockAttributeCatalog, MockProductRepository, ProductAttributeValueDetails,
             ports::{
-                AttributeCatalogError, AttributeValueRejection, ProductRepositoryError,
-                ValidatedAttributeValue,
+                AttributeCatalogDetails, AttributeCatalogError, AttributeCatalogOptionDetails,
+                AttributeValueRejection, ProductRepositoryError, ValidatedAttributeValue,
             },
         },
         domain::{Product, ProductAttributeValue},
@@ -152,10 +152,27 @@ mod tests {
             .times(1)
             .returning(move |_, _| Ok(ValidatedAttributeValue::OptionValue(option_id)));
 
+        let attribute_details = HashMap::from([(
+            attribute_id,
+            AttributeCatalogDetails {
+                code: "color".to_owned(),
+                title_fa: "رنگ".to_owned(),
+                title_en: "Color".to_owned(),
+                data_type: "select".to_owned(),
+                unit: None,
+                options: vec![AttributeCatalogOptionDetails {
+                    id: option_id,
+                    code: "red".to_owned(),
+                    title_fa: "قرمز".to_owned(),
+                    title_en: "Red".to_owned(),
+                }],
+            },
+        )]);
+
         attribute_catalog
             .expect_attribute_details()
             .times(1)
-            .returning(|_| Ok(HashMap::new()));
+            .returning(move |_| Ok(attribute_details.clone()));
 
         repository
             .expect_update()
@@ -179,8 +196,16 @@ mod tests {
             .await;
 
         let product = result.expect("Attribute value should be set");
-        assert_eq!(product.attribute_values.len(), 1);
-        assert_eq!(product.attribute_values[0].option_id, Some(option_id));
+        assert_eq!(product.attributes.len(), 1);
+        assert_eq!(product.attributes[0].code, "color");
+        assert_eq!(product.attributes[0].values.len(), 1);
+
+        let ProductAttributeValueDetails::Option(option) =
+            &product.attributes[0].values[0]
+        else {
+            panic!("expected the resolved value to be the selected option");
+        };
+        assert_eq!(option.code, "red");
     }
 
     #[tokio::test]
