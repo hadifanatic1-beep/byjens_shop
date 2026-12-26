@@ -3,9 +3,7 @@ mod product_type_read_repository;
 mod product_type_repository;
 
 pub use attribute_catalog::{AttributeCatalog, AttributeCatalogDetails, AttributeCatalogError};
-pub use product_type_read_repository::{
-    ProductTypeReadRepository, ProductTypeReadRepositoryError,
-};
+pub use product_type_read_repository::{ProductTypeReadRepository, ProductTypeReadRepositoryError};
 pub use product_type_repository::{ProductTypeRepository, ProductTypeRepositoryError};
 
 #[cfg(test)]

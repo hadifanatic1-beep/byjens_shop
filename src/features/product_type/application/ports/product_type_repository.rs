@@ -38,10 +38,7 @@ pub enum ProductTypeRepositoryError {
 #[cfg_attr(test, mockall::automock)]
 #[async_trait::async_trait]
 pub trait ProductTypeRepository: Send + Sync {
-    async fn insert(
-        &self,
-        product_type: ProductType,
-    ) -> Result<(), ProductTypeRepositoryError>;
+    async fn insert(&self, product_type: ProductType) -> Result<(), ProductTypeRepositoryError>;
 
     async fn find_by_id(
         &self,

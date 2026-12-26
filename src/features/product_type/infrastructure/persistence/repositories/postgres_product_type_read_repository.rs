@@ -17,7 +17,7 @@ use crate::{
             ports::{ProductTypeReadRepository, ProductTypeReadRepositoryError},
             read_models::{ProductTypeListItem, ProductTypeSnapshot},
         },
-        domain::{ProductTypeId, ProductTypeStatus},
+        domain::ProductTypeId,
         infrastructure::persistence::{
             mapping::{
                 database_error_mapper::map_read_storage_error,

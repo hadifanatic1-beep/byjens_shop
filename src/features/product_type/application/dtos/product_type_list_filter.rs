@@ -1,7 +1,4 @@
-use crate::{
-    features::product_type::domain::ProductTypeStatus,
-    shared::pagination::Pagination,
-};
+use crate::{features::product_type::domain::ProductTypeStatus, shared::pagination::Pagination};
 
 #[derive(Debug, Clone)]
 pub struct ProductTypeListFilter {

@@ -51,11 +51,13 @@ impl UpdateProductTypeDetails {
         let title_fa = command
             .title_fa
             .map(ProductTypeTitleFa::new)
-            .transpose()?;
+            .transpose()
+            .map_err(ProductTypeError::from)?;
         let title_en = command
             .title_en
             .map(ProductTypeTitleEn::new)
-            .transpose()?;
+            .transpose()
+            .map_err(ProductTypeError::from)?;
 
         let expected_updated_at = product_type.updated_at();
         let now = Utc::now();
