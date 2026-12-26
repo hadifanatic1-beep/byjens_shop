@@ -36,6 +36,18 @@ impl From<CreateProductError> for ApiError {
                 "Product category was not found",
             ),
 
+            CreateProductError::ProductTypeNotFound => {
+                Self::unprocessable_entity("PRODUCT_TYPE_NOT_FOUND", "Product type was not found")
+            }
+
+            CreateProductError::ProductTypeNotActive => {
+                Self::unprocessable_entity("PRODUCT_TYPE_NOT_ACTIVE", "Product type is not active")
+            }
+
+            CreateProductError::UnexpectedProductTypeCatalog(source) => {
+                Self::internal_server_error().with_internal_detail(source.to_string())
+            }
+
             CreateProductError::Unexpected(source) => {
                 Self::internal_server_error().with_internal_detail(source.to_string())
             }
@@ -140,6 +152,13 @@ impl From<ProductAttributeValueValidationError> for ApiError {
                 Self::unprocessable_entity("ATTRIBUTE_NOT_FOUND", "Attribute was not found")
             }
 
+            ProductAttributeValueValidationError::AttributeNotAllowedForProductType => {
+                Self::unprocessable_entity(
+                    "ATTRIBUTE_NOT_ALLOWED_FOR_PRODUCT_TYPE",
+                    "Attribute does not belong to the product type",
+                )
+            }
+
             ProductAttributeValueValidationError::AttributeNotActive => {
                 Self::unprocessable_entity("ATTRIBUTE_NOT_ACTIVE", "Attribute is not active")
             }
@@ -202,6 +221,18 @@ impl From<SetProductAttributeValueError> for ApiError {
                 "PRODUCT_CONCURRENTLY_MODIFIED",
                 "Product was modified concurrently, please retry",
             ),
+
+            SetProductAttributeValueError::ProductTypeNotFound => {
+                Self::unprocessable_entity("PRODUCT_TYPE_NOT_FOUND", "Product type was not found")
+            }
+
+            SetProductAttributeValueError::ProductTypeNotActive => {
+                Self::unprocessable_entity("PRODUCT_TYPE_NOT_ACTIVE", "Product type is not active")
+            }
+
+            SetProductAttributeValueError::UnexpectedProductTypeCatalog(source) => {
+                Self::internal_server_error().with_internal_detail(source.to_string())
+            }
 
             SetProductAttributeValueError::AttributeValue(source) => source.into(),
 

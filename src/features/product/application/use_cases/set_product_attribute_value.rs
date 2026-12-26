@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use thiserror::Error;
@@ -8,6 +9,7 @@ use crate::{
             ProductDetails,
             ports::{
                 AttributeCatalog, AttributeCatalogError, ProductRepository, ProductRepositoryError,
+                ProductTypeCatalog, ProductTypeCatalogError,
             },
             use_cases::attribute_value_validation::{
                 ProductAttributeValueValidationError, build_product_attribute_value,
@@ -21,16 +23,19 @@ use crate::{
 pub struct SetProductAttributeValue {
     repository: Arc<dyn ProductRepository>,
     attribute_catalog: Arc<dyn AttributeCatalog>,
+    product_type_catalog: Arc<dyn ProductTypeCatalog>,
 }
 
 impl SetProductAttributeValue {
     pub fn new(
         repository: Arc<dyn ProductRepository>,
         attribute_catalog: Arc<dyn AttributeCatalog>,
+        product_type_catalog: Arc<dyn ProductTypeCatalog>,
     ) -> Self {
         Self {
             repository,
             attribute_catalog,
+            product_type_catalog,
         }
     }
 
@@ -45,11 +50,26 @@ impl SetProductAttributeValue {
             .map_err(SetProductAttributeValueError::Unexpected)?
             .ok_or(SetProductAttributeValueError::ProductNotFound)?;
 
+        let snapshot = self
+            .product_type_catalog
+            .product_type_snapshot(product.product_type_id())
+            .await
+            .map_err(SetProductAttributeValueError::UnexpectedProductTypeCatalog)?
+            .ok_or(SetProductAttributeValueError::ProductTypeNotFound)?;
+
+        if !snapshot.status.is_active() {
+            return Err(SetProductAttributeValueError::ProductTypeNotActive);
+        }
+
+        let allowed_attribute_ids: HashSet<AttributeId> =
+            snapshot.attribute_ids.into_iter().collect();
+
         let value = build_product_attribute_value(
             self.attribute_catalog.as_ref(),
             command.attribute_id,
             command.option_id,
             command.value,
+            &allowed_attribute_ids,
         )
         .await?;
 
@@ -88,6 +108,15 @@ pub enum SetProductAttributeValueError {
     #[error("Product was modified concurrently")]
     ConcurrentModification,
 
+    #[error("Product type was not found")]
+    ProductTypeNotFound,
+
+    #[error("Product type is not active")]
+    ProductTypeNotActive,
+
+    #[error("Unexpected error while loading product type")]
+    UnexpectedProductTypeCatalog(#[source] ProductTypeCatalogError),
+
     #[error(transparent)]
     AttributeValue(#[from] ProductAttributeValueValidationError),
 
@@ -108,14 +137,17 @@ mod tests {
     use super::*;
     use crate::features::product::{
         application::{
-            MockAttributeCatalog, MockProductRepository, ProductAttributeValueDetails,
+            MockAttributeCatalog, MockProductRepository, MockProductTypeCatalog,
+            ProductAttributeValueDetails,
             ports::{
                 AttributeCatalogDetails, AttributeCatalogError, AttributeCatalogOptionDetails,
-                AttributeValueRejection, ProductRepositoryError, ValidatedAttributeValue,
+                AttributeValueRejection, ProductRepositoryError, ProductTypeSnapshot,
+                ProductTypeStatus, ValidatedAttributeValue,
             },
         },
         domain::{Product, ProductAttributeValue},
     };
+    use crate::shared::kernel::ProductTypeId;
 
     fn product() -> Product {
         Product::create(
@@ -124,9 +156,24 @@ mod tests {
             "Smartphone",
             "smartphone",
             None,
+            ProductTypeId::new(),
             Utc::now(),
         )
         .unwrap()
+    }
+
+    fn active_product_type_catalog(attribute_ids: Vec<AttributeId>) -> MockProductTypeCatalog {
+        let mut catalog = MockProductTypeCatalog::new();
+        catalog
+            .expect_product_type_snapshot()
+            .times(1)
+            .returning(move |_| {
+                Ok(Some(ProductTypeSnapshot {
+                    status: ProductTypeStatus::Active,
+                    attribute_ids: attribute_ids.clone(),
+                }))
+            });
+        catalog
     }
 
     #[tokio::test]
@@ -183,8 +230,11 @@ mod tests {
                 Ok(product)
             });
 
-        let use_case =
-            SetProductAttributeValue::new(Arc::new(repository), Arc::new(attribute_catalog));
+        let use_case = SetProductAttributeValue::new(
+            Arc::new(repository),
+            Arc::new(attribute_catalog),
+            Arc::new(active_product_type_catalog(vec![attribute_id])),
+        );
 
         let result = use_case
             .execute(SetProductAttributeValueCommand {
@@ -244,8 +294,11 @@ mod tests {
                 Ok(product)
             });
 
-        let use_case =
-            SetProductAttributeValue::new(Arc::new(repository), Arc::new(attribute_catalog));
+        let use_case = SetProductAttributeValue::new(
+            Arc::new(repository),
+            Arc::new(attribute_catalog),
+            Arc::new(active_product_type_catalog(vec![attribute_id])),
+        );
 
         let result = use_case
             .execute(SetProductAttributeValueCommand {
@@ -269,8 +322,11 @@ mod tests {
             .times(1)
             .returning(|_| Ok(None));
 
-        let use_case =
-            SetProductAttributeValue::new(Arc::new(repository), Arc::new(attribute_catalog));
+        let use_case = SetProductAttributeValue::new(
+            Arc::new(repository),
+            Arc::new(attribute_catalog),
+            Arc::new(MockProductTypeCatalog::new()),
+        );
 
         let result = use_case
             .execute(SetProductAttributeValueCommand {
@@ -311,8 +367,11 @@ mod tests {
                 ))
             });
 
-        let use_case =
-            SetProductAttributeValue::new(Arc::new(repository), Arc::new(attribute_catalog));
+        let use_case = SetProductAttributeValue::new(
+            Arc::new(repository),
+            Arc::new(attribute_catalog),
+            Arc::new(active_product_type_catalog(vec![attribute_id])),
+        );
 
         let result = use_case
             .execute(SetProductAttributeValueCommand {
@@ -356,8 +415,11 @@ mod tests {
                 ))
             });
 
-        let use_case =
-            SetProductAttributeValue::new(Arc::new(repository), Arc::new(attribute_catalog));
+        let use_case = SetProductAttributeValue::new(
+            Arc::new(repository),
+            Arc::new(attribute_catalog),
+            Arc::new(active_product_type_catalog(vec![attribute_id])),
+        );
 
         let result = use_case
             .execute(SetProductAttributeValueCommand {
@@ -402,8 +464,11 @@ mod tests {
             .times(1)
             .returning(|_| Err(ProductRepositoryError::Conflict));
 
-        let use_case =
-            SetProductAttributeValue::new(Arc::new(repository), Arc::new(attribute_catalog));
+        let use_case = SetProductAttributeValue::new(
+            Arc::new(repository),
+            Arc::new(attribute_catalog),
+            Arc::new(active_product_type_catalog(vec![attribute_id])),
+        );
 
         let result = use_case
             .execute(SetProductAttributeValueCommand {
@@ -450,8 +515,11 @@ mod tests {
             Ok(product)
         });
 
-        let use_case =
-            SetProductAttributeValue::new(Arc::new(repository), Arc::new(attribute_catalog));
+        let use_case = SetProductAttributeValue::new(
+            Arc::new(repository),
+            Arc::new(attribute_catalog),
+            Arc::new(active_product_type_catalog(vec![attribute_id])),
+        );
 
         let result = use_case
             .execute(SetProductAttributeValueCommand {
@@ -489,8 +557,11 @@ mod tests {
                 ))
             });
 
-        let use_case =
-            SetProductAttributeValue::new(Arc::new(repository), Arc::new(attribute_catalog));
+        let use_case = SetProductAttributeValue::new(
+            Arc::new(repository),
+            Arc::new(attribute_catalog),
+            Arc::new(active_product_type_catalog(vec![attribute_id])),
+        );
 
         let result = use_case
             .execute(SetProductAttributeValueCommand {
