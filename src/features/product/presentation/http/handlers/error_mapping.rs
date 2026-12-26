@@ -46,6 +46,10 @@ impl From<CreateProductError> for ApiError {
 impl From<GetProductByIdError> for ApiError {
     fn from(error: GetProductByIdError) -> Self {
         match error {
+            GetProductByIdError::AttributeDetailsUnavailable(source) => {
+                Self::internal_server_error().with_internal_detail(source.to_string())
+            }
+
             GetProductByIdError::Unexpected(source) => {
                 Self::internal_server_error().with_internal_detail(source.to_string())
             }
@@ -56,6 +60,10 @@ impl From<GetProductByIdError> for ApiError {
 impl From<GetProductBySlugError> for ApiError {
     fn from(error: GetProductBySlugError) -> Self {
         match error {
+            GetProductBySlugError::AttributeDetailsUnavailable(source) => {
+                Self::internal_server_error().with_internal_detail(source.to_string())
+            }
+
             GetProductBySlugError::Unexpected(source) => {
                 Self::internal_server_error().with_internal_detail(source.to_string())
             }
@@ -66,6 +74,10 @@ impl From<GetProductBySlugError> for ApiError {
 impl From<ListProductsError> for ApiError {
     fn from(error: ListProductsError) -> Self {
         match error {
+            ListProductsError::AttributeDetailsUnavailable(source) => {
+                Self::internal_server_error().with_internal_detail(source.to_string())
+            }
+
             ListProductsError::Unexpected(source) => {
                 Self::internal_server_error().with_internal_detail(source.to_string())
             }
@@ -95,6 +107,10 @@ impl From<UpdateProductDetailsError> for ApiError {
             ),
 
             UpdateProductDetailsError::Domain(source) => source.into(),
+
+            UpdateProductDetailsError::AttributeDetailsUnavailable(source) => {
+                Self::internal_server_error().with_internal_detail(source.to_string())
+            }
 
             UpdateProductDetailsError::Unexpected(source) => {
                 Self::internal_server_error().with_internal_detail(source.to_string())
@@ -189,6 +205,10 @@ impl From<SetProductAttributeValueError> for ApiError {
 
             SetProductAttributeValueError::AttributeValue(source) => source.into(),
 
+            SetProductAttributeValueError::AttributeDetailsUnavailable(source) => {
+                Self::internal_server_error().with_internal_detail(source.to_string())
+            }
+
             SetProductAttributeValueError::Unexpected(source) => {
                 Self::internal_server_error().with_internal_detail(source.to_string())
             }
@@ -214,6 +234,10 @@ impl From<RemoveProductAttributeValueError> for ApiError {
             ),
 
             RemoveProductAttributeValueError::Domain(source) => source.into(),
+
+            RemoveProductAttributeValueError::AttributeDetailsUnavailable(source) => {
+                Self::internal_server_error().with_internal_detail(source.to_string())
+            }
 
             RemoveProductAttributeValueError::Unexpected(source) => {
                 Self::internal_server_error().with_internal_detail(source.to_string())

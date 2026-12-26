@@ -1,12 +1,15 @@
 use serde::Serialize;
-use uuid::Uuid;
 
-use crate::features::product::{
-    application::ports::AttributeCatalogDetails, domain::ProductAttributeValue,
+use crate::features::product::application::{
+    ProductAttributeDetails, ProductAttributeOptionDetails, ProductAttributeValueDetails,
 };
 
-/// The attribute this value belongs to, embedded so clients do not
-/// need a second lookup (or a raw id) to make sense of the value.
+/// The attribute one of a product's values belongs to, with the
+/// product's own values for it: selected options and/or free-form
+/// values.
+///
+/// Attributes are presented id-less; attribute display data lives
+/// only here, never as bare ids next to raw values.
 #[derive(Debug, Serialize)]
 pub struct ProductAttributeResponse {
     pub code: String,
@@ -14,9 +17,27 @@ pub struct ProductAttributeResponse {
     pub title_en: String,
     pub data_type: String,
     pub unit: Option<String>,
+    pub values: Vec<ProductAttributeValueResponse>,
 }
 
-/// The option this value selects, with its display data.
+impl From<&ProductAttributeDetails> for ProductAttributeResponse {
+    fn from(details: &ProductAttributeDetails) -> Self {
+        Self {
+            code: details.code.clone(),
+            title_fa: details.title_fa.clone(),
+            title_en: details.title_en.clone(),
+            data_type: details.data_type.clone(),
+            unit: details.unit.clone(),
+            values: details
+                .values
+                .iter()
+                .map(ProductAttributeValueResponse::from)
+                .collect(),
+        }
+    }
+}
+
+/// The option a product value selects, with its display data.
 #[derive(Debug, Serialize)]
 pub struct ProductAttributeOptionResponse {
     pub code: String,
@@ -24,161 +45,116 @@ pub struct ProductAttributeOptionResponse {
     pub title_en: String,
 }
 
-#[derive(Debug, Serialize)]
-pub struct ProductAttributeValueResponse {
-    pub attribute_id: Uuid,
-    /// Attribute display details; `None` when the attribute no
-    /// longer exists (the stored value is grandfathered).
-    pub attribute: Option<ProductAttributeResponse>,
-    pub option_id: Option<Uuid>,
-    /// Selected option display details; `None` for free values and
-    /// when the option no longer exists on the attribute.
-    pub option: Option<ProductAttributeOptionResponse>,
-    pub value: Option<String>,
-}
-
-impl ProductAttributeValueResponse {
-    pub fn enriched(
-        value: &ProductAttributeValue,
-        details: Option<&AttributeCatalogDetails>,
-    ) -> Self {
-        let attribute = details.map(|details| ProductAttributeResponse {
+impl From<&ProductAttributeOptionDetails> for ProductAttributeOptionResponse {
+    fn from(details: &ProductAttributeOptionDetails) -> Self {
+        Self {
             code: details.code.clone(),
             title_fa: details.title_fa.clone(),
             title_en: details.title_en.clone(),
-            data_type: details.data_type.clone(),
-            unit: details.unit.clone(),
-        });
-
-        let option = details.and_then(|details| {
-            value.option_id().and_then(|option_id| {
-                details
-                    .options
-                    .iter()
-                    .find(|option| option.id == option_id)
-                    .map(|option| ProductAttributeOptionResponse {
-                        code: option.code.clone(),
-                        title_fa: option.title_fa.clone(),
-                        title_en: option.title_en.clone(),
-                    })
-            })
-        });
-
-        Self {
-            attribute_id: value.attribute_id().value(),
-            attribute,
-            option_id: value.option_id().map(|option_id| option_id.value()),
-            option,
-            value: value.value().map(str::to_owned),
         }
     }
 }
 
-impl From<&ProductAttributeValue> for ProductAttributeValueResponse {
-    fn from(value: &ProductAttributeValue) -> Self {
-        Self::enriched(value, None)
+/// One resolved value of an attribute on a product, serialized
+/// untagged: an option selected by the stored value appears as the
+/// option object, a free-form product attribute value as the raw
+/// stored text.
+#[derive(Debug, Serialize)]
+#[serde(untagged)]
+pub enum ProductAttributeValueResponse {
+    Option(ProductAttributeOptionResponse),
+    Value(String),
+}
+
+impl From<&ProductAttributeValueDetails> for ProductAttributeValueResponse {
+    fn from(details: &ProductAttributeValueDetails) -> Self {
+        match details {
+            ProductAttributeValueDetails::Option(option) => {
+                Self::Option(ProductAttributeOptionResponse::from(option))
+            }
+            ProductAttributeValueDetails::Value(value) => Self::Value(value.clone()),
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{
-        features::product::application::ports::AttributeCatalogOptionDetails,
-        shared::kernel::{AttributeId, AttributeOptionId},
-    };
 
-    fn select_details(option_id: AttributeOptionId) -> AttributeCatalogDetails {
-        AttributeCatalogDetails {
+    fn red_option() -> ProductAttributeOptionDetails {
+        ProductAttributeOptionDetails {
+            code: "red".to_owned(),
+            title_fa: "قرمز".to_owned(),
+            title_en: "Red".to_owned(),
+        }
+    }
+
+    #[test]
+    fn maps_attribute_with_option_value() {
+        let details = ProductAttributeDetails {
             code: "color".to_owned(),
             title_fa: "رنگ".to_owned(),
             title_en: "Color".to_owned(),
             data_type: "select".to_owned(),
             unit: None,
-            options: vec![AttributeCatalogOptionDetails {
-                id: option_id,
-                code: "red".to_owned(),
-                title_fa: "قرمز".to_owned(),
-                title_en: "Red".to_owned(),
-            }],
-        }
-    }
+            values: vec![ProductAttributeValueDetails::Option(red_option())],
+        };
 
-    #[test]
-    fn enriched_option_value_includes_attribute_and_option_details() {
-        let attribute_id = AttributeId::new();
-        let option_id = AttributeOptionId::new();
-        let value =
-            ProductAttributeValue::reconstitute(attribute_id, Some(option_id), None).unwrap();
-        let details = select_details(option_id);
+        let response = ProductAttributeResponse::from(&details);
 
-        let response = ProductAttributeValueResponse::enriched(&value, Some(&details));
+        assert_eq!(response.code, "color");
+        assert_eq!(response.title_en, "Color");
+        assert_eq!(response.data_type, "select");
+        assert!(response.unit.is_none());
+        assert_eq!(response.values.len(), 1);
 
-        assert_eq!(response.attribute_id, attribute_id.value());
-        assert_eq!(response.option_id, Some(option_id.value()));
-        assert!(response.value.is_none());
-
-        let attribute = response.attribute.expect("attribute details present");
-        assert_eq!(attribute.code, "color");
-        assert_eq!(attribute.title_en, "Color");
-        assert_eq!(attribute.data_type, "select");
-        assert!(attribute.unit.is_none());
-
-        let option = response.option.expect("option details present");
+        let ProductAttributeValueResponse::Option(option) = &response.values[0] else {
+            panic!("expected the value to be serialized as an option");
+        };
         assert_eq!(option.code, "red");
         assert_eq!(option.title_en, "Red");
     }
 
     #[test]
-    fn enriched_free_value_keeps_value_and_has_no_option() {
-        let attribute_id = AttributeId::new();
-        let value =
-            ProductAttributeValue::reconstitute(attribute_id, None, Some("18 months".to_owned()))
-                .unwrap();
-        let details = AttributeCatalogDetails {
+    fn maps_attribute_with_free_value() {
+        let details = ProductAttributeDetails {
             code: "warranty".to_owned(),
             title_fa: "گارانتی".to_owned(),
             title_en: "Warranty".to_owned(),
             data_type: "text".to_owned(),
             unit: None,
-            options: Vec::new(),
+            values: vec![ProductAttributeValueDetails::Value("18 months".to_owned())],
         };
 
-        let response = ProductAttributeValueResponse::enriched(&value, Some(&details));
+        let response = ProductAttributeResponse::from(&details);
+        assert_eq!(response.values.len(), 1);
 
-        assert!(response.option.is_none());
-        assert_eq!(response.value.as_deref(), Some("18 months"));
-        assert_eq!(
-            response.attribute.expect("attribute details present").code,
-            "warranty"
-        );
+        let ProductAttributeValueResponse::Value(value) = &response.values[0] else {
+            panic!("expected the value to be serialized as a free-form value");
+        };
+        assert_eq!(value, "18 months");
     }
 
     #[test]
-    fn enriched_unknown_option_keeps_attribute_but_not_option_details() {
-        let attribute_id = AttributeId::new();
-        let stored_option_id = AttributeOptionId::new();
-        let value = ProductAttributeValue::reconstitute(attribute_id, Some(stored_option_id), None)
-            .unwrap();
-        let details = select_details(AttributeOptionId::new());
+    fn serializes_option_values_as_objects_and_free_values_as_strings() {
+        let attribute = ProductAttributeResponse::from(&ProductAttributeDetails {
+            code: "color".to_owned(),
+            title_fa: "رنگ".to_owned(),
+            title_en: "Color".to_owned(),
+            data_type: "select".to_owned(),
+            unit: None,
+            values: vec![
+                ProductAttributeValueDetails::Option(red_option()),
+                ProductAttributeValueDetails::Value("42".to_owned()),
+            ],
+        });
 
-        let response = ProductAttributeValueResponse::enriched(&value, Some(&details));
+        let json = serde_json::to_value(&attribute).expect("response serializes");
 
-        assert!(response.attribute.is_some());
-        assert!(response.option.is_none());
-        assert_eq!(response.option_id, Some(stored_option_id.value()));
-    }
-
-    #[test]
-    fn missing_details_fall_back_to_ids_only() {
-        let attribute_id = AttributeId::new();
-        let value =
-            ProductAttributeValue::reconstitute(attribute_id, None, Some("42".to_owned())).unwrap();
-
-        let response = ProductAttributeValueResponse::enriched(&value, None);
-
-        assert!(response.attribute.is_none());
-        assert!(response.option.is_none());
-        assert_eq!(response.value.as_deref(), Some("42"));
+        assert_eq!(json["code"], "color");
+        assert_eq!(json["values"][0]["code"], "red");
+        assert_eq!(json["values"][0]["title_en"], "Red");
+        assert!(json["values"][0].get("id").is_none());
+        assert_eq!(json["values"][1], "42");
     }
 }

@@ -223,31 +223,37 @@ the attribute data type (`number` values must be numeric, `boolean` values
 must be `true`/`false`). Exactly one of `option_id` / `value` is required,
 and each attribute can have at most one value per product.
 
-Product responses embed each attribute value together with the attribute
-and (for select-like attributes) the selected option, so clients do not
-need separate lookups by id:
+Product responses embed the product's `attributes`, resolved from the
+attribute feature through the product's catalog port: each attribute
+carries its display details (id-less) and the product's `values` for
+it, where a value is either the selected attribute option or the
+free-form value stored on the product:
 
 ```json
-"attribute_values": [
+"attributes": [
   {
-    "attribute_id": "<color-attribute-id>",
-    "attribute": {
-      "code": "color",
-      "title_fa": "رنگ",
-      "title_en": "Color",
-      "data_type": "select",
-      "unit": null
-    },
-    "option_id": "<red-option-id>",
-    "option": { "code": "red", "title_fa": "قرمز", "title_en": "Red" },
-    "value": null
+    "code": "color",
+    "title_fa": "رنگ",
+    "title_en": "Color",
+    "data_type": "select",
+    "unit": null,
+    "values": [
+      { "code": "red", "title_fa": "قرمز", "title_en": "Red" }
+    ]
+  },
+  {
+    "code": "warranty",
+    "title_fa": "گارانتی",
+    "title_en": "Warranty",
+    "data_type": "text",
+    "unit": null,
+    "values": [ "18 months warranty" ]
   }
 ]
 ```
 
-For free-form values `option` is `null` and `value` carries the text. If
-the attribute (or option) has been deleted since the value was stored,
-`attribute`/`option` are `null` and only the ids remain.
+If the attribute (or the selected option) has been deleted since the
+value was stored, that value is omitted from the response.
 
 Product and category updates use optimistic locking
 on `updated_at`: if the record is modified concurrently, the later write

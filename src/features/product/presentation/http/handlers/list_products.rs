@@ -13,8 +13,6 @@ use crate::{
     },
 };
 
-use super::load_attribute_details;
-
 pub async fn list_products(
     State(state): State<ProductState>,
     ValidatedQuery(query): ValidatedQuery<ListProductsQuery>,
@@ -27,9 +25,7 @@ pub async fn list_products(
 
     let result = state.list_products.execute(filter).await?;
 
-    let details = load_attribute_details(&state, &result.items).await?;
-
-    let response = ApiResponse::new(ProductListResponse::enriched(result, &details))
+    let response = ApiResponse::new(ProductListResponse::from(result))
         .with_message("Products retrieved successfully")
         .with_code("PRODUCTS_RETRIEVED");
 

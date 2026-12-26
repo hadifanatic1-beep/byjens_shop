@@ -5,12 +5,15 @@ use thiserror::Error;
 use crate::{
     features::product::{
         application::{
-            ports::{AttributeCatalog, ProductRepository, ProductRepositoryError},
+            ProductDetails,
+            ports::{
+                AttributeCatalog, AttributeCatalogError, ProductRepository, ProductRepositoryError,
+            },
             use_cases::attribute_value_validation::{
                 ProductAttributeValueValidationError, build_product_attribute_value,
             },
         },
-        domain::{Product, ProductId},
+        domain::ProductId,
     },
     shared::kernel::{AttributeId, AttributeOptionId},
 };
@@ -34,7 +37,7 @@ impl SetProductAttributeValue {
     pub async fn execute(
         &self,
         command: SetProductAttributeValueCommand,
-    ) -> Result<Product, SetProductAttributeValueError> {
+    ) -> Result<ProductDetails, SetProductAttributeValueError> {
         let mut product = self
             .repository
             .find_by_id(command.product_id)
@@ -52,7 +55,8 @@ impl SetProductAttributeValue {
 
         product.set_attribute_value(value);
 
-        self.repository
+        let updated = self
+            .repository
             .update(product)
             .await
             .map_err(|error| match error {
@@ -61,7 +65,11 @@ impl SetProductAttributeValue {
                     SetProductAttributeValueError::ConcurrentModification
                 }
                 other => SetProductAttributeValueError::Unexpected(other),
-            })
+            })?;
+
+        ProductDetails::from_product(updated, self.attribute_catalog.as_ref())
+            .await
+            .map_err(SetProductAttributeValueError::AttributeDetailsUnavailable)
     }
 }
 
@@ -85,23 +93,28 @@ pub enum SetProductAttributeValueError {
 
     #[error("Unexpected error while setting product attribute value")]
     Unexpected(#[source] ProductRepositoryError),
+
+    #[error("Failed to load attribute details")]
+    AttributeDetailsUnavailable(#[source] AttributeCatalogError),
 }
 
 #[cfg(test)]
 mod tests {
+    use std::collections::HashMap;
+
     use chrono::Utc;
     use mockall::predicate::{always, eq};
 
     use super::*;
     use crate::features::product::{
         application::{
-            MockAttributeCatalog, MockProductRepository,
+            MockAttributeCatalog, MockProductRepository, ProductAttributeValueDetails,
             ports::{
-                AttributeCatalogError, AttributeValueRejection, ProductRepositoryError,
-                ValidatedAttributeValue,
+                AttributeCatalogDetails, AttributeCatalogError, AttributeCatalogOptionDetails,
+                AttributeValueRejection, ProductRepositoryError, ValidatedAttributeValue,
             },
         },
-        domain::ProductAttributeValue,
+        domain::{Product, ProductAttributeValue},
     };
 
     fn product() -> Product {
@@ -139,6 +152,28 @@ mod tests {
             .times(1)
             .returning(move |_, _| Ok(ValidatedAttributeValue::OptionValue(option_id)));
 
+        let attribute_details = HashMap::from([(
+            attribute_id,
+            AttributeCatalogDetails {
+                code: "color".to_owned(),
+                title_fa: "رنگ".to_owned(),
+                title_en: "Color".to_owned(),
+                data_type: "select".to_owned(),
+                unit: None,
+                options: vec![AttributeCatalogOptionDetails {
+                    id: option_id,
+                    code: "red".to_owned(),
+                    title_fa: "قرمز".to_owned(),
+                    title_en: "Red".to_owned(),
+                }],
+            },
+        )]);
+
+        attribute_catalog
+            .expect_attribute_details()
+            .times(1)
+            .returning(move |_| Ok(attribute_details.clone()));
+
         repository
             .expect_update()
             .times(1)
@@ -161,8 +196,14 @@ mod tests {
             .await;
 
         let product = result.expect("Attribute value should be set");
-        assert_eq!(product.attribute_values().len(), 1);
-        assert_eq!(product.attribute_values()[0].option_id(), Some(option_id));
+        assert_eq!(product.attributes.len(), 1);
+        assert_eq!(product.attributes[0].code, "color");
+        assert_eq!(product.attributes[0].values.len(), 1);
+
+        let ProductAttributeValueDetails::Option(option) = &product.attributes[0].values[0] else {
+            panic!("expected the resolved value to be the selected option");
+        };
+        assert_eq!(option.code, "red");
     }
 
     #[tokio::test]
@@ -188,6 +229,11 @@ mod tests {
             .expect_validate_attribute_value()
             .times(1)
             .returning(move |_, _| Ok(ValidatedAttributeValue::OptionValue(option_id)));
+
+        attribute_catalog
+            .expect_attribute_details()
+            .times(1)
+            .returning(|_| Ok(HashMap::new()));
 
         repository
             .expect_update()
@@ -393,6 +439,11 @@ mod tests {
             .expect_validate_attribute_value()
             .times(1)
             .returning(|_, _| Ok(ValidatedAttributeValue::FreeValue("true".to_owned())));
+
+        attribute_catalog
+            .expect_attribute_details()
+            .times(1)
+            .returning(|_| Ok(HashMap::new()));
 
         repository.expect_update().times(1).returning(|product| {
             assert_eq!(product.attribute_values()[0].value(), Some("true"));
