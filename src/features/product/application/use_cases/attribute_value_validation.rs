@@ -20,6 +20,8 @@ use crate::{
 pub enum ProductAttributeValueValidationError {
     #[error("Attribute was not found")]
     AttributeNotFound,
+    #[error("Attribute does not belong to the product type")]
+    AttributeNotAllowedForProductType,
     #[error("Attribute is not active")]
     AttributeNotActive,
     #[error("Attribute option was not found for this attribute")]
@@ -86,7 +88,14 @@ pub(crate) async fn build_product_attribute_value(
     attribute_id: AttributeId,
     option_id: Option<AttributeOptionId>,
     value: Option<String>,
+    allowed_attribute_ids: &HashSet<AttributeId>,
 ) -> Result<ProductAttributeValue, ProductAttributeValueValidationError> {
+    if !allowed_attribute_ids.contains(&attribute_id) {
+        return Err(
+            ProductAttributeValueValidationError::AttributeNotAllowedForProductType,
+        );
+    }
+
     let candidate = into_candidate(option_id, value)?;
     let result = catalog
         .validate_attribute_value(attribute_id, candidate)
@@ -101,6 +110,7 @@ pub(crate) async fn build_product_attribute_value(
 pub(crate) async fn build_product_attribute_values(
     catalog: &dyn AttributeCatalog,
     inputs: Vec<ProductAttributeValueInput>,
+    allowed_attribute_ids: &HashSet<AttributeId>,
 ) -> Result<Vec<ProductAttributeValue>, ProductAttributeValueValidationError> {
     if inputs.is_empty() {
         return Ok(Vec::new());
@@ -108,6 +118,11 @@ pub(crate) async fn build_product_attribute_values(
 
     let mut seen_attribute_ids = HashSet::new();
     for input in &inputs {
+        if !allowed_attribute_ids.contains(&input.attribute_id) {
+            return Err(
+                ProductAttributeValueValidationError::AttributeNotAllowedForProductType,
+            );
+        }
         if !seen_attribute_ids.insert(input.attribute_id) {
             return Err(ProductError::DuplicateAttributeValue.into());
         }

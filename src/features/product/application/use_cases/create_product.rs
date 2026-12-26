@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use chrono::Utc;
@@ -6,28 +7,34 @@ use thiserror::Error;
 use crate::features::product::{
     application::{
         dtos::{ProductAttributeValueInput, ProductImageInput},
-        ports::{AttributeCatalog, ProductRepository, ProductRepositoryError},
+        ports::{
+            AttributeCatalog, ProductRepository, ProductRepositoryError, ProductTypeCatalog,
+            ProductTypeCatalogError,
+        },
         use_cases::attribute_value_validation::{
             ProductAttributeValueValidationError, build_product_attribute_values,
         },
     },
     domain::{Product, ProductError, ProductId, ProductImage},
 };
-use crate::shared::kernel::CategoryId;
+use crate::shared::kernel::{AttributeId, CategoryId, ProductTypeId};
 
 pub struct CreateProduct {
     repository: Arc<dyn ProductRepository>,
     attribute_catalog: Arc<dyn AttributeCatalog>,
+    product_type_catalog: Arc<dyn ProductTypeCatalog>,
 }
 
 impl CreateProduct {
     pub fn new(
         repository: Arc<dyn ProductRepository>,
         attribute_catalog: Arc<dyn AttributeCatalog>,
+        product_type_catalog: Arc<dyn ProductTypeCatalog>,
     ) -> Self {
         Self {
             repository,
             attribute_catalog,
+            product_type_catalog,
         }
     }
 
@@ -35,12 +42,27 @@ impl CreateProduct {
         &self,
         command: CreateProductCommand,
     ) -> Result<ProductId, CreateProductError> {
+        let snapshot = self
+            .product_type_catalog
+            .product_type_snapshot(command.product_type_id)
+            .await
+            .map_err(CreateProductError::UnexpectedProductTypeCatalog)?
+            .ok_or(CreateProductError::ProductTypeNotFound)?;
+
+        if !snapshot.status.is_active() {
+            return Err(CreateProductError::ProductTypeNotActive);
+        }
+
+        let allowed_attribute_ids: HashSet<AttributeId> =
+            snapshot.attribute_ids.into_iter().collect();
+
         let mut product = Product::create(
             ProductId::new(),
             command.title_fa,
             command.title_en,
             command.slug,
             command.description,
+            command.product_type_id,
             Utc::now(),
         )?;
 
@@ -58,6 +80,7 @@ impl CreateProduct {
         let attribute_values = build_product_attribute_values(
             self.attribute_catalog.as_ref(),
             command.attribute_values,
+            &allowed_attribute_ids,
         )
         .await?;
 
@@ -78,6 +101,7 @@ pub struct CreateProductCommand {
     pub title_en: String,
     pub slug: String,
     pub description: Option<String>,
+    pub product_type_id: ProductTypeId,
     pub category_id: Option<CategoryId>,
     pub price_minor: i64,
     pub currency: String,
@@ -100,6 +124,15 @@ pub enum CreateProductError {
     #[error("Product category was not found")]
     CategoryNotFound,
 
+    #[error("Product type was not found")]
+    ProductTypeNotFound,
+
+    #[error("Product type is not active")]
+    ProductTypeNotActive,
+
+    #[error("Unexpected error while loading product type")]
+    UnexpectedProductTypeCatalog(#[source] ProductTypeCatalogError),
+
     #[error("Unexpected error during product creation: {0}")]
     Unexpected(#[source] ProductRepositoryError),
 }
@@ -109,6 +142,7 @@ impl From<ProductRepositoryError> for CreateProductError {
         match error {
             ProductRepositoryError::DuplicateSlug => Self::DuplicateSlug,
             ProductRepositoryError::CategoryNotFound => Self::CategoryNotFound,
+            ProductRepositoryError::ProductTypeNotFound => Self::ProductTypeNotFound,
             other => Self::Unexpected(other),
         }
     }
@@ -119,14 +153,27 @@ mod tests {
     use super::*;
     use crate::{
         features::product::application::{
-            MockAttributeCatalog, MockProductRepository,
+            MockAttributeCatalog, MockProductRepository, MockProductTypeCatalog,
             ports::{
                 AttributeCatalogError, AttributeValueRejection, ProductRepositoryError,
-                ValidatedAttributeValue,
+                ProductTypeSnapshot, ProductTypeStatus, ValidatedAttributeValue,
             },
         },
-        shared::kernel::AttributeId,
+        shared::kernel::{AttributeId, ProductTypeId},
     };
+
+    fn active_product_type_catalog(attribute_ids: Vec<AttributeId>) -> MockProductTypeCatalog {
+        let mut catalog = MockProductTypeCatalog::new();
+        catalog.expect_product_type_snapshot().times(1).returning(
+            move |_| {
+                Ok(Some(ProductTypeSnapshot {
+                    status: ProductTypeStatus::Active,
+                    attribute_ids: attribute_ids.clone(),
+                }))
+            },
+        );
+        catalog
+    }
 
     fn command(attribute_values: Vec<ProductAttributeValueInput>) -> CreateProductCommand {
         CreateProductCommand {
@@ -134,6 +181,7 @@ mod tests {
             title_en: "Smartphone".to_owned(),
             slug: "smartphone".to_owned(),
             description: None,
+            product_type_id: ProductTypeId::new(),
             category_id: None,
             price_minor: 0,
             currency: "IRR".to_owned(),
@@ -154,7 +202,11 @@ mod tests {
             Ok(())
         });
 
-        let use_case = CreateProduct::new(Arc::new(repository), Arc::new(attribute_catalog));
+        let use_case = CreateProduct::new(
+            Arc::new(repository),
+            Arc::new(attribute_catalog),
+            Arc::new(active_product_type_catalog(Vec::new())),
+        );
 
         let result = use_case.execute(command(Vec::new())).await;
 
@@ -187,7 +239,11 @@ mod tests {
             Ok(())
         });
 
-        let use_case = CreateProduct::new(Arc::new(repository), Arc::new(attribute_catalog));
+        let use_case = CreateProduct::new(
+            Arc::new(repository),
+            Arc::new(attribute_catalog),
+            Arc::new(active_product_type_catalog(vec![attribute_id])),
+        );
 
         let result = use_case
             .execute(command(vec![ProductAttributeValueInput::with_value(
@@ -209,7 +265,11 @@ mod tests {
             .times(1)
             .returning(|_| Ok(vec![Err(AttributeValueRejection::AttributeNotFound)]));
 
-        let use_case = CreateProduct::new(Arc::new(repository), Arc::new(attribute_catalog));
+        let use_case = CreateProduct::new(
+            Arc::new(repository),
+            Arc::new(attribute_catalog),
+            Arc::new(active_product_type_catalog(vec![attribute_id])),
+        );
 
         let attribute_id = AttributeId::new();
         let result = use_case
@@ -268,7 +328,14 @@ mod tests {
                 Ok(())
             });
 
-        let use_case = CreateProduct::new(Arc::new(repository), Arc::new(attribute_catalog));
+        let use_case = CreateProduct::new(
+            Arc::new(repository),
+            Arc::new(attribute_catalog),
+            Arc::new(active_product_type_catalog(vec![
+                first_attribute_id,
+                second_attribute_id,
+            ])),
+        );
         let result = use_case
             .execute(command(vec![
                 ProductAttributeValueInput::with_value(first_attribute_id, "18"),
@@ -284,7 +351,11 @@ mod tests {
         let id = AttributeId::new();
         let repository = MockProductRepository::new();
         let catalog = MockAttributeCatalog::new();
-        let use_case = CreateProduct::new(Arc::new(repository), Arc::new(catalog));
+        let use_case = CreateProduct::new(
+            Arc::new(repository),
+            Arc::new(catalog),
+            Arc::new(active_product_type_catalog(vec![id])),
+        );
 
         let result = use_case
             .execute(command(vec![
@@ -315,10 +386,16 @@ mod tests {
             });
         repository.expect_insert().times(0);
 
-        let use_case = CreateProduct::new(Arc::new(repository), Arc::new(catalog));
+        let attribute_id = AttributeId::new();
+
+        let use_case = CreateProduct::new(
+            Arc::new(repository),
+            Arc::new(catalog),
+            Arc::new(active_product_type_catalog(vec![attribute_id])),
+        );
         let result = use_case
             .execute(command(vec![ProductAttributeValueInput::with_value(
-                AttributeId::new(),
+                attribute_id,
                 "text",
             )]))
             .await;
@@ -341,10 +418,95 @@ mod tests {
             .times(1)
             .returning(|_| Err(ProductRepositoryError::DuplicateSlug));
 
-        let use_case = CreateProduct::new(Arc::new(repository), Arc::new(attribute_catalog));
+        let use_case = CreateProduct::new(
+            Arc::new(repository),
+            Arc::new(attribute_catalog),
+            Arc::new(active_product_type_catalog(Vec::new())),
+        );
 
         let result = use_case.execute(command(Vec::new())).await;
 
         assert!(matches!(result, Err(CreateProductError::DuplicateSlug)));
     }
+    #[tokio::test]
+    async fn should_return_product_type_not_found_when_type_does_not_exist() {
+        let repository = MockProductRepository::new();
+        let attribute_catalog = MockAttributeCatalog::new();
+
+        let mut product_type_catalog = MockProductTypeCatalog::new();
+        product_type_catalog
+            .expect_product_type_snapshot()
+            .times(1)
+            .returning(|_| Ok(None));
+
+        let use_case = CreateProduct::new(
+            Arc::new(repository),
+            Arc::new(attribute_catalog),
+            Arc::new(product_type_catalog),
+        );
+
+        let result = use_case.execute(command(Vec::new())).await;
+
+        assert!(matches!(
+            result,
+            Err(CreateProductError::ProductTypeNotFound)
+        ));
+    }
+
+    #[tokio::test]
+    async fn should_return_product_type_not_active_when_type_is_a_draft() {
+        let repository = MockProductRepository::new();
+        let attribute_catalog = MockAttributeCatalog::new();
+
+        let mut product_type_catalog = MockProductTypeCatalog::new();
+        product_type_catalog
+            .expect_product_type_snapshot()
+            .times(1)
+            .returning(|_| {
+                Ok(Some(ProductTypeSnapshot {
+                    status: ProductTypeStatus::Draft,
+                    attribute_ids: Vec::new(),
+                }))
+            });
+
+        let use_case = CreateProduct::new(
+            Arc::new(repository),
+            Arc::new(attribute_catalog),
+            Arc::new(product_type_catalog),
+        );
+
+        let result = use_case.execute(command(Vec::new())).await;
+
+        assert!(matches!(
+            result,
+            Err(CreateProductError::ProductTypeNotActive)
+        ));
+    }
+
+    #[tokio::test]
+    async fn should_reject_attribute_not_linked_to_product_type() {
+        let repository = MockProductRepository::new();
+        let attribute_catalog = MockAttributeCatalog::new();
+
+        let use_case = CreateProduct::new(
+            Arc::new(repository),
+            Arc::new(attribute_catalog),
+            Arc::new(active_product_type_catalog(Vec::new())),
+        );
+
+        let result = use_case
+            .execute(command(vec![ProductAttributeValueInput::with_value(
+                AttributeId::new(),
+                "18 months warranty",
+            )]))
+            .await;
+
+        assert!(matches!(
+            result,
+            Err(CreateProductError::AttributeValue(
+                ProductAttributeValueValidationError::AttributeNotAllowedForProductType
+            ))
+        ));
+    }
+
 }

@@ -178,7 +178,7 @@ mod tests {
         },
         category::{application::MockCategoryRepository, state::CategoryState},
         product::{
-            application::{MockProductRepository, ports::MockAttributeCatalog},
+            application::{MockProductRepository, MockProductTypeCatalog, ports::MockAttributeCatalog},
             state::ProductState,
         },
         product_type::{
@@ -206,6 +206,7 @@ mod tests {
             ProductState::new(
                 Arc::new(MockProductRepository::new()),
                 Arc::new(MockAttributeCatalog::new()),
+                Arc::new(MockProductTypeCatalog::new()),
             ),
             ProductTypeState::new(
                 Arc::new(MockProductTypeRepository::new()),

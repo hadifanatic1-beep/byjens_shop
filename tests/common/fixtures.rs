@@ -94,6 +94,7 @@ pub struct ProductFixtures<'a> {
     pool: DbPool,
     created_product_ids: Vec<ProductId>,
     created_attribute_ids: Vec<AttributeId>,
+    created_product_type_ids: Vec<ProductTypeId>,
 }
 
 #[allow(dead_code)]
@@ -109,6 +110,7 @@ impl<'a> ProductFixtures<'a> {
             pool,
             created_product_ids: Vec::new(),
             created_attribute_ids: Vec::new(),
+            created_product_type_ids: Vec::new(),
         }
     }
 
@@ -122,12 +124,19 @@ impl<'a> ProductFixtures<'a> {
     ) -> TestResult<Product> {
         let unique_id = Uuid::new_v4().simple().to_string();
 
+        let attribute_ids: Vec<AttributeId> = attribute_values
+            .iter()
+            .map(|value| value.attribute_id())
+            .collect();
+        let product_type_id = self.create_active_product_type(&attribute_ids).await?;
+
         let mut product = Product::create(
             ProductId::new(),
             format!("محصول آزمایشی {unique_id}"),
             format!("Test Product {unique_id}"),
             format!("test-product-{unique_id}"),
             Some("Product created for integration testing".to_string()),
+            product_type_id,
             Utc::now(),
         )?;
 
@@ -205,11 +214,73 @@ impl<'a> ProductFixtures<'a> {
         Ok((attribute, option_id))
     }
 
+    /// Creates an active product type with the given attributes
+    /// linked, so fixture products can carry values for them.
+    pub async fn create_active_product_type(
+        &mut self,
+        attribute_ids: &[AttributeId],
+    ) -> TestResult<ProductTypeId> {
+        let product_type_repository = PostgresProductTypeRepository::new(self.pool.clone());
+        let unique_id = Uuid::new_v4().simple().to_string();
+        let now = Utc::now();
+
+        let product_type = ProductType::create(
+            ProductTypeId::new(),
+            ProductTypeCode::new(format!("test-type-{unique_id}"))?,
+            ProductTypeTitleFa::new("نوع آزمایشی")?,
+            ProductTypeTitleEn::new("Test Type")?,
+            None,
+            now,
+        )?;
+
+        let product_type_id = product_type.id();
+
+        product_type_repository.insert(product_type).await?;
+        self.created_product_type_ids.push(product_type_id);
+
+        let mut product_type = product_type_repository
+            .find_by_id(product_type_id)
+            .await?
+            .ok_or("Product type should exist after insert")?;
+
+        let expected_updated_at = product_type.updated_at();
+        product_type.activate(Utc::now())?;
+        product_type_repository
+            .update(product_type, expected_updated_at)
+            .await?;
+
+        for attribute_id in attribute_ids {
+            product_type_repository
+                .attach_attribute(product_type_id, *attribute_id)
+                .await?;
+        }
+
+        Ok(product_type_id)
+    }
+
+    pub async fn create_product_type_id(&mut self) -> TestResult<ProductTypeId> {
+        self.create_active_product_type(&[]).await
+    }
+
     pub async fn cleanup(self) -> TestResult<()> {
         for product_id in &self.created_product_ids {
             match self.product_repository.delete(*product_id).await {
                 Ok(()) | Err(ProductRepositoryError::NotFound) => {}
                 Err(error) => return Err(error.into()),
+            }
+        }
+
+        // Product types created for the fixture products. Linked
+        // attribute rows are removed by the CASCADE foreign key, and
+        // the products referencing each type are already deleted.
+        if !self.created_product_type_ids.is_empty() {
+            let mut connection = self.pool.get().await?;
+
+            for product_type_id in &self.created_product_type_ids {
+                sql_query("DELETE FROM product_types WHERE id = $1")
+                    .bind::<sql_types::Uuid, _>(product_type_id.value())
+                    .execute(&mut connection)
+                    .await?;
             }
         }
 
