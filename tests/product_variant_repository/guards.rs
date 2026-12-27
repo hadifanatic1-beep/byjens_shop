@@ -272,7 +272,9 @@ async fn should_lock_product_price_stock_currency_while_variable() {
 
     // Non-pricing changes still work while Variable.
     let mut retitled = product.clone();
-    retitled.change_title_en("Still Variable").expect("valid title");
+    retitled
+        .change_title_en("Still Variable")
+        .expect("valid title");
 
     world
         .product_repository
@@ -310,10 +312,7 @@ async fn should_reject_product_level_axis_values_while_variable() {
         .expect("insert variant");
 
     let mut with_axis_value = product.clone();
-    with_axis_value.set_attribute_value(ProductAttributeValue::with_option(
-        color.id(),
-        options[1],
-    ));
+    with_axis_value.set_attribute_value(ProductAttributeValue::with_option(color.id(), options[1]));
 
     let result = world
         .product_repository

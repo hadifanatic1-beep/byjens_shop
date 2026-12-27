@@ -1,15 +1,10 @@
 use std::sync::Arc;
 
-use byjens_shop::features::product::{
-    application::ports::{
-        ProductRepository, ProductVariantRepository, ProductVariantRepositoryError,
-    },
+use byjens_shop::features::product::application::ports::{
+    ProductRepository, ProductVariantRepository, ProductVariantRepositoryError,
 };
 
-use crate::{
-    common::database,
-    product_variant_repository::world::VariantWorld,
-};
+use crate::{common::database, product_variant_repository::world::VariantWorld};
 
 #[tokio::test]
 async fn should_insert_find_and_list_variant() {
@@ -322,12 +317,11 @@ async fn should_update_variant_with_optimistic_locking() {
     let mut updated = variant.clone();
     updated.change_price(250).expect("valid price");
     updated.change_stock_quantity(9).expect("valid stock");
-    updated.change_sku(Some("UPD-2".to_owned())).expect("valid sku");
+    updated
+        .change_sku(Some("UPD-2".to_owned()))
+        .expect("valid sku");
 
-    let saved = repository
-        .update(updated)
-        .await
-        .expect("update variant");
+    let saved = repository.update(updated).await.expect("update variant");
 
     assert_eq!(saved.price_minor(), 250);
     assert_eq!(saved.stock_quantity(), 9);
@@ -431,14 +425,7 @@ async fn should_delete_variant_and_return_product_to_simple() {
 
     let repository = world.variant_repository();
 
-    let variant = VariantWorld::variant(
-        product.id(),
-        vec![(color.id(), options[0])],
-        None,
-        100,
-        0,
-    )
-    .expect("variant");
+    let variant = VariantWorld::variant(product.id(), vec![(color.id(), options[0])], None, 100, 0)
 
     repository
         .insert(variant.clone(), Arc::clone(&world.type_catalog))
@@ -507,14 +494,8 @@ async fn should_cascade_variants_on_product_delete() {
 
     let repository = world.variant_repository();
 
-    let variant = VariantWorld::variant(
-        product.id(),
-        vec![(color.id(), options[0])],
-        None,
-        100,
-        1,
-    )
-    .expect("variant");
+    let variant = VariantWorld::variant(product.id(), vec![(color.id(), options[0])], None, 100, 1)
+        .expect("variant");
 
     repository
         .insert(variant.clone(), Arc::clone(&world.type_catalog))

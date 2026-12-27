@@ -28,7 +28,9 @@ use byjens_shop::{
         },
         product_type::{
             application::ports::{ProductTypeRepository, ProductVariantCatalog},
-            domain::{ProductType, ProductTypeCode, ProductTypeId, ProductTypeTitleEn, ProductTypeTitleFa},
+            domain::{
+                ProductType, ProductTypeCode, ProductTypeId, ProductTypeTitleEn, ProductTypeTitleFa,
+            },
             infrastructure::persistence::{
                 PostgresProductTypeReadRepository, PostgresProductTypeRepository,
             },
@@ -83,7 +85,9 @@ impl VariantWorld {
 
     /// Creates an active select attribute with three options
     /// (red/green/blue) and returns it with the option ids.
-    pub async fn create_select_attribute(&mut self) -> TestResult<(Attribute, Vec<AttributeOptionId>)> {
+    pub async fn create_select_attribute(
+        &mut self,
+    ) -> TestResult<(Attribute, Vec<AttributeOptionId>)> {
         let unique_id = Uuid::new_v4().simple().to_string();
         let now = Utc::now();
 
@@ -184,10 +188,7 @@ impl VariantWorld {
         Ok(product_type)
     }
 
-    pub async fn archive_product_type(
-        &self,
-        product_type_id: ProductTypeId,
-    ) -> TestResult<()> {
+    pub async fn archive_product_type(&self, product_type_id: ProductTypeId) -> TestResult<()> {
         let mut product_type = self
             .product_type_repository
             .find_by_id(product_type_id)
@@ -222,9 +223,8 @@ impl VariantWorld {
         )?;
 
         if let Some((attribute_id, option_id)) = axis_value {
-            product.add_attribute_value(ProductAttributeValue::with_option(
-                attribute_id, option_id,
-            ))?;
+            product
+                .add_attribute_value(ProductAttributeValue::with_option(attribute_id, option_id))?;
         }
 
         self.product_repository.insert(product.clone()).await?;

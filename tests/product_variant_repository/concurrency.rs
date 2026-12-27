@@ -106,7 +106,10 @@ async fn concurrent_same_combination_exactly_one_wins() {
     };
 
     assert!(
-        matches!(loser, Err(ProductVariantRepositoryError::DuplicateCombination)),
+        matches!(
+            loser,
+            Err(ProductVariantRepositoryError::DuplicateCombination)
+        ),
         "loser should get DuplicateCombination, got {loser:?}"
     );
 
@@ -148,9 +151,8 @@ async fn concurrent_create_vs_archive() {
         .expect("variant");
     let variant_id = variant.id();
 
-    let (create_result, archive_result) = tokio::join!(
-        variant_repo.insert(variant, catalog),
-        async move {
+    let (create_result, archive_result) =
+        tokio::join!(variant_repo.insert(variant, catalog), async move {
             let mut loaded = type_repo
                 .find_by_id(type_id)
                 .await
@@ -159,8 +161,7 @@ async fn concurrent_create_vs_archive() {
             let expected = loaded.updated_at();
             loaded.archive(Utc::now()).expect("archive");
             type_repo.update(loaded.clone(), expected).await
-        },
-    );
+        },);
 
     archive_result.expect("archive should succeed in either serialization");
 
@@ -244,7 +245,10 @@ async fn concurrent_create_vs_axis_detach() {
 
     if create_result.is_ok() {
         assert!(
-            matches!(detach_result, Err(ProductTypeRepositoryError::ProductTypeHasVariants)),
+            matches!(
+                detach_result,
+                Err(ProductTypeRepositoryError::ProductTypeHasVariants)
+            ),
             "detach after create must fail ProductTypeHasVariants, got {detach_result:?}"
         );
         assert!(
@@ -311,9 +315,8 @@ async fn concurrent_last_delete_vs_price_update() {
     let currency = product.currency().to_owned();
     let axis_id = color.id();
 
-    let (delete_result, update_result) = tokio::join!(
-        delete_repo.delete(product_id, variant_id),
-        async move {
+    let (delete_result, update_result) =
+        tokio::join!(delete_repo.delete(product_id, variant_id), async move {
             let mut loaded = product_repo
                 .find_by_id(product_id)
                 .await
@@ -321,8 +324,7 @@ async fn concurrent_last_delete_vs_price_update() {
                 .expect("product should exist");
             loaded.change_price(4242, currency).expect("valid price");
             product_repo.update(loaded, &[axis_id]).await
-        },
-    );
+        },);
 
     delete_result.expect("delete should succeed in either serialization");
 
@@ -536,9 +538,8 @@ async fn concurrent_axis_value_set_vs_first_create() {
     let variant = VariantWorld::variant(product.id(), vec![(color.id(), options[0])], None, 100, 1)
         .expect("variant");
 
-    let (create_result, set_result) = tokio::join!(
-        variant_repo.insert(variant, catalog),
-        async move {
+    let (create_result, set_result) =
+        tokio::join!(variant_repo.insert(variant, catalog), async move {
             let mut loaded = product_repo
                 .find_by_id(product_id)
                 .await
@@ -546,8 +547,7 @@ async fn concurrent_axis_value_set_vs_first_create() {
                 .expect("product should exist");
             loaded.set_attribute_value(ProductAttributeValue::with_option(axis_id, axis_option));
             product_repo.update(loaded, &[axis_id]).await
-        },
-    );
+        },);
 
     let successes = [create_result.is_ok(), set_result.is_ok()]
         .iter()
@@ -594,8 +594,9 @@ async fn concurrent_delete_and_create_another_variant() {
         .expect("product");
 
     let repository = world.variant_repository();
-    let existing = VariantWorld::variant(product.id(), vec![(color.id(), options[0])], None, 100, 1)
-        .expect("existing variant");
+    let existing =
+        VariantWorld::variant(product.id(), vec![(color.id(), options[0])], None, 100, 1)
+            .expect("existing variant");
 
     repository
         .insert(existing.clone(), Arc::clone(&world.type_catalog))
@@ -673,7 +674,10 @@ async fn concurrent_attach_axis_vs_first_create() {
 
     if create_result.is_ok() {
         assert!(
-            matches!(attach_result, Err(ProductTypeRepositoryError::ProductTypeHasVariants)),
+            matches!(
+                attach_result,
+                Err(ProductTypeRepositoryError::ProductTypeHasVariants)
+            ),
             "attach after create must fail ProductTypeHasVariants, got {attach_result:?}"
         );
     } else {
