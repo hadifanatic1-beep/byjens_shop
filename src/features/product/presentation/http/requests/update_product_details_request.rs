@@ -33,9 +33,9 @@ impl From<(Uuid, UpdateProductDetailsRequest)> for UpdateProductDetailsCommand {
             description: FieldPatch::from(request.description),
             categories: match request.categories {
                 OptionalField::Missing => FieldPatch::Unchanged,
-                OptionalField::Value(ids) => FieldPatch::Set(
-                    ids.into_iter().map(CategoryId::from_uuid).collect(),
-                ),
+                OptionalField::Value(ids) => {
+                    FieldPatch::Set(ids.into_iter().map(CategoryId::from_uuid).collect())
+                }
             },
             price_minor: request.price_minor.into_option(),
             currency: request.currency.into_option(),

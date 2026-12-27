@@ -378,11 +378,8 @@ async fn should_not_change_memberships_when_product_type_attributes_change() {
     let category_repository = PostgresCategoryRepository::new(pool.clone());
     let attribute_repository = PostgresAttributeRepository::new(pool.clone());
     let product_type_repository = PostgresProductTypeRepository::new(pool.clone());
-    let mut fixtures = ProductFixtures::new(
-        &product_repository,
-        &attribute_repository,
-        pool.clone(),
-    );
+    let mut fixtures =
+        ProductFixtures::new(&product_repository, &attribute_repository, pool.clone());
 
     let first_attribute = fixtures
         .create_text_attribute()
@@ -399,8 +396,7 @@ async fn should_not_change_memberships_when_product_type_attributes_change() {
         .expect("Failed to create product type");
 
     let category = create_category(&category_repository, None).await;
-    let product =
-        insert_product(&product_repository, product_type_id, vec![category.id()]).await;
+    let product = insert_product(&product_repository, product_type_id, vec![category.id()]).await;
 
     // The product type's links evolve: detach one, attach another.
     product_type_repository

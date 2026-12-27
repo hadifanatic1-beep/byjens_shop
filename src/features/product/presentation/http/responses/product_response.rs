@@ -33,11 +33,7 @@ impl From<ProductDetails> for ProductResponse {
             title_en: product.title_en.as_str().to_owned(),
             slug: product.slug.as_str().to_owned(),
             description: product.description.clone(),
-            category_ids: product
-                .category_ids
-                .iter()
-                .map(|id| id.value())
-                .collect(),
+            category_ids: product.category_ids.iter().map(|id| id.value()).collect(),
             product_type_id: product.product_type_id.value(),
             price_minor: product.price_minor,
             currency: product.currency.clone(),
