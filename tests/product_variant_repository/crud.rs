@@ -426,6 +426,7 @@ async fn should_delete_variant_and_return_product_to_simple() {
     let repository = world.variant_repository();
 
     let variant = VariantWorld::variant(product.id(), vec![(color.id(), options[0])], None, 100, 0)
+        .expect("variant");
 
     repository
         .insert(variant.clone(), Arc::clone(&world.type_catalog))
