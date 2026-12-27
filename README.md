@@ -361,6 +361,18 @@ values for attributes linked to its own type.
 The `code` is unique and must be kebab-case (`^[a-z0-9]+(-[a-z0-9]+)*$`).
 List responses include an `attributes_count` per type.
 
+Linking accepts an optional JSON body, e.g.
+`{"is_required": true, "is_variant_axis": true}` (both flags default to
+`false`; omitting the body preserves the previous behavior). A link with
+`is_required` must have a value on every product creation of that type
+(`422 PRODUCT_REQUIRED_ATTRIBUTES_MISSING`), and removing such a value
+afterwards is rejected (`422 PRODUCT_REQUIRED_ATTRIBUTE_CANNOT_BE_REMOVED`).
+Variant-axis attributes are exempt from the product-level requirement —
+their value belongs to variants created later. Only `select` attributes may
+be variant axes (`422 PRODUCT_TYPE_ATTRIBUTE_NOT_SELECT`), and archived
+attributes cannot be linked (`422 PRODUCT_TYPE_ATTRIBUTE_ARCHIVED`). Both
+flags are included in `GET /product-types/{id}/attributes` responses.
+
 Successful responses (except `/health` and `/ready`) use the envelope
 `{"body": ..., "message": ..., "code": ...}`.
 
