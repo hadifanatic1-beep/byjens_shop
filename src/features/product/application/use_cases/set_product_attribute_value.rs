@@ -150,7 +150,10 @@ mod tests {
         },
         domain::{Product, ProductAttributeValue},
     };
-    use crate::shared::kernel::ProductTypeId;
+    use crate::{
+        features::product::application::use_cases::attribute_value_validation::ProductAttributeValueValidationError,
+        shared::kernel::ProductTypeId,
+    };
 
     fn product() -> Product {
         Product::create(
@@ -350,6 +353,50 @@ mod tests {
         assert!(matches!(
             result,
             Err(SetProductAttributeValueError::ProductNotFound)
+        ));
+    }
+
+    #[tokio::test]
+    async fn should_reject_attribute_not_linked_to_product_type() {
+        let product = product();
+        let product_id = product.id();
+
+        let linked_attribute_id = AttributeId::new();
+        let unlinked_attribute_id = AttributeId::new();
+
+        let mut repository = MockProductRepository::new();
+        repository
+            .expect_find_by_id()
+            .with(eq(product_id))
+            .times(1)
+            .returning(move |_| Ok(Some(product.clone())));
+
+        // The attribute catalog mock deliberately has no expectations:
+        // applicability is decided by the product type links alone, so
+        // the catalog must not be consulted for an unlinked attribute,
+        // and the repository update must not happen either.
+        let attribute_catalog = MockAttributeCatalog::new();
+
+        let use_case = SetProductAttributeValue::new(
+            Arc::new(repository),
+            Arc::new(attribute_catalog),
+            Arc::new(active_product_type_catalog(vec![linked_attribute_id])),
+        );
+
+        let result = use_case
+            .execute(SetProductAttributeValueCommand {
+                product_id,
+                attribute_id: unlinked_attribute_id,
+                option_id: None,
+                value: Some("18 months warranty".to_owned()),
+            })
+            .await;
+
+        assert!(matches!(
+            result,
+            Err(SetProductAttributeValueError::AttributeValue(
+                ProductAttributeValueValidationError::AttributeNotAllowedForProductType
+            ))
         ));
     }
 

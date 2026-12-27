@@ -9,7 +9,7 @@ use crate::{
             ProductTitleFa,
         },
         infrastructure::persistence::models::{
-            ProductAttributeValueRow, ProductImageRow, ProductRow,
+            ProductAttributeValueRow, ProductCategoryRow, ProductImageRow, ProductRow,
         },
     },
     shared::kernel::{AttributeId, AttributeOptionId, CategoryId, ProductTypeId},
@@ -55,6 +55,7 @@ pub fn map_product_image_rows(
 
 pub fn map_product_row(
     row: ProductRow,
+    categories: Vec<CategoryId>,
     attribute_values: Vec<ProductAttributeValue>,
     images: Vec<ProductImage>,
 ) -> Result<Product, ProductRepositoryError> {
@@ -84,7 +85,7 @@ pub fn map_product_row(
         title_en,
         slug,
         row.description,
-        row.category_id.map(CategoryId::from_uuid),
+        categories,
         ProductTypeId::from_uuid(row.product_type_id),
         row.price_minor,
         row.currency,
@@ -98,6 +99,7 @@ pub fn map_product_row(
 
 pub fn map_product_rows(
     rows: Vec<ProductRow>,
+    category_rows: Vec<ProductCategoryRow>,
     attribute_value_rows: Vec<ProductAttributeValueRow>,
     image_rows: Vec<ProductImageRow>,
 ) -> Result<Vec<Product>, ProductRepositoryError> {
@@ -111,6 +113,17 @@ pub fn map_product_rows(
             .entry(product_id)
             .or_default()
             .push(value);
+    }
+
+    // Rows arrive ordered by (product, created_at, category), so
+    // pushing preserves each product's membership order.
+    let mut categories_by_product_id: HashMap<uuid::Uuid, Vec<CategoryId>> = HashMap::new();
+
+    for row in category_rows {
+        categories_by_product_id
+            .entry(row.product_id)
+            .or_default()
+            .push(CategoryId::from_uuid(row.category_id));
     }
 
     let mut images_by_product_id: HashMap<uuid::Uuid, Vec<ProductImage>> = HashMap::new();
@@ -128,9 +141,10 @@ pub fn map_product_rows(
     rows.into_iter()
         .map(|row| {
             let attribute_values = values_by_product_id.remove(&row.id).unwrap_or_default();
+            let categories = categories_by_product_id.remove(&row.id).unwrap_or_default();
             let images = images_by_product_id.remove(&row.id).unwrap_or_default();
 
-            map_product_row(row, attribute_values, images)
+            map_product_row(row, categories, attribute_values, images)
         })
         .collect()
 }

@@ -23,7 +23,7 @@ pub struct Product {
     title_en: ProductTitleEn,
     slug: ProductSlug,
     description: Option<String>,
-    category_id: Option<CategoryId>,
+    categories: Vec<CategoryId>,
     product_type_id: ProductTypeId,
     price_minor: i64,
     currency: String,
@@ -51,7 +51,7 @@ impl Product {
             title_en: ProductTitleEn::new(title_en)?,
             slug: ProductSlug::new(slug)?,
             description: Self::normalize_description(description)?,
-            category_id: None,
+            categories: Vec::new(),
             product_type_id,
             price_minor: 0,
             currency: PRODUCT_DEFAULT_CURRENCY.to_owned(),
@@ -73,7 +73,7 @@ impl Product {
         title_en: ProductTitleEn,
         slug: ProductSlug,
         description: Option<String>,
-        category_id: Option<CategoryId>,
+        categories: Vec<CategoryId>,
         product_type_id: ProductTypeId,
         price_minor: i64,
         currency: String,
@@ -89,7 +89,7 @@ impl Product {
             title_en,
             slug,
             description,
-            category_id,
+            categories,
             product_type_id,
             price_minor,
             currency,
@@ -133,8 +133,15 @@ impl Product {
         Ok(())
     }
 
-    pub fn category_id(&self) -> Option<CategoryId> {
-        self.category_id
+    /// The categories this product belongs to, in membership order.
+    /// Membership is exact: belonging to a category never implies
+    /// membership of its parent (or children).
+    pub fn category_ids(&self) -> &[CategoryId] {
+        &self.categories
+    }
+
+    pub fn has_category(&self, category_id: CategoryId) -> bool {
+        self.categories.contains(&category_id)
     }
 
     /// The product type this product belongs to. It is fixed at
@@ -143,8 +150,15 @@ impl Product {
         self.product_type_id
     }
 
-    pub fn change_category(&mut self, category_id: Option<CategoryId>) {
-        self.category_id = category_id;
+    /// Replaces the product's category memberships wholesale.
+    /// Duplicates are dropped, preserving first-seen order; an
+    /// empty list clears all memberships.
+    pub fn set_categories(&mut self, categories: Vec<CategoryId>) {
+        let mut seen = HashSet::new();
+        self.categories = categories
+            .into_iter()
+            .filter(|category_id| seen.insert(*category_id))
+            .collect();
     }
 
     pub fn price_minor(&self) -> i64 {

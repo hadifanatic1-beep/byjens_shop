@@ -58,8 +58,8 @@ impl UpdateProductDetails {
             product.change_description(description)?;
         }
 
-        if let Some(category) = command.category.into_change() {
-            product.change_category(category.flatten());
+        if let Some(categories) = command.categories.into_change() {
+            product.set_categories(categories.unwrap_or_default());
         }
 
         if command.price_minor.is_some() || command.currency.is_some() {
@@ -111,9 +111,9 @@ pub struct UpdateProductDetailsCommand {
     pub title_en: Option<String>,
     pub slug: Option<String>,
     pub description: FieldPatch<String>,
-    /// `Unchanged`: keep the category. `Clear`: remove it.
-    /// `Set(Some(id))`: move the product to that category.
-    pub category: FieldPatch<Option<CategoryId>>,
+    /// `Unchanged`: keep the current memberships. `Clear`: remove
+    /// all memberships. `Set(ids)`: replace memberships exactly.
+    pub categories: FieldPatch<Vec<CategoryId>>,
     pub price_minor: Option<i64>,
     pub currency: Option<String>,
     pub stock_quantity: Option<i64>,
@@ -176,7 +176,7 @@ mod tests {
             title_en: None,
             slug: None,
             description: FieldPatch::Unchanged,
-            category: FieldPatch::Unchanged,
+            categories: FieldPatch::Unchanged,
             price_minor: None,
             currency: None,
             stock_quantity: None,

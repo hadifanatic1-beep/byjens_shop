@@ -234,7 +234,8 @@ fn should_set_category_price_stock_and_images() {
     .unwrap();
 
     let category_id = CategoryId::new();
-    product.change_category(Some(category_id));
+    let other_category_id = CategoryId::new();
+    product.set_categories(vec![category_id, other_category_id, category_id]);
     product.change_price(12_990_000, "irr").unwrap();
     product.change_stock_quantity(25).unwrap();
     product
@@ -243,7 +244,10 @@ fn should_set_category_price_stock_and_images() {
         ])
         .unwrap();
 
-    assert_eq!(product.category_id(), Some(category_id));
+    // Duplicates are dropped, first-seen order is preserved.
+    assert_eq!(product.category_ids(), [category_id, other_category_id]);
+    assert!(product.has_category(category_id));
+    assert!(!product.has_category(CategoryId::new()));
     assert_eq!(product.price_minor(), 12_990_000);
     assert_eq!(product.currency(), "IRR");
     assert_eq!(product.stock_quantity(), 25);
