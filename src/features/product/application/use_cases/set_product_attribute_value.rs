@@ -61,6 +61,13 @@ impl SetProductAttributeValue {
             return Err(SetProductAttributeValueError::ProductTypeNotActive);
         }
 
+        let variant_axis_ids: Vec<AttributeId> = snapshot
+            .attributes
+            .iter()
+            .filter(|link| link.is_variant_axis)
+            .map(|link| link.attribute_id)
+            .collect();
+
         let allowed_attribute_ids: HashSet<AttributeId> = snapshot
             .attributes
             .into_iter()
@@ -80,10 +87,13 @@ impl SetProductAttributeValue {
 
         let updated = self
             .repository
-            .update(product, &[])
+            .update(product, &variant_axis_ids)
             .await
             .map_err(|error| match error {
                 ProductRepositoryError::NotFound => SetProductAttributeValueError::ProductNotFound,
+                ProductRepositoryError::ProductIsVariable => {
+                    SetProductAttributeValueError::ProductIsVariable
+                }
                 ProductRepositoryError::Conflict => {
                     SetProductAttributeValueError::ConcurrentModification
                 }
@@ -116,6 +126,9 @@ pub enum SetProductAttributeValueError {
 
     #[error("Product type is not active")]
     ProductTypeNotActive,
+
+    #[error("Product has variants; its axis values are managed by its variants")]
+    ProductIsVariable,
 
     #[error("Unexpected error while loading product type")]
     UnexpectedProductTypeCatalog(#[source] ProductTypeCatalogError),

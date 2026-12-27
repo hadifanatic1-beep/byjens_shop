@@ -113,6 +113,20 @@ impl From<UpdateProductDetailsError> for ApiError {
                 Self::conflict("PRODUCT_SLUG_ALREADY_EXISTS", "Product slug already exists")
             }
 
+            UpdateProductDetailsError::ProductIsVariable => Self::unprocessable_entity(
+                "PRODUCT_IS_VARIABLE",
+                "Product has variants; product-level price, stock, currency, and axis values are locked",
+            ),
+
+            UpdateProductDetailsError::ProductTypeNotFound => Self::unprocessable_entity(
+                "PRODUCT_TYPE_NOT_FOUND",
+                "Product type was not found",
+            ),
+
+            UpdateProductDetailsError::UnexpectedProductTypeCatalog(source) => {
+                Self::internal_server_error().with_internal_detail(source.to_string())
+            }
+
             UpdateProductDetailsError::CategoryNotFound => Self::unprocessable_entity(
                 "PRODUCT_CATEGORY_NOT_FOUND",
                 "Product category was not found",
@@ -231,6 +245,11 @@ impl From<SetProductAttributeValueError> for ApiError {
                 Self::unprocessable_entity("PRODUCT_TYPE_NOT_FOUND", "Product type was not found")
             }
 
+            SetProductAttributeValueError::ProductIsVariable => Self::unprocessable_entity(
+                "PRODUCT_IS_VARIABLE",
+                "Product has variants; its axis values are managed by its variants",
+            ),
+
             SetProductAttributeValueError::ProductTypeNotActive => {
                 Self::unprocessable_entity("PRODUCT_TYPE_NOT_ACTIVE", "Product type is not active")
             }
@@ -262,6 +281,11 @@ impl From<RemoveProductAttributeValueError> for ApiError {
             RemoveProductAttributeValueError::ConcurrentModification => Self::conflict(
                 "PRODUCT_CONCURRENTLY_MODIFIED",
                 "Product was modified concurrently, please retry",
+            ),
+
+            RemoveProductAttributeValueError::ProductIsVariable => Self::unprocessable_entity(
+                "PRODUCT_IS_VARIABLE",
+                "Product has variants; its axis values are managed by its variants",
             ),
 
             RemoveProductAttributeValueError::AttributeValueNotFound => Self::not_found(

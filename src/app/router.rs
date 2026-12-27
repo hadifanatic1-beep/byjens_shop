@@ -200,7 +200,8 @@ mod tests {
         },
         product::{
             application::{
-                MockProductRepository, MockProductTypeCatalog, ports::MockAttributeCatalog,
+                MockProductRepository, MockProductTypeCatalog, MockProductVariantRepository,
+                ports::MockAttributeCatalog,
             },
             state::ProductState,
         },
@@ -234,6 +235,7 @@ mod tests {
             AttributeReaderState::new(Arc::new(PostgresAttributeReadRepository::new(pool))),
             ProductState::new(
                 Arc::new(MockProductRepository::new()),
+                Arc::new(MockProductVariantRepository::new()),
                 Arc::new(MockAttributeCatalog::new()),
                 Arc::new(MockProductTypeCatalog::new()),
             ),
