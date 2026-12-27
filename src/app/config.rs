@@ -2,6 +2,8 @@ use std::net::SocketAddr;
 
 use anyhow::{Context, Result};
 
+use crate::shared::database::DEFAULT_POOL_MAX_SIZE;
+
 pub struct Config {
     pub database_url: String,
     pub server_address: SocketAddr,
@@ -30,7 +32,7 @@ impl Config {
             .ok()
             .filter(|value| !value.trim().is_empty());
 
-        let db_pool_max_size = parse_env_or("DB_POOL_MAX_SIZE", 10usize)?;
+        let db_pool_max_size = parse_env_or("DB_POOL_MAX_SIZE", DEFAULT_POOL_MAX_SIZE)?;
         let request_timeout_secs = parse_env_or("REQUEST_TIMEOUT_SECS", 30u64)?;
 
         let cors_allowed_origins = std::env::var("CORS_ALLOWED_ORIGINS")

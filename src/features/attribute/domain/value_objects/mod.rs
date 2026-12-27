@@ -8,8 +8,6 @@ pub mod attribute_status;
 pub mod attribute_title;
 pub mod attribute_unit;
 
-mod code_rules;
-
 pub use attribute_code::{AttributeCode, AttributeCodeError};
 pub use attribute_data_type::AttributeDataType;
 pub use attribute_id::AttributeId;

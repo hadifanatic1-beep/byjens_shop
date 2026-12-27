@@ -1,11 +1,13 @@
-use super::code_rules::{CodeError, normalize_code};
+use crate::shared::validation::{CodeNormalizationError, normalize_code};
+
+const MAX_CODE_LENGTH: usize = 100;
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct AttributeOptionCode(String);
 
 impl AttributeOptionCode {
     pub fn new(value: impl Into<String>) -> Result<Self, AttributeOptionCodeError> {
-        normalize_code(value)
+        normalize_code(value, MAX_CODE_LENGTH)
             .map(Self)
             .map_err(AttributeOptionCodeError::from)
     }
@@ -27,12 +29,12 @@ pub enum AttributeOptionCodeError {
     InvalidFormat,
 }
 
-impl From<CodeError> for AttributeOptionCodeError {
-    fn from(error: CodeError) -> Self {
+impl From<CodeNormalizationError> for AttributeOptionCodeError {
+    fn from(error: CodeNormalizationError) -> Self {
         match error {
-            CodeError::Empty => Self::Empty,
-            CodeError::TooLong => Self::TooLong,
-            CodeError::InvalidFormat => Self::InvalidFormat,
+            CodeNormalizationError::Empty => Self::Empty,
+            CodeNormalizationError::TooLong => Self::TooLong,
+            CodeNormalizationError::InvalidFormat => Self::InvalidFormat,
         }
     }
 }
