@@ -13,7 +13,10 @@ use byjens_shop::{
                 PostgresCategoryFilterRepository, PostgresCategoryRepository,
             },
         },
-        product_type::infrastructure::persistence::PostgresProductTypeRepository,
+        product_type::{
+            application::ports::ProductTypeRepository,
+            infrastructure::persistence::PostgresProductTypeRepository,
+        },
     },
     shared::kernel::ProductTypeId,
 };
