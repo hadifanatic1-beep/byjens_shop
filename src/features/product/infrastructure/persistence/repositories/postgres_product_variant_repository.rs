@@ -59,7 +59,7 @@ impl ProductVariantRepository for PostgresProductVariantRepository {
     async fn insert(
         &self,
         variant: ProductVariant,
-        guard: &dyn ProductTypeCatalog,
+        guard: &(dyn ProductTypeCatalog + '_),
     ) -> Result<(), ProductVariantRepositoryError> {
         let mut conn = self.pool.get().await.map_err(map_pool_error)?;
 
@@ -394,13 +394,12 @@ impl ProductVariantRepository for PostgresProductVariantRepository {
 async fn load_variant(
     conn: &mut AsyncPgConnection,
     variant_id: Uuid,
-) -> Result<ProductVariant, ProductVariantRepositoryError> {
+) -> Result<ProductVariant, TransactionError> {
     let row = product_variants::table
         .find(variant_id)
         .select(ProductVariantRow::as_select())
         .first::<ProductVariantRow>(conn)
-        .await
-        .map_err(map_variant_diesel_error)?;
+        .await?;
 
     load_variant_row(conn, row).await
 }
@@ -408,14 +407,13 @@ async fn load_variant(
 async fn load_variant_row(
     conn: &mut AsyncPgConnection,
     row: ProductVariantRow,
-) -> Result<ProductVariant, ProductVariantRepositoryError> {
+) -> Result<ProductVariant, TransactionError> {
     let option_rows = variant_attribute_options::table
         .filter(variant_attribute_options::variant_id.eq(row.id))
         .order(variant_attribute_options::attribute_id.asc())
         .select(VariantAttributeOptionRow::as_select())
         .load::<VariantAttributeOptionRow>(conn)
-        .await
-        .map_err(map_variant_diesel_error)?;
+        .await?;
 
     let mut variants = map_product_variant_rows(vec![row], option_rows)?;
     Ok(variants.pop().expect("one variant in, one variant out"))
@@ -424,7 +422,7 @@ async fn load_variant_row(
 async fn load_variant_rows(
     conn: &mut AsyncPgConnection,
     rows: Vec<ProductVariantRow>,
-) -> Result<Vec<ProductVariant>, ProductVariantRepositoryError> {
+) -> Result<Vec<ProductVariant>, TransactionError> {
     if rows.is_empty() {
         return Ok(Vec::new());
     }
@@ -439,8 +437,7 @@ async fn load_variant_rows(
         ))
         .select(VariantAttributeOptionRow::as_select())
         .load::<VariantAttributeOptionRow>(conn)
-        .await
-        .map_err(map_variant_diesel_error)?;
+        .await?;
 
-    map_product_variant_rows(rows, option_rows)
+    Ok(map_product_variant_rows(rows, option_rows)?)
 }

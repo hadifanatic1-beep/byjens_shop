@@ -197,7 +197,7 @@ mod tests {
             .times(1)
             .returning(move |_| Ok(Some(product.clone())));
 
-        repository.expect_update().times(1).returning(|product| {
+        repository.expect_update().times(1).returning(|product, _axis_ids| {
             assert_eq!(product.description(), None);
             Ok(product)
         });
@@ -226,7 +226,7 @@ mod tests {
             .times(1)
             .returning(move |_| Ok(Some(product.clone())));
 
-        repository.expect_update().times(1).returning(|product| {
+        repository.expect_update().times(1).returning(|product, _axis_ids| {
             assert_eq!(product.description(), Some("A smartphone"));
             Ok(product)
         });
@@ -275,7 +275,7 @@ mod tests {
         repository
             .expect_update()
             .times(1)
-            .returning(|_| Err(ProductRepositoryError::Conflict));
+            .returning(|_, _axis_ids| Err(ProductRepositoryError::Conflict));
 
         let use_case =
             UpdateProductDetails::new(Arc::new(repository), Arc::new(MockAttributeCatalog::new()));

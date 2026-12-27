@@ -192,7 +192,7 @@ impl ProductTypeRepository for PostgresProductTypeRepository {
         attribute_id: AttributeId,
         is_required: bool,
         is_variant_axis: bool,
-        guard: &dyn ProductVariantCatalog,
+        guard: &(dyn ProductVariantCatalog + '_),
     ) -> Result<(), ProductTypeRepositoryError> {
         let mut conn = self.pool.get().await.map_err(map_pool_error)?;
 
@@ -242,7 +242,7 @@ impl ProductTypeRepository for PostgresProductTypeRepository {
         &self,
         product_type_id: ProductTypeId,
         attribute_id: AttributeId,
-        guard: &dyn ProductVariantCatalog,
+        guard: &(dyn ProductVariantCatalog + '_),
     ) -> Result<(), ProductTypeRepositoryError> {
         let mut conn = self.pool.get().await.map_err(map_pool_error)?;
 

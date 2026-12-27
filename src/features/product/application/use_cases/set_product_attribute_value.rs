@@ -237,7 +237,7 @@ mod tests {
         repository
             .expect_update()
             .times(1)
-            .returning(move |product| {
+            .returning(move |product, _axis_ids| {
                 assert_eq!(product.attribute_values().len(), 1);
                 assert_eq!(product.attribute_values()[0].option_id(), Some(option_id));
                 Ok(product)
@@ -301,7 +301,7 @@ mod tests {
         repository
             .expect_update()
             .times(1)
-            .returning(move |product| {
+            .returning(move |product, _axis_ids| {
                 assert_eq!(product.attribute_values().len(), 1);
                 assert_eq!(product.attribute_values()[0].option_id(), Some(option_id));
                 Ok(product)
@@ -519,7 +519,7 @@ mod tests {
         repository
             .expect_update()
             .times(1)
-            .returning(|_| Err(ProductRepositoryError::Conflict));
+            .returning(|_, _axis_ids| Err(ProductRepositoryError::Conflict));
 
         let use_case = SetProductAttributeValue::new(
             Arc::new(repository),
@@ -567,7 +567,7 @@ mod tests {
             .times(1)
             .returning(|_| Ok(HashMap::new()));
 
-        repository.expect_update().times(1).returning(|product| {
+        repository.expect_update().times(1).returning(|product, _axis_ids| {
             assert_eq!(product.attribute_values()[0].value(), Some("true"));
             Ok(product)
         });

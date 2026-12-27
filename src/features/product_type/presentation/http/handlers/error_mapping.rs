@@ -56,6 +56,15 @@ impl From<ProductTypeRepositoryError> for ApiError {
                 "Attribute was not found",
             ),
 
+            ProductTypeRepositoryError::ProductTypeArchived => {
+                Self::conflict("PRODUCT_TYPE_ARCHIVED", "Product type is archived")
+            }
+
+            ProductTypeRepositoryError::ProductTypeHasVariants => Self::unprocessable_entity(
+                "PRODUCT_TYPE_HAS_VARIANTS",
+                "Product type has variants; its variant axis configuration cannot change",
+            ),
+
             ProductTypeRepositoryError::Domain(source) => source.into(),
 
             other @ (ProductTypeRepositoryError::InvalidStoredData(_)
