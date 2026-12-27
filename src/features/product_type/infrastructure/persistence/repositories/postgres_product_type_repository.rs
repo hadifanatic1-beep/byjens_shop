@@ -6,7 +6,10 @@ use uuid::Uuid;
 
 use crate::{
     features::product_type::{
-        application::ports::{ProductTypeRepository, ProductTypeRepositoryError},
+        application::{
+            ports::{ProductTypeRepository, ProductTypeRepositoryError},
+            read_models::ProductTypeAttributeLink,
+        },
         domain::{ProductType, ProductTypeCode, ProductTypeError, ProductTypeId},
         infrastructure::persistence::{
             mapping::{
@@ -183,6 +186,8 @@ impl ProductTypeRepository for PostgresProductTypeRepository {
         &self,
         product_type_id: ProductTypeId,
         attribute_id: AttributeId,
+        is_required: bool,
+        is_variant_axis: bool,
     ) -> Result<(), ProductTypeRepositoryError> {
         let mut conn = self.pool.get().await.map_err(map_pool_error)?;
 
@@ -191,6 +196,8 @@ impl ProductTypeRepository for PostgresProductTypeRepository {
                 product_type_attributes::product_type_id.eq(product_type_id.value()),
                 product_type_attributes::attribute_id.eq(attribute_id.value()),
                 product_type_attributes::created_at.eq(Utc::now()),
+                product_type_attributes::is_required.eq(is_required),
+                product_type_attributes::is_variant_axis.eq(is_variant_axis),
             ))
             .execute(&mut conn)
             .await
@@ -222,24 +229,37 @@ impl ProductTypeRepository for PostgresProductTypeRepository {
         Ok(())
     }
 
-    async fn list_attribute_ids(
+    async fn list_attribute_links(
         &self,
         product_type_id: ProductTypeId,
-    ) -> Result<Vec<AttributeId>, ProductTypeRepositoryError> {
+    ) -> Result<Vec<ProductTypeAttributeLink>, ProductTypeRepositoryError> {
         let mut conn = self.pool.get().await.map_err(map_pool_error)?;
 
-        let ids = product_type_attributes::table
+        let rows = product_type_attributes::table
             .filter(product_type_attributes::product_type_id.eq(product_type_id.value()))
             .order((
                 product_type_attributes::created_at.asc(),
                 product_type_attributes::attribute_id.asc(),
             ))
-            .select(product_type_attributes::attribute_id)
-            .load::<Uuid>(&mut conn)
+            .select((
+                product_type_attributes::attribute_id,
+                product_type_attributes::is_required,
+                product_type_attributes::is_variant_axis,
+            ))
+            .load::<(Uuid, bool, bool)>(&mut conn)
             .await
             .map_err(map_diesel_error)?;
 
-        Ok(ids.into_iter().map(AttributeId::from_uuid).collect())
+        Ok(rows
+            .into_iter()
+            .map(
+                |(attribute_id, is_required, is_variant_axis)| ProductTypeAttributeLink {
+                    attribute_id: AttributeId::from_uuid(attribute_id),
+                    is_required,
+                    is_variant_axis,
+                },
+            )
+            .collect())
     }
 }
 

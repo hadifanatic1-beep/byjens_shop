@@ -15,7 +15,7 @@ use crate::{
         application::{
             dtos::ProductTypeListFilter,
             ports::{ProductTypeReadRepository, ProductTypeReadRepositoryError},
-            read_models::{ProductTypeListItem, ProductTypeSnapshot},
+            read_models::{ProductTypeAttributeLink, ProductTypeListItem, ProductTypeSnapshot},
         },
         domain::ProductTypeId,
         infrastructure::persistence::{
@@ -121,22 +121,35 @@ impl PostgresProductTypeReadRepository {
         })
     }
 
-    async fn load_attribute_ids(
+    async fn load_attribute_links(
         conn: &mut AsyncPgConnection,
         product_type_id: ProductTypeId,
-    ) -> Result<Vec<AttributeId>, ProductTypeReadRepositoryError> {
-        let ids = product_type_attributes::table
+    ) -> Result<Vec<ProductTypeAttributeLink>, ProductTypeReadRepositoryError> {
+        let rows = product_type_attributes::table
             .filter(product_type_attributes::product_type_id.eq(product_type_id.value()))
             .order((
                 product_type_attributes::created_at.asc(),
                 product_type_attributes::attribute_id.asc(),
             ))
-            .select(product_type_attributes::attribute_id)
-            .load::<Uuid>(conn)
+            .select((
+                product_type_attributes::attribute_id,
+                product_type_attributes::is_required,
+                product_type_attributes::is_variant_axis,
+            ))
+            .load::<(Uuid, bool, bool)>(conn)
             .await
             .map_err(map_read_storage_error)?;
 
-        Ok(ids.into_iter().map(AttributeId::from_uuid).collect())
+        Ok(rows
+            .into_iter()
+            .map(
+                |(attribute_id, is_required, is_variant_axis)| ProductTypeAttributeLink {
+                    attribute_id: AttributeId::from_uuid(attribute_id),
+                    is_required,
+                    is_variant_axis,
+                },
+            )
+            .collect())
     }
 }
 
@@ -220,12 +233,9 @@ impl ProductTypeReadRepository for PostgresProductTypeReadRepository {
                     ProductTypeReadRepositoryError::InvalidStoredData(error.to_string())
                 })?;
 
-                let attribute_ids = Self::load_attribute_ids(conn, id).await?;
+                let attributes = Self::load_attribute_links(conn, id).await?;
 
-                Ok(Some(ProductTypeSnapshot {
-                    status,
-                    attribute_ids,
-                }))
+                Ok(Some(ProductTypeSnapshot { status, attributes }))
             })
             .await;
 

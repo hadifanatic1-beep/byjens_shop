@@ -44,6 +44,11 @@ impl From<CreateProductError> for ApiError {
                 Self::unprocessable_entity("PRODUCT_TYPE_NOT_ACTIVE", "Product type is not active")
             }
 
+            CreateProductError::RequiredAttributesMissing => Self::unprocessable_entity(
+                "PRODUCT_REQUIRED_ATTRIBUTES_MISSING",
+                "Required attributes are missing for this product type",
+            ),
+
             CreateProductError::UnexpectedProductTypeCatalog(source) => {
                 Self::internal_server_error().with_internal_detail(source.to_string())
             }
@@ -267,6 +272,17 @@ impl From<RemoveProductAttributeValueError> for ApiError {
             RemoveProductAttributeValueError::Domain(source) => source.into(),
 
             RemoveProductAttributeValueError::AttributeDetailsUnavailable(source) => {
+                Self::internal_server_error().with_internal_detail(source.to_string())
+            }
+
+            RemoveProductAttributeValueError::RequiredAttributeCannotBeRemoved => {
+                Self::unprocessable_entity(
+                    "PRODUCT_REQUIRED_ATTRIBUTE_CANNOT_BE_REMOVED",
+                    "Required attributes cannot be removed from a product",
+                )
+            }
+
+            RemoveProductAttributeValueError::UnexpectedProductTypeCatalog(source) => {
                 Self::internal_server_error().with_internal_detail(source.to_string())
             }
 

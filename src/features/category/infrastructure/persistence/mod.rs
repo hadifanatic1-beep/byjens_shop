@@ -2,4 +2,4 @@ mod mapping;
 mod models;
 mod repositories;
 
-pub use repositories::PostgresCategoryRepository;
+pub use repositories::{PostgresCategoryFilterRepository, PostgresCategoryRepository};

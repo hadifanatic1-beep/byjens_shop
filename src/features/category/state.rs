@@ -1,9 +1,11 @@
 use std::sync::Arc;
 
 use crate::features::category::application::{
-    CategoryRepository, CreateCategory, DeleteCategory, GetCategoryAttributes, GetCategoryById,
-    GetCategoryBySlug, GetCategoryChildren, GetCategorySubtree, GetCategoryTree, GetRootCategories,
-    MoveCategoryToParent, ProductTypeCatalog, ReorderCategory, UpdateCategoryDetails,
+    AttributeCatalog, CategoryFilterRepository, CategoryRepository, CreateCategory, DeleteCategory,
+    GetCategoryAttributes, GetCategoryById, GetCategoryBySlug, GetCategoryChildren,
+    GetCategorySubtree, GetCategoryTree, GetRootCategories, MoveCategoryToParent,
+    ProductTypeCatalog, RemoveCategoryFilter, ReorderCategory, SeedCategoryFiltersFromProductType,
+    SetCategoryFilters, UpdateCategoryDetails,
 };
 
 #[derive(Clone)]
@@ -19,13 +21,18 @@ pub struct CategoryState {
     pub move_category_to_parent: Arc<MoveCategoryToParent>,
     pub update_category_details: Arc<UpdateCategoryDetails>,
     pub get_category_attributes: Arc<GetCategoryAttributes>,
+    pub set_category_filters: Arc<SetCategoryFilters>,
+    pub remove_category_filter: Arc<RemoveCategoryFilter>,
+    pub seed_category_filters_from_product_type: Arc<SeedCategoryFiltersFromProductType>,
     pub reorder_category: Arc<ReorderCategory>,
 }
 
 impl CategoryState {
     pub fn new(
         repository: Arc<dyn CategoryRepository>,
+        filter_repository: Arc<dyn CategoryFilterRepository>,
         product_type_catalog: Arc<dyn ProductTypeCatalog>,
+        attribute_catalog: Arc<dyn AttributeCatalog>,
     ) -> Self {
         Self {
             create_category: Arc::new(CreateCategory::new(
@@ -46,7 +53,24 @@ impl CategoryState {
             )),
             get_category_attributes: Arc::new(GetCategoryAttributes::new(
                 Arc::clone(&repository),
-                product_type_catalog,
+                Arc::clone(&filter_repository),
+                Arc::clone(&attribute_catalog),
+            )),
+            set_category_filters: Arc::new(SetCategoryFilters::new(
+                Arc::clone(&repository),
+                Arc::clone(&filter_repository),
+                attribute_catalog,
+            )),
+            seed_category_filters_from_product_type: Arc::new(
+                SeedCategoryFiltersFromProductType::new(
+                    Arc::clone(&repository),
+                    Arc::clone(&filter_repository),
+                    product_type_catalog,
+                ),
+            ),
+            remove_category_filter: Arc::new(RemoveCategoryFilter::new(
+                Arc::clone(&repository),
+                filter_repository,
             )),
             reorder_category: Arc::new(ReorderCategory::new(repository)),
         }

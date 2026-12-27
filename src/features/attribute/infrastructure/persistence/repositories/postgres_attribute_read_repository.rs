@@ -20,7 +20,7 @@ use crate::{
                 AttributeValidationOption, AttributeValidationSnapshot,
             },
         },
-        domain::value_objects::{AttributeId, AttributeOptionId},
+        domain::value_objects::{AttributeId, AttributeOptionId, AttributeStatus},
         infrastructure::persistence::{
             mapping::{
                 attribute_data_type::{attribute_data_type_from_db, attribute_data_type_to_db},
@@ -315,6 +315,84 @@ impl AttributeReadRepository for PostgresAttributeReadRepository {
                     .await?;
                 let option_rows = attribute_options::table
                     .filter(attribute_options::attribute_id.eq_any(&ids))
+                    .order((
+                        attribute_options::attribute_id.asc(),
+                        attribute_options::sort_order.asc(),
+                    ))
+                    .select(AttributeOptionRow::as_select())
+                    .load::<AttributeOptionRow>(conn)
+                    .await?;
+
+                let mut options_by_attribute: HashMap<AttributeId, Vec<AttributeOptionDetails>> =
+                    HashMap::new();
+                for row in option_rows {
+                    options_by_attribute
+                        .entry(AttributeId::from_uuid(row.attribute_id))
+                        .or_default()
+                        .push(AttributeOptionDetails {
+                            id: AttributeOptionId::from_uuid(row.id),
+                            code: row.code,
+                            title_fa: row.title_fa,
+                            title_en: row.title_en,
+                        });
+                }
+
+                let mut details = HashMap::with_capacity(attribute_rows.len());
+                for row in attribute_rows {
+                    let id = AttributeId::from_uuid(row.id);
+                    let data_type =
+                        attribute_data_type_from_db(&row.data_type).map_err(|error| {
+                            AttributeReadRepositoryError::InvalidStoredData(error.to_string())
+                        })?;
+                    details.insert(
+                        id,
+                        AttributeDetails {
+                            attribute_id: id,
+                            code: row.code,
+                            title_fa: row.title_fa,
+                            title_en: row.title_en,
+                            data_type,
+                            unit: row.unit,
+                            options: options_by_attribute.remove(&id).unwrap_or_default(),
+                        },
+                    );
+                }
+                Ok(details)
+            })
+            .await;
+
+        result.map_err(map_read_transaction_error)
+    }
+
+    async fn find_active_details_by_ids(
+        &self,
+        attribute_ids: &[AttributeId],
+    ) -> Result<HashMap<AttributeId, AttributeDetails>, AttributeReadRepositoryError> {
+        let mut connection = self
+            .pool
+            .get()
+            .await
+            .map_err(map_attribute_read_storage_error)?;
+
+        let result = connection
+            .build_transaction()
+            .repeatable_read()
+            .read_only()
+            .run::<_, ReadTransactionError, _>(async |conn| {
+                if attribute_ids.is_empty() {
+                    return Ok(HashMap::new());
+                }
+
+                let ids: Vec<Uuid> = attribute_ids.iter().map(|id| id.value()).collect();
+                let attribute_rows = attributes::table
+                    .filter(attributes::id.eq_any(&ids))
+                    .filter(attributes::status.eq(attribute_status_to_db(AttributeStatus::Active)))
+                    .select(AttributeRow::as_select())
+                    .load::<AttributeRow>(conn)
+                    .await?;
+                let option_rows = attribute_options::table
+                    .filter(attribute_options::attribute_id.eq_any(&ids))
+                    .filter(attribute_options::is_active.eq(true))
                     .order((
                         attribute_options::attribute_id.asc(),
                         attribute_options::sort_order.asc(),

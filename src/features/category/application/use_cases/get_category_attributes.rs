@@ -4,53 +4,69 @@ use thiserror::Error;
 
 use crate::features::category::{
     application::{
-        CategoryAttributeDetails, CategoryRepository, CategoryRepositoryError, ProductTypeCatalog,
-        ProductTypeCatalogError,
+        AttributeCatalog, AttributeCatalogError, CategoryAttributeDetails,
+        CategoryFilterRepository, CategoryFilterRepositoryError, CategoryRepository,
+        CategoryRepositoryError,
     },
     domain::CategoryId,
 };
 
 pub struct GetCategoryAttributes {
     repository: Arc<dyn CategoryRepository>,
-    product_type_catalog: Arc<dyn ProductTypeCatalog>,
+    filter_repository: Arc<dyn CategoryFilterRepository>,
+    attribute_catalog: Arc<dyn AttributeCatalog>,
 }
 
 impl GetCategoryAttributes {
     pub fn new(
         repository: Arc<dyn CategoryRepository>,
-        product_type_catalog: Arc<dyn ProductTypeCatalog>,
+        filter_repository: Arc<dyn CategoryFilterRepository>,
+        attribute_catalog: Arc<dyn AttributeCatalog>,
     ) -> Self {
         Self {
             repository,
-            product_type_catalog,
+            filter_repository,
+            attribute_catalog,
         }
     }
 
-    /// Returns the attributes a category's products are expected to
-    /// carry: the attributes linked to the category's product type.
-    /// A category without a product type has no filter attributes.
+    /// Returns the category's explicitly configured filter attributes
+    /// in configured order, resolved through the storefront
+    /// (active-only) read contract. Configured attributes that are no
+    /// longer active are skipped. The category's informational product
+    /// type association never participates in this resolution.
     pub async fn execute(
         &self,
         category_id: CategoryId,
     ) -> Result<Vec<CategoryAttributeDetails>, GetCategoryAttributesError> {
-        let category = self
-            .repository
+        self.repository
             .find_by_id(category_id)
             .await
             .map_err(GetCategoryAttributesError::Unexpected)?
             .ok_or(GetCategoryAttributesError::CategoryNotFound)?;
 
-        let Some(product_type_id) = category.product_type_id() else {
-            return Ok(Vec::new());
-        };
-
-        let attributes = self
-            .product_type_catalog
-            .list_product_type_attributes(product_type_id)
+        let filters = self
+            .filter_repository
+            .list_filters(category_id)
             .await
-            .map_err(GetCategoryAttributesError::CatalogUnavailable)?;
+            .map_err(GetCategoryAttributesError::FilterStorage)?;
 
-        Ok(attributes)
+        if filters.is_empty() {
+            return Ok(Vec::new());
+        }
+
+        let attribute_ids: Vec<_> = filters.iter().map(|entry| entry.attribute_id).collect();
+
+        let details = self
+            .attribute_catalog
+            .active_attribute_details(&attribute_ids)
+            .await
+            .map_err(GetCategoryAttributesError::AttributeCatalogUnavailable)?;
+
+        Ok(filters
+            .iter()
+            .filter_map(|entry| details.get(&entry.attribute_id).cloned())
+            .collect())
     }
 }
 
@@ -62,24 +78,32 @@ pub enum GetCategoryAttributesError {
     #[error("Unexpected error while loading category")]
     Unexpected(#[source] CategoryRepositoryError),
 
-    #[error("Failed to load category attributes")]
-    CatalogUnavailable(#[source] ProductTypeCatalogError),
+    #[error("Failed to load category filters")]
+    FilterStorage(#[source] CategoryFilterRepositoryError),
+
+    #[error("Failed to load attribute details")]
+    AttributeCatalogUnavailable(#[source] AttributeCatalogError),
 }
 
 #[cfg(test)]
 mod tests {
+    use std::collections::HashMap;
+
     use mockall::predicate::eq;
 
     use super::*;
     use crate::{
         features::category::{
-            application::{MockCategoryRepository, MockProductTypeCatalog},
+            application::{
+                CategoryFilterEntry, MockAttributeCatalog, MockCategoryFilterRepository,
+                MockCategoryRepository,
+            },
             domain::Category,
         },
-        shared::kernel::ProductTypeId,
+        shared::kernel::AttributeId,
     };
 
-    fn category(product_type_id: Option<ProductTypeId>) -> Category {
+    fn category() -> Category {
         Category::create(
             "الکترونیک",
             "Electronics",
@@ -87,14 +111,26 @@ mod tests {
             None,
             1,
             None,
-            product_type_id,
+            None,
         )
         .unwrap()
     }
 
+    fn details(attribute_id: AttributeId, code: &str) -> CategoryAttributeDetails {
+        CategoryAttributeDetails {
+            attribute_id,
+            code: code.to_owned(),
+            title_fa: code.to_owned(),
+            title_en: code.to_owned(),
+            data_type: "text".to_owned(),
+            unit: None,
+            options: Vec::new(),
+        }
+    }
+
     #[tokio::test]
-    async fn should_return_empty_list_when_category_has_no_product_type() {
-        let category = category(None);
+    async fn should_return_empty_list_when_category_has_no_filters() {
+        let category = category();
         let category_id = category.id();
 
         let mut repository = MockCategoryRepository::new();
@@ -104,9 +140,17 @@ mod tests {
             .times(1)
             .returning(move |_| Ok(Some(category.clone())));
 
+        let mut filter_repository = MockCategoryFilterRepository::new();
+        filter_repository
+            .expect_list_filters()
+            .with(eq(category_id))
+            .times(1)
+            .returning(|_| Ok(Vec::new()));
+
         let use_case = GetCategoryAttributes::new(
             Arc::new(repository),
-            Arc::new(MockProductTypeCatalog::new()),
+            Arc::new(filter_repository),
+            Arc::new(MockAttributeCatalog::new()),
         );
 
         let result = use_case.execute(category_id).await;
@@ -115,10 +159,12 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn should_return_product_type_attributes_when_category_has_one() {
-        let product_type_id = ProductTypeId::new();
-        let category = category(Some(product_type_id));
+    async fn should_return_configured_order_and_skip_inactive_attributes() {
+        let category = category();
         let category_id = category.id();
+        let first_id = AttributeId::new();
+        let second_id = AttributeId::new();
+        let inactive_id = AttributeId::new();
 
         let mut repository = MockCategoryRepository::new();
         repository
@@ -127,29 +173,51 @@ mod tests {
             .times(1)
             .returning(move |_| Ok(Some(category.clone())));
 
-        let mut catalog = MockProductTypeCatalog::new();
-        catalog
-            .expect_list_product_type_attributes()
-            .with(eq(product_type_id))
+        let filters = vec![
+            CategoryFilterEntry {
+                attribute_id: first_id,
+                sort_order: 1,
+            },
+            CategoryFilterEntry {
+                attribute_id: second_id,
+                sort_order: 2,
+            },
+            CategoryFilterEntry {
+                attribute_id: inactive_id,
+                sort_order: 3,
+            },
+        ];
+
+        let mut filter_repository = MockCategoryFilterRepository::new();
+        filter_repository
+            .expect_list_filters()
+            .with(eq(category_id))
             .times(1)
-            .returning(|_| {
-                Ok(vec![CategoryAttributeDetails {
-                    attribute_id: crate::shared::kernel::AttributeId::new(),
-                    code: "color".to_owned(),
-                    title_fa: "رنگ".to_owned(),
-                    title_en: "Color".to_owned(),
-                    data_type: "select".to_owned(),
-                    unit: None,
-                    options: Vec::new(),
-                }])
+            .returning(move |_| Ok(filters.clone()));
+
+        let mut attribute_catalog = MockAttributeCatalog::new();
+        attribute_catalog
+            .expect_active_attribute_details()
+            .with(eq(vec![first_id, second_id, inactive_id]))
+            .times(1)
+            .returning(move |_| {
+                Ok(HashMap::from([
+                    (first_id, details(first_id, "first")),
+                    (second_id, details(second_id, "second")),
+                ]))
             });
 
-        let use_case = GetCategoryAttributes::new(Arc::new(repository), Arc::new(catalog));
+        let use_case = GetCategoryAttributes::new(
+            Arc::new(repository),
+            Arc::new(filter_repository),
+            Arc::new(attribute_catalog),
+        );
 
         let result = use_case.execute(category_id).await.unwrap();
 
-        assert_eq!(result.len(), 1);
-        assert_eq!(result[0].code, "color");
+        assert_eq!(result.len(), 2);
+        assert_eq!(result[0].code, "first");
+        assert_eq!(result[1].code, "second");
     }
 
     #[tokio::test]
@@ -162,7 +230,8 @@ mod tests {
 
         let use_case = GetCategoryAttributes::new(
             Arc::new(repository),
-            Arc::new(MockProductTypeCatalog::new()),
+            Arc::new(MockCategoryFilterRepository::new()),
+            Arc::new(MockAttributeCatalog::new()),
         );
 
         let result = use_case.execute(CategoryId::new()).await;

@@ -10,7 +10,7 @@ use crate::{
         },
         read_models::ProductTypeAttributeDetails,
     },
-    shared::kernel::ProductTypeId,
+    shared::kernel::{AttributeId, ProductTypeId},
 };
 
 #[derive(Debug, Error)]
@@ -50,11 +50,16 @@ impl ListProductTypeAttributes {
             .await?
             .ok_or(ListProductTypeAttributesError::ProductTypeNotFound)?;
 
-        let attribute_ids = self.repository.list_attribute_ids(product_type_id).await?;
+        let links = self
+            .repository
+            .list_attribute_links(product_type_id)
+            .await?;
 
-        if attribute_ids.is_empty() {
+        if links.is_empty() {
             return Ok(Vec::new());
         }
+
+        let attribute_ids: Vec<AttributeId> = links.iter().map(|link| link.attribute_id).collect();
 
         let details = self
             .attribute_catalog
@@ -62,9 +67,10 @@ impl ListProductTypeAttributes {
             .await
             .map_err(ListProductTypeAttributesError::AttributeCatalogUnavailable)?;
 
-        Ok(attribute_ids
+        Ok(links
             .into_iter()
-            .filter_map(|attribute_id| {
+            .filter_map(|link| {
+                let attribute_id = link.attribute_id;
                 details
                     .get(&attribute_id)
                     .map(|details| ProductTypeAttributeDetails {
@@ -74,6 +80,8 @@ impl ListProductTypeAttributes {
                         title_en: details.title_en.clone(),
                         data_type: details.data_type.clone(),
                         unit: details.unit.clone(),
+                        is_required: link.is_required,
+                        is_variant_axis: link.is_variant_axis,
                     })
             })
             .collect())

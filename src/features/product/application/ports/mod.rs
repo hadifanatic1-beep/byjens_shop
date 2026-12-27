@@ -9,7 +9,8 @@ pub use attribute_catalog::{
 };
 pub use product_repository::{ProductRepository, ProductRepositoryError};
 pub use product_type_catalog::{
-    ProductTypeCatalog, ProductTypeCatalogError, ProductTypeSnapshot, ProductTypeStatus,
+    ProductTypeAttributeLink, ProductTypeCatalog, ProductTypeCatalogError, ProductTypeSnapshot,
+    ProductTypeStatus,
 };
 
 #[cfg(test)]

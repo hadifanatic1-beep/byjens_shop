@@ -46,6 +46,7 @@ impl ProductState {
             remove_product_attribute_value: Arc::new(RemoveProductAttributeValue::new(
                 Arc::clone(&repository),
                 Arc::clone(&attribute_catalog),
+                Arc::clone(&product_type_catalog),
             )),
             set_product_attribute_value: Arc::new(SetProductAttributeValue::new(
                 Arc::clone(&repository),

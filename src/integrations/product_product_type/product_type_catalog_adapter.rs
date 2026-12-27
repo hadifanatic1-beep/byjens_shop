@@ -5,8 +5,8 @@ use async_trait::async_trait;
 use crate::{
     features::{
         product::application::ports::{
-            ProductTypeCatalog, ProductTypeCatalogError, ProductTypeSnapshot,
-            ProductTypeStatus as CatalogProductTypeStatus,
+            ProductTypeAttributeLink, ProductTypeCatalog, ProductTypeCatalogError,
+            ProductTypeSnapshot, ProductTypeStatus as CatalogProductTypeStatus,
         },
         product_type::{
             application::ports::{ProductTypeReadRepository, ProductTypeReadRepositoryError},
@@ -53,7 +53,15 @@ impl ProductTypeCatalog for ProductTypeCatalogAdapter {
                 ProductTypeStatus::Active => CatalogProductTypeStatus::Active,
                 ProductTypeStatus::Archived => CatalogProductTypeStatus::Archived,
             },
-            attribute_ids: snapshot.attribute_ids,
+            attributes: snapshot
+                .attributes
+                .into_iter()
+                .map(|link| ProductTypeAttributeLink {
+                    attribute_id: link.attribute_id,
+                    is_required: link.is_required,
+                    is_variant_axis: link.is_variant_axis,
+                })
+                .collect(),
         }))
     }
 }

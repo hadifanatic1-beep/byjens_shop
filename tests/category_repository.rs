@@ -1,6 +1,7 @@
 mod common;
 
 mod category_repository {
+    mod category_filter_repository;
     mod create;
     mod delete;
     mod find_by_id;

@@ -138,7 +138,10 @@ Cross-feature rules:
 | `PATCH`  | `/categories/{id}/sort`           | Reorder among siblings |
 | `GET`    | `/categories/{id}/children`       | Direct children |
 | `GET`    | `/categories/{id}/subtree`        | Node plus all descendants |
-| `GET`    | `/categories/{id}/attributes`     | Filter attributes of the category's product type |
+| `GET`    | `/categories/{id}/attributes`     | Storefront filter attributes (explicit category configuration) |
+| `PUT`    | `/categories/{id}/attributes`     | Replace the category's filter configuration (ordered attribute ids) |
+| `DELETE` | `/categories/{id}/attributes/{attribute_id}` | Remove one filter attribute |
+| `POST`   | `/categories/{id}/attributes/seed-from-product-type` | One-time copy of the product type's links into the filter configuration |
 
 Categories carry `created_at`/`updated_at` like the other aggregates;
 descriptions are trimmed, blank becomes `null`, and the 2000-character
@@ -148,13 +151,39 @@ A category may carry an optional `product_type_id` (in the create body, or
 via PATCH where `null` clears it). It must reference an existing product
 type (`422 PRODUCT_TYPE_NOT_FOUND`) and is purely informational: it
 declares which attributes products in the category are expected to carry,
-without overriding each product's own `product_type_id`. Deleting that
+without overriding each product's own `product_type_id`, and it does not
+determine the category's storefront filters (see below). Deleting that
 product type resets the column to `null`.
 
-`GET /categories/{id}/attributes` returns the attribute definitions linked
-to the category's product type — `code`, titles (`title_fa`/`title_en`),
-`data_type`, `unit`, and for select attributes their options — for building
-filter UIs. A category without a product type returns an empty list.
+Each category owns an explicit storefront filter configuration
+(`category_attribute_filters`): which attributes shoppers can filter by,
+and in which order. It is independent of the informational
+`product_type_id` association — changing a product type's linked
+attributes never changes a category's filters.
+
+`GET /categories/{id}/attributes` returns the category's configured filter
+attributes in configured order — `code`, titles (`title_fa`/`title_en`),
+`data_type`, `unit`, and for select attributes their **active** options —
+for building filter UIs. Only active attributes and active options are
+exposed; a configured attribute that is no longer active is skipped. A
+category without configured filters returns an empty list. (Admin/historical
+attribute reads keep their separate contract and still show inactive data.)
+
+`PUT /categories/{id}/attributes` with body `{"attribute_ids": [...]}` replaces
+the whole configuration (empty list clears it); every attribute must exist
+(`404 ATTRIBUTE_NOT_FOUND`) and be active (`422
+CATEGORY_FILTER_ATTRIBUTE_NOT_ACTIVE`), duplicates are rejected (`422
+CATEGORY_FILTER_DUPLICATE_ATTRIBUTE`), and the response is the resolved
+storefront definitions in the new order. `DELETE
+/categories/{id}/attributes/{attribute_id}` removes one entry (`404
+CATEGORY_FILTER_NOT_FOUND` when absent). `POST
+/categories/{id}/attributes/seed-from-product-type` is a one-time convenience
+that copies the category's product type links into its configuration (`422
+CATEGORY_PRODUCT_TYPE_NOT_SET` when the category has no product type);
+afterwards the two evolve independently. Existing deployments were backfilled
+from the previously derived behavior by the migration, so visible filters did
+not change at deploy time — only their source of truth did.
+
 Filtering products by attribute values is not implemented yet.
 
 ## Attributes
@@ -360,6 +389,18 @@ values for attributes linked to its own type.
 
 The `code` is unique and must be kebab-case (`^[a-z0-9]+(-[a-z0-9]+)*$`).
 List responses include an `attributes_count` per type.
+
+Linking accepts an optional JSON body, e.g.
+`{"is_required": true, "is_variant_axis": true}` (both flags default to
+`false`; omitting the body preserves the previous behavior). A link with
+`is_required` must have a value on every product creation of that type
+(`422 PRODUCT_REQUIRED_ATTRIBUTES_MISSING`), and removing such a value
+afterwards is rejected (`422 PRODUCT_REQUIRED_ATTRIBUTE_CANNOT_BE_REMOVED`).
+Variant-axis attributes are exempt from the product-level requirement —
+their value belongs to variants created later. Only `select` attributes may
+be variant axes (`422 PRODUCT_TYPE_ATTRIBUTE_NOT_SELECT`), and archived
+attributes cannot be linked (`422 PRODUCT_TYPE_ATTRIBUTE_ARCHIVED`). Both
+flags are included in `GET /product-types/{id}/attributes` responses.
 
 Successful responses (except `/health` and `/ready`) use the envelope
 `{"body": ..., "message": ..., "code": ...}`.

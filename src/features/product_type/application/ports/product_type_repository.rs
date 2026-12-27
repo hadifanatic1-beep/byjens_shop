@@ -1,7 +1,10 @@
 use chrono::{DateTime, Utc};
 
 use crate::{
-    features::product_type::domain::{ProductType, ProductTypeCode, ProductTypeError},
+    features::product_type::{
+        application::read_models::ProductTypeAttributeLink,
+        domain::{ProductType, ProductTypeCode, ProductTypeError},
+    },
     shared::kernel::{AttributeId, ProductTypeId},
 };
 
@@ -60,6 +63,8 @@ pub trait ProductTypeRepository: Send + Sync {
         &self,
         product_type_id: ProductTypeId,
         attribute_id: AttributeId,
+        is_required: bool,
+        is_variant_axis: bool,
     ) -> Result<(), ProductTypeRepositoryError>;
 
     async fn detach_attribute(
@@ -68,8 +73,8 @@ pub trait ProductTypeRepository: Send + Sync {
         attribute_id: AttributeId,
     ) -> Result<(), ProductTypeRepositoryError>;
 
-    async fn list_attribute_ids(
+    async fn list_attribute_links(
         &self,
         product_type_id: ProductTypeId,
-    ) -> Result<Vec<AttributeId>, ProductTypeRepositoryError>;
+    ) -> Result<Vec<ProductTypeAttributeLink>, ProductTypeRepositoryError>;
 }

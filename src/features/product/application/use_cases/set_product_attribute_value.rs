@@ -61,8 +61,11 @@ impl SetProductAttributeValue {
             return Err(SetProductAttributeValueError::ProductTypeNotActive);
         }
 
-        let allowed_attribute_ids: HashSet<AttributeId> =
-            snapshot.attribute_ids.into_iter().collect();
+        let allowed_attribute_ids: HashSet<AttributeId> = snapshot
+            .attributes
+            .into_iter()
+            .map(|link| link.attribute_id)
+            .collect();
 
         let value = build_product_attribute_value(
             self.attribute_catalog.as_ref(),
@@ -141,8 +144,8 @@ mod tests {
             ProductAttributeValueDetails,
             ports::{
                 AttributeCatalogDetails, AttributeCatalogError, AttributeCatalogOptionDetails,
-                AttributeValueRejection, ProductRepositoryError, ProductTypeSnapshot,
-                ProductTypeStatus, ValidatedAttributeValue,
+                AttributeValueRejection, ProductRepositoryError, ProductTypeAttributeLink,
+                ProductTypeSnapshot, ProductTypeStatus, ValidatedAttributeValue,
             },
         },
         domain::{Product, ProductAttributeValue},
@@ -170,7 +173,14 @@ mod tests {
             .returning(move |_| {
                 Ok(Some(ProductTypeSnapshot {
                     status: ProductTypeStatus::Active,
-                    attribute_ids: attribute_ids.clone(),
+                    attributes: attribute_ids
+                        .iter()
+                        .map(|&attribute_id| ProductTypeAttributeLink {
+                            attribute_id,
+                            is_required: false,
+                            is_variant_axis: false,
+                        })
+                        .collect(),
                 }))
             });
         catalog

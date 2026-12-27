@@ -16,6 +16,22 @@ pub struct AttributeCatalogDetails {
     pub unit: Option<String>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AttributeCatalogStatus {
+    Draft,
+    Active,
+    Archived,
+}
+
+/// Lifecycle and data-type facts about one attribute, as needed to
+/// decide whether it can be attached to a product type and whether
+/// it can serve as a variant axis.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AttributeCatalogSnapshot {
+    pub status: AttributeCatalogStatus,
+    pub data_type: String,
+}
+
 #[derive(Debug, Error)]
 pub enum AttributeCatalogError {
     #[error("Failed to load attribute")]
@@ -34,10 +50,12 @@ pub enum AttributeCatalogError {
 #[cfg_attr(test, mockall::automock)]
 #[async_trait]
 pub trait AttributeCatalog: Send + Sync {
-    async fn attribute_exists(
+    /// Loads lifecycle and data-type facts for one attribute.
+    /// Returns `None` when the attribute does not exist.
+    async fn attribute_snapshot(
         &self,
         attribute_id: AttributeId,
-    ) -> Result<bool, AttributeCatalogError>;
+    ) -> Result<Option<AttributeCatalogSnapshot>, AttributeCatalogError>;
 
     /// Loads display details for the given attributes. Attributes
     /// that no longer exist are absent from the result.

@@ -9,5 +9,8 @@ pub mod get_category_subtree;
 pub mod get_category_tree;
 pub mod get_root_categories;
 pub mod move_category_to_parent;
+pub mod remove_category_filter;
 pub mod reorder_category;
+pub mod seed_category_filters_from_product_type;
+pub mod set_category_filters;
 pub mod update_category_details;

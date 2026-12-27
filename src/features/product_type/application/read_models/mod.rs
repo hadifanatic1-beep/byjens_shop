@@ -4,4 +4,4 @@ pub mod product_type_snapshot;
 
 pub use product_type_attribute_details::ProductTypeAttributeDetails;
 pub use product_type_list_item::ProductTypeListItem;
-pub use product_type_snapshot::ProductTypeSnapshot;
+pub use product_type_snapshot::{ProductTypeAttributeLink, ProductTypeSnapshot};

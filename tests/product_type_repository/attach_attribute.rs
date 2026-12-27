@@ -1,8 +1,9 @@
 use byjens_shop::features::{
     attribute::infrastructure::persistence::PostgresAttributeRepository,
     product_type::{
-        application::ports::{
-            ProductTypeReadRepository, ProductTypeRepository, ProductTypeRepositoryError,
+        application::{
+            ports::{ProductTypeReadRepository, ProductTypeRepository, ProductTypeRepositoryError},
+            read_models::ProductTypeAttributeLink,
         },
         domain::ProductTypeStatus,
         infrastructure::persistence::{
@@ -39,16 +40,23 @@ async fn should_attach_and_detach_attribute() {
         .expect("Failed to create attribute");
 
     product_type_repository
-        .attach_attribute(product_type.id(), attribute.id())
+        .attach_attribute(product_type.id(), attribute.id(), true, false)
         .await
         .expect("Failed to attach attribute");
 
-    let attribute_ids = product_type_repository
-        .list_attribute_ids(product_type.id())
+    let links = product_type_repository
+        .list_attribute_links(product_type.id())
         .await
         .expect("Failed to list attached attributes");
 
-    assert_eq!(attribute_ids, vec![attribute.id()]);
+    assert_eq!(
+        links,
+        vec![ProductTypeAttributeLink {
+            attribute_id: attribute.id(),
+            is_required: true,
+            is_variant_axis: false,
+        }]
+    );
 
     let snapshot = read_repository
         .find_snapshot(product_type.id())
@@ -57,19 +65,26 @@ async fn should_attach_and_detach_attribute() {
         .expect("Snapshot should exist");
 
     assert_eq!(snapshot.status, ProductTypeStatus::Active);
-    assert_eq!(snapshot.attribute_ids, vec![attribute.id()]);
+    assert_eq!(
+        snapshot.attributes,
+        vec![ProductTypeAttributeLink {
+            attribute_id: attribute.id(),
+            is_required: true,
+            is_variant_axis: false,
+        }]
+    );
 
     product_type_repository
         .detach_attribute(product_type.id(), attribute.id())
         .await
         .expect("Failed to detach attribute");
 
-    let attribute_ids = product_type_repository
-        .list_attribute_ids(product_type.id())
+    let links = product_type_repository
+        .list_attribute_links(product_type.id())
         .await
         .expect("Failed to list attached attributes");
 
-    assert!(attribute_ids.is_empty());
+    assert!(links.is_empty());
 
     product_type_fixtures
         .cleanup()
@@ -103,12 +118,12 @@ async fn should_return_duplicate_error_when_attach_is_repeated() {
         .expect("Failed to create attribute");
 
     product_type_repository
-        .attach_attribute(product_type.id(), attribute.id())
+        .attach_attribute(product_type.id(), attribute.id(), false, false)
         .await
         .expect("Failed to attach attribute");
 
     let result = product_type_repository
-        .attach_attribute(product_type.id(), attribute.id())
+        .attach_attribute(product_type.id(), attribute.id(), false, false)
         .await;
 
     assert!(matches!(
