@@ -127,7 +127,7 @@ mod tests {
             .times(1)
             .returning(move |_, _| Ok(Some(stored.clone())));
 
-        repository.expect_update().times(1).returning(|variant, _| {
+        repository.expect_update().times(1).returning(|variant| {
             assert_eq!(variant.sku(), None);
             Ok(variant)
         });
@@ -165,7 +165,7 @@ mod tests {
         repository
             .expect_update()
             .times(1)
-            .returning(|variant, _| Ok(variant));
+            .returning(|variant| Ok(variant));
 
         let use_case = UpdateProductVariant::new(Arc::new(repository));
 

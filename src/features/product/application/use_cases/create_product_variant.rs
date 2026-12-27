@@ -252,14 +252,16 @@ mod tests {
         features::product::{
             application::{
                 MockAttributeCatalog, MockProductRepository, MockProductVariantRepository,
-                MockProductTypeCatalog, ProductTypeAttributeLink, ProductTypeSnapshot,
-                ProductTypeStatus, ValidatedAttributeValue,
+                MockProductTypeCatalog, ProductTypeSnapshot, ProductTypeStatus,
+                ValidatedAttributeValue,
             },
-            domain::{
-                Product, ProductAttributeValue,
-            },
+            domain::ProductAttributeValue,
         },
         shared::kernel::{AttributeId, AttributeOptionId, ProductTypeId},
+    };
+    use crate::features::product::{
+        application::ports::ProductTypeAttributeLink,
+        domain::Product,
     };
 
     fn product(product_type_id: ProductTypeId) -> Product {
