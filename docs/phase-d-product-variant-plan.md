@@ -52,8 +52,9 @@ comes from row locks, never from connection sharing.
 | Delete Variant | `PostgresProductVariantRepository::delete` | 1 | none (in-tx re-reads are own-table) |
 | Update Variant | `PostgresProductVariantRepository::update` | 1 | none |
 | Product update (details/set/remove value) | `PostgresProductRepository::update` | 1 | pre-tx: snapshot (Set flow). In-tx: none (own tables + axes param, §3.3) |
-| Attach axis link | `PostgresProductTypeRepository::attach_attribute` | 1 | pre-tx: `AttributeCatalog` snapshot (UC, existing). In-tx under lock: `ProductVariantCatalog::has_variants_for_product_type` via guard (§3.2) |
-| Detach axis link | `PostgresProductTypeRepository::detach_attribute` | 1 | in-tx under lock: same guard |
+| Attach axis link | `PostgresProductTypeRepository::attach_attribute` | 1 | pre-tx: `AttributeCatalog` snapshot (UC, existing). In-tx under lock: status re-read + `ProductVariantCatalog::has_variants_for_product_type` via guard (§3.2) |
+| Detach axis link | `PostgresProductTypeRepository::detach_attribute` | 1 | in-tx under lock: status re-read + same guard |
+| ProductType lifecycle (activate/archive/update-details) | `PostgresProductTypeRepository::update` | 1 | **already** `FOR UPDATE`-locked today (verified in current impl) — adopted into the protocol unchanged (§4.1) |
 | Attach/detach non-axis link | same repos | 1 | none added |
 
 Hexagonal integrity: application layers depend only on consumer ports
@@ -153,11 +154,18 @@ Variant + options on conn A; unique violations → 409s. Axis mutations (§4)
 take the same type-row lock, so axes/type-status are stable between ③ and
 commit; creators that queued at ① recheck against post-change state at ③.
 
-**Axis attach/detach** — tx owner `PostgresProductTypeRepository`:
-① (conn A) lock `product_types` row `FOR UPDATE`; ② attach: if
-`is_variant_axis` → (conn B, guard) `has_variants_for_product_type` → true ⇒
-rollback + `ProductTypeHasVariants`; detach: read the link row on conn A —
-if `is_variant_axis` → same guard check; ③ write link change on conn A.
+**Axis attach/detach** — tx owner `PostgresProductTypeRepository`
+(currently single statements; both gain tx + lock under Phase D):
+① (conn A) lock `product_types` row `FOR UPDATE` and re-read the type row on
+conn A — Archived ⇒ rollback + `PRODUCT_TYPE_ARCHIVED` (authoritative in-tx
+version of today's UC pre-check, which remains as an advisory fast-path);
+② attach: if `is_variant_axis` → (conn B, guard)
+`has_variants_for_product_type` → true ⇒ rollback +
+`ProductTypeHasVariants`; detach: read the link row on conn A — if
+`is_variant_axis` → same guard check; ③ write link change on conn A.
+Lifecycle mutations (activate/archive/update-details) already acquire this
+exact lock inside `PostgresProductTypeRepository::update` today — see §4.1
+for the audit and the resulting serialization guarantees.
 Creators block at their ① until this tx commits; deletions (no type lock)
 only shrink the Variant set — guard false-positives (spurious rejection while
 a concurrent delete is in flight) are safe-direction, guard-after-delete
@@ -184,10 +192,10 @@ cannot affect the boundary or axes; its races are per-Variant optimistic only.
 | Product update (details/set/remove value) | — | FOR UPDATE | EXISTS read | I1, I2 (§3.3); optimistic product check |
 | Create Product | — | insert | — | Simple at birth |
 | Delete Product | — | delete | cascade | — |
-| Attach axis link | FOR UPDATE | — | guard EXISTS | no Variants for type (D-D) |
-| Detach axis link | FOR UPDATE | — | guard EXISTS | no Variants for type (D-D) |
+| Attach axis link | FOR UPDATE | — | guard EXISTS | type not Archived (in-tx re-read); no Variants for type (D-D) |
+| Detach axis link | FOR UPDATE | — | guard EXISTS | type not Archived (in-tx re-read); no Variants for type (D-D) |
 | Attach/detach non-axis link | (lock taken, guard skipped) | — | — | unchanged semantics |
-| ProductType archive/activate/update details | (existing flow) | — | — | unchanged; archive blocks future Variant *creates* (§7.3) |
+| ProductType archive/activate/update details | FOR UPDATE (**existing** in `update()`) | — | — | status transition serialized vs Variant create + axis ops (§4.1); archive blocks future Variant *creates* (§7.3) |
 | Category / filter ops | — | — | — | untouched |
 
 ---
@@ -215,6 +223,49 @@ endpoint exists to guard. All guarded paths share the §3.2 protocol with
 Variant creation (same type-row lock, opposite sides), race-free per §4 proof
 in v2 §4.3, unchanged: lock winner commits first; the loser either sees the
 Variants (axis side) or rechecks fresh axes (create side, `VARIANT_AXES_CHANGED`).
+
+### 4.1 ProductType lifecycle coordination and bypass audit
+
+Inspected paths that change `product_types.status` (domain transitions:
+`activate` Draft→Active only; `archive` Draft|Active→Archived; no
+Active→Draft path exists):
+
+| Path | Endpoint / UC | Repository method | Lock today | Phase D |
+|---|---|---|---|---|
+| Create type | `POST /product-types` / CreateProductType | `insert` (writes initial Draft row) | n/a (new row) | unchanged |
+| Activate | `POST /{id}/activate` | `update()` | ✅ `FOR UPDATE` + optimistic check (existing) | unchanged — already in protocol |
+| Archive | `POST /{id}/archive` | `update()` | ✅ same | unchanged — already in protocol |
+| Update details | `PATCH /{id}` | `update()` | ✅ same | unchanged — status carried unchanged |
+| Attach link | `POST /{id}/attributes/{attr}` | `attach_attribute` | ❌ single INSERT | tx + FOR UPDATE + in-tx status re-read (+ guard if axis) |
+| Detach link | `DELETE /{id}/attributes/{attr}` | `detach_attribute` | ❌ single DELETE | tx + FOR UPDATE + in-tx status re-read (+ guard if axis) |
+
+**Bypass audit:** `grep` over `src/` for writes to `product_types` finds
+exactly two statements, both in `PostgresProductTypeRepository` (`insert`,
+`update`). No other repository, endpoint, use case, or feature writes the
+table or its `status` (the read repository and all consumers are read-only;
+Product-side Variant creation only *locks* the row). Domain `reconstitute`
+sets status from stored rows (read path). Conclusion: with attach/detach
+upgraded as above, **every** status mutation serializes on the type-row lock
+— there is no bypass path.
+
+**Serialization behavior** (all pairs linearize on the type-row lock; lock
+order §3.1 unchanged — lifecycle/axis txs take only the type row, Variant
+create takes type→product):
+
+- *Create ∥ Archive (create first):* create locks type row, guard re-reads
+  Active → Variant commits while Active; archive then proceeds. Legal:
+  archival with existing Variants is permitted (§7.3); only creation is gated.
+- *Archive ∥ Create (archive first):* create's guard re-read (under its own
+  lock acquisition, after archive commits) sees Archived → 422
+  `PRODUCT_TYPE_NOT_ACTIVE`. No Variant can appear against an Archived type.
+- *Status change ∥ axis attach/detach:* attach-first → commits (incl. guard
+  check if axis), archive/activate then applies on the new link state;
+  status-first → attach/detach in-tx re-read fails with
+  `PRODUCT_TYPE_ARCHIVED` (archive) or proceeds against Draft under existing
+  attach rules (activate is Draft→Active only and cannot make a non-Archived
+  type Archived). Either order leaves links consistent with the final status.
+- *Activate ∥ Create:* symmetric to archive — queued create re-reads Active
+  and proceeds, or create-first fails 422 against Draft. Both legal.
 
 ---
 
@@ -370,6 +421,14 @@ rejection; `mode`/embedded variants in detail + list responses.
 7. Stock-raise ∥ delete (stock 0): either delete wins (update NotFound/
    Conflict) or raise wins (delete 422 `VARIANT_HAS_STOCK`) — never silent loss.
 8. Last-delete ∥ price-PATCH: consistent serialization as in (6).
+9. Create ∥ archive (both launch orders via join): outcome is one of
+   (Variant created ∧ type Archived afterwards) or (create 422
+   `PRODUCT_TYPE_NOT_ACTIVE` ∧ no Variant) — never Variant-created-against-
+   Archived.
+10. Attach-axis ∥ archive: either attach commits then archive applies, or
+    attach fails `PRODUCT_TYPE_ARCHIVED`; final link state matches the winner.
+11. Activate ∥ create (type starts Draft): either create 422 (Draft observed)
+    or create succeeds after activation commits — never succeeds against Draft.
 
 ## 10. Implementation sequence (upon approval)
 
