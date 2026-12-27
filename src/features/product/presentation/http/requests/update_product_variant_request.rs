@@ -11,10 +11,13 @@ use crate::features::product::{
 #[derive(Debug, Default, Deserialize, Validate)]
 pub struct UpdateProductVariantRequest {
     #[serde(default)]
+    #[garde(skip)]
     pub sku: Option<Option<String>>,
     #[serde(default)]
+    #[garde(skip)]
     pub price_minor: Option<i64>,
     #[serde(default)]
+    #[garde(skip)]
     pub stock_quantity: Option<i64>,
 }
 

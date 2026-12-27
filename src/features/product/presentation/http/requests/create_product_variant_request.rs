@@ -10,15 +10,21 @@ use crate::features::product::{
 #[derive(Debug, Deserialize, Validate)]
 pub struct CreateProductVariantRequest {
     #[serde(default)]
+    #[garde(skip)]
     pub sku: Option<String>,
+    #[garde(skip)]
     pub price_minor: i64,
+    #[garde(skip)]
     pub stock_quantity: i64,
+    #[garde(skip)]
     pub options: Vec<ProductVariantOptionRequest>,
 }
 
 #[derive(Debug, Deserialize, Validate)]
 pub struct ProductVariantOptionRequest {
+    #[garde(skip)]
     pub attribute_id: Uuid,
+    #[garde(skip)]
     pub option_id: Uuid,
 }
 
