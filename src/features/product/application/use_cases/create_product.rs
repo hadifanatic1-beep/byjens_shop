@@ -87,21 +87,25 @@ impl CreateProduct {
             .collect::<Result<Vec<_>, _>>()?;
         product.set_images(images)?;
 
+        // Fail fast on missing required attributes (a product-type
+        // policy) before spending cross-feature validation calls on
+        // values that would be rejected anyway.
+        let provided_attribute_ids: HashSet<AttributeId> = command
+            .attribute_values
+            .iter()
+            .map(|input| input.attribute_id)
+            .collect();
+
+        if !required_product_level_ids.is_subset(&provided_attribute_ids) {
+            return Err(CreateProductError::RequiredAttributesMissing);
+        }
+
         let attribute_values = build_product_attribute_values(
             self.attribute_catalog.as_ref(),
             command.attribute_values,
             &allowed_attribute_ids,
         )
         .await?;
-
-        let provided_attribute_ids: HashSet<AttributeId> = attribute_values
-            .iter()
-            .map(|value| value.attribute_id())
-            .collect();
-
-        if !required_product_level_ids.is_subset(&provided_attribute_ids) {
-            return Err(CreateProductError::RequiredAttributesMissing);
-        }
 
         for value in attribute_values {
             product.add_attribute_value(value)?;
