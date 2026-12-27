@@ -202,8 +202,7 @@ impl ProductRepository for PostgresProductRepository {
                 };
 
                 let has_variants = diesel::select(diesel::dsl::exists(
-                    product_variants::table
-                        .filter(product_variants::product_id.eq(product_id)),
+                    product_variants::table.filter(product_variants::product_id.eq(product_id)),
                 ))
                 .get_result::<bool>(conn)
                 .await?;

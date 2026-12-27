@@ -4,8 +4,8 @@ mod new_product_row;
 mod product_attribute_value_row;
 mod product_category_row;
 mod product_image_row;
-mod product_variant_row;
 mod product_row;
+mod product_variant_row;
 mod variant_attribute_option_row;
 
 pub use new_product_attribute_value_row::NewProductAttributeValueRow;

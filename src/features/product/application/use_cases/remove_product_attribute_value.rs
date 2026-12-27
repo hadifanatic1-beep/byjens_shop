@@ -205,10 +205,13 @@ mod tests {
             .times(1)
             .returning(move |_| Ok(Some(product.clone())));
 
-        repository.expect_update().times(1).returning(|product, _axis_ids| {
-            assert!(product.attribute_values().is_empty());
-            Ok(product)
-        });
+        repository
+            .expect_update()
+            .times(1)
+            .returning(|product, _axis_ids| {
+                assert!(product.attribute_values().is_empty());
+                Ok(product)
+            });
 
         let use_case = RemoveProductAttributeValue::new(
             Arc::new(repository),

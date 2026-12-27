@@ -80,7 +80,10 @@ pub trait ProductVariantRepository: Send + Sync {
         product_ids: &[ProductId],
     ) -> Result<Vec<ProductVariant>, ProductVariantRepositoryError>;
 
-    async fn has_variants(&self, product_id: ProductId) -> Result<bool, ProductVariantRepositoryError>;
+    async fn has_variants(
+        &self,
+        product_id: ProductId,
+    ) -> Result<bool, ProductVariantRepositoryError>;
 
     async fn has_variants_for_product_type(
         &self,

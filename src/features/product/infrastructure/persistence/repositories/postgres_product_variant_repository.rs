@@ -17,7 +17,10 @@ use crate::{
             models::{ProductVariantRow, VariantAttributeOptionRow},
         },
     },
-    schema::{product_attribute_values, product_types, product_variants, products, variant_attribute_options},
+    schema::{
+        product_attribute_values, product_types, product_variants, products,
+        variant_attribute_options,
+    },
     shared::{database::DbPool, kernel::ProductTypeId},
 };
 
@@ -102,9 +105,7 @@ impl ProductVariantRepository for PostgresProductVariantRepository {
                 let snapshot = guard
                     .product_type_snapshot(product_type_id)
                     .await
-                    .map_err(|error| {
-                        ProductVariantRepositoryError::Storage(Box::new(error))
-                    })?
+                    .map_err(|error| ProductVariantRepositoryError::Storage(Box::new(error)))?
                     .ok_or(ProductVariantRepositoryError::Storage(
                         "Product type disappeared during variant creation".into(),
                     ))?;
@@ -135,8 +136,7 @@ impl ProductVariantRepository for PostgresProductVariantRepository {
                 // Variable. Checked on stored rows under the product
                 // lock — the authoritative recheck behind the
                 // use-case fast-path check.
-                let axis_uuids: Vec<Uuid> =
-                    axis_ids.iter().map(|id| id.value()).collect();
+                let axis_uuids: Vec<Uuid> = axis_ids.iter().map(|id| id.value()).collect();
                 let stored_axis_values = product_attribute_values::table
                     .filter(product_attribute_values::product_id.eq(product_id.value()))
                     .filter(product_attribute_values::attribute_id.eq_any(&axis_uuids))
@@ -202,10 +202,8 @@ impl ProductVariantRepository for PostgresProductVariantRepository {
                 // Optimistic locking on the variant row, mirroring
                 // the product/product-type aggregates. The
                 // combination is immutable and never written here.
-                let updated_at = std::cmp::max(
-                    now,
-                    variant.updated_at() + Duration::microseconds(1),
-                );
+                let updated_at =
+                    std::cmp::max(now, variant.updated_at() + Duration::microseconds(1));
 
                 let affected = diesel::update(
                     product_variants::table

@@ -28,7 +28,7 @@ use byjens_shop::{
 
 use crate::common::{
     database,
-    fixtures::{product_variant_guard, ProductFixtures},
+    fixtures::{ProductFixtures, product_variant_guard},
 };
 
 async fn create_category(
@@ -378,7 +378,7 @@ async fn should_not_change_memberships_when_product_type_attributes_change() {
     let pool = database::setup()
         .await
         .expect("Failed to connect to test database");
-        let guard = product_variant_guard(&pool);
+    let guard = product_variant_guard(&pool);
 
     let product_repository = PostgresProductRepository::new(pool.clone());
     let category_repository = PostgresCategoryRepository::new(pool.clone());
@@ -410,7 +410,13 @@ async fn should_not_change_memberships_when_product_type_attributes_change() {
         .await
         .expect("Failed to detach attribute");
     product_type_repository
-        .attach_attribute(product_type_id, second_attribute.id(), false, false, Arc::clone(&guard))
+        .attach_attribute(
+            product_type_id,
+            second_attribute.id(),
+            false,
+            false,
+            Arc::clone(&guard),
+        )
         .await
         .expect("Failed to attach attribute");
 

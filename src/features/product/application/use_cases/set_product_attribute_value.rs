@@ -567,10 +567,13 @@ mod tests {
             .times(1)
             .returning(|_| Ok(HashMap::new()));
 
-        repository.expect_update().times(1).returning(|product, _axis_ids| {
-            assert_eq!(product.attribute_values()[0].value(), Some("true"));
-            Ok(product)
-        });
+        repository
+            .expect_update()
+            .times(1)
+            .returning(|product, _axis_ids| {
+                assert_eq!(product.attribute_values()[0].value(), Some("true"));
+                Ok(product)
+            });
 
         let use_case = SetProductAttributeValue::new(
             Arc::new(repository),

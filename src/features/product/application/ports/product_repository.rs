@@ -26,7 +26,9 @@ pub enum ProductRepositoryError {
     #[error("Product type not found")]
     ProductTypeNotFound,
 
-    #[error("Product has variants; product-level price, stock, currency, and axis values are locked")]
+    #[error(
+        "Product has variants; product-level price, stock, currency, and axis values are locked"
+    )]
     ProductIsVariable,
 
     #[error("Invalid product data stored in database: {0}")]

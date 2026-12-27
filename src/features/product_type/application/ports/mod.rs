@@ -1,7 +1,7 @@
 mod attribute_catalog;
 mod product_type_read_repository;
-mod product_variant_catalog;
 mod product_type_repository;
+mod product_variant_catalog;
 
 pub use attribute_catalog::{
     AttributeCatalog, AttributeCatalogDetails, AttributeCatalogError, AttributeCatalogSnapshot,

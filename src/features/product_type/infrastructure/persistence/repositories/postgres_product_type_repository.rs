@@ -7,9 +7,7 @@ use uuid::Uuid;
 use crate::{
     features::product_type::{
         application::{
-            ports::{
-                ProductTypeRepository, ProductTypeRepositoryError, ProductVariantCatalog,
-            },
+            ports::{ProductTypeRepository, ProductTypeRepositoryError, ProductVariantCatalog},
             read_models::ProductTypeAttributeLink,
         },
         domain::{
@@ -213,9 +211,7 @@ impl ProductTypeRepository for PostgresProductTypeRepository {
                     && guard
                         .has_variants_for_product_type(product_type_id)
                         .await
-                        .map_err(|error| {
-                            ProductTypeRepositoryError::Storage(Box::new(error))
-                        })?
+                        .map_err(|error| ProductTypeRepositoryError::Storage(Box::new(error)))?
                 {
                     return Err(ProductTypeRepositoryError::ProductTypeHasVariants.into());
                 }
@@ -269,9 +265,7 @@ impl ProductTypeRepository for PostgresProductTypeRepository {
                     && guard
                         .has_variants_for_product_type(product_type_id)
                         .await
-                        .map_err(|error| {
-                            ProductTypeRepositoryError::Storage(Box::new(error))
-                        })?
+                        .map_err(|error| ProductTypeRepositoryError::Storage(Box::new(error)))?
                 {
                     return Err(ProductTypeRepositoryError::ProductTypeHasVariants.into());
                 }

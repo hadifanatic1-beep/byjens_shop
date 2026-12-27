@@ -4,10 +4,7 @@ use chrono::{DateTime, Utc};
 
 use crate::{
     features::product_type::{
-        application::{
-            ports::ProductVariantCatalog,
-            read_models::ProductTypeAttributeLink,
-        },
+        application::{ports::ProductVariantCatalog, read_models::ProductTypeAttributeLink},
         domain::{ProductType, ProductTypeCode, ProductTypeError},
     },
     shared::kernel::{AttributeId, ProductTypeId},

@@ -196,8 +196,9 @@ fn build_app(pool: DbPool, config: &Config) -> Router {
         ProductTypeAttributeCatalogAdapter::new(Arc::clone(&attribute_read_repository)),
     );
 
-    let product_variant_catalog: Arc<dyn ProductTypeVariantCatalog> =
-        Arc::new(ProductVariantCatalogAdapter::new(product_variant_repository));
+    let product_variant_catalog: Arc<dyn ProductTypeVariantCatalog> = Arc::new(
+        ProductVariantCatalogAdapter::new(product_variant_repository),
+    );
 
     let product_type_state = ProductTypeState::new(
         product_type_repository,

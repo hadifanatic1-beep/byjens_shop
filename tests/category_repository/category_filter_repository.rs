@@ -1,6 +1,5 @@
 use uuid::Uuid;
 
-use std::sync::Arc;
 use byjens_shop::{
     features::{
         attribute::infrastructure::persistence::PostgresAttributeRepository,
@@ -21,10 +20,11 @@ use byjens_shop::{
     },
     shared::kernel::ProductTypeId,
 };
+use std::sync::Arc;
 
 use crate::common::{
     database,
-    fixtures::{product_variant_guard, AttributeFixtures, ProductTypeFixtures},
+    fixtures::{AttributeFixtures, ProductTypeFixtures, product_variant_guard},
 };
 
 fn entry(
@@ -151,7 +151,7 @@ async fn should_not_change_filters_when_product_type_attributes_change() {
     let pool = database::setup()
         .await
         .expect("Failed to connect to test database");
-        let guard = product_variant_guard(&pool);
+    let guard = product_variant_guard(&pool);
 
     let category_repository = PostgresCategoryRepository::new(pool.clone());
     let filter_repository = PostgresCategoryFilterRepository::new(pool.clone());
@@ -174,7 +174,13 @@ async fn should_not_change_filters_when_product_type_attributes_change() {
         .expect("Failed to create later attribute");
 
     product_type_repository
-        .attach_attribute(product_type.id(), seeded_attribute.id(), false, false, Arc::clone(&guard))
+        .attach_attribute(
+            product_type.id(),
+            seeded_attribute.id(),
+            false,
+            false,
+            Arc::clone(&guard),
+        )
         .await
         .expect("Failed to attach seeded attribute");
 
@@ -193,7 +199,13 @@ async fn should_not_change_filters_when_product_type_attributes_change() {
         .await
         .expect("Failed to detach seeded attribute");
     product_type_repository
-        .attach_attribute(product_type.id(), later_attribute.id(), false, false, Arc::clone(&guard))
+        .attach_attribute(
+            product_type.id(),
+            later_attribute.id(),
+            false,
+            false,
+            Arc::clone(&guard),
+        )
         .await
         .expect("Failed to attach later attribute");
 

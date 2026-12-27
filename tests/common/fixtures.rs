@@ -52,8 +52,6 @@ pub fn product_variant_guard(pool: &DbPool) -> Arc<dyn ProductVariantCatalog> {
         Arc::new(PostgresProductVariantRepository::new(pool.clone()));
     Arc::new(ProductVariantCatalogAdapter::new(variant_repository))
 }
-
-
 // This module is shared by every integration-test binary, but each binary
 // only exercises one feature — so fixtures for the other features are
 // unused in most binaries. The `allow(dead_code)` below keeps clippy
@@ -269,7 +267,13 @@ impl<'a> ProductFixtures<'a> {
 
         for attribute_id in attribute_ids {
             product_type_repository
-                .attach_attribute(product_type_id, *attribute_id, false, false, Arc::clone(&guard))
+                .attach_attribute(
+                    product_type_id,
+                    *attribute_id,
+                    false,
+                    false,
+                    Arc::clone(&guard),
+                )
                 .await?;
         }
 
