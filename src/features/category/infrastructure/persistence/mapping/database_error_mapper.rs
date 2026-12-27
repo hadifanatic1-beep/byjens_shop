@@ -18,9 +18,7 @@ pub fn map_diesel_error(error: DieselError) -> CategoryRepositoryError {
 
         DieselError::DatabaseError(DatabaseErrorKind::ForeignKeyViolation, info) => {
             match info.constraint_name() {
-                Some("fk_categories_product_type") => {
-                    CategoryRepositoryError::ProductTypeNotFound
-                }
+                Some("fk_categories_product_type") => CategoryRepositoryError::ProductTypeNotFound,
                 _ => {
                     tracing::error!(
                         constraint = ?info.constraint_name(),

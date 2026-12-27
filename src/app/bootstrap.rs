@@ -149,12 +149,11 @@ fn build_app(pool: DbPool, config: &Config) -> Router {
     let product_repository: Arc<dyn ProductRepository> =
         Arc::new(PostgresProductRepository::new(pool));
 
-    let category_product_type_catalog: Arc<dyn CategoryProductTypeCatalog> = Arc::new(
-        CategoryProductTypeCatalogAdapter::new(
+    let category_product_type_catalog: Arc<dyn CategoryProductTypeCatalog> =
+        Arc::new(CategoryProductTypeCatalogAdapter::new(
             Arc::clone(&product_type_read_repository),
             Arc::clone(&attribute_read_repository),
-        ),
-    );
+        ));
 
     let category_state = CategoryState::new(category_repository, category_product_type_catalog);
     let attribute_state = AttributeState::new(Arc::clone(&attribute_repository));

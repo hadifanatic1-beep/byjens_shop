@@ -192,7 +192,9 @@ mod tests {
             state::{AttributeReaderState, AttributeState},
         },
         category::{
-            application::{MockCategoryRepository, MockProductTypeCatalog},
+            application::{
+                MockCategoryRepository, MockProductTypeCatalog as MockCategoryProductTypeCatalog,
+            },
             state::CategoryState,
         },
         product::{
@@ -222,7 +224,7 @@ mod tests {
         AppState::new(
             CategoryState::new(
                 Arc::new(MockCategoryRepository::new()),
-                Arc::new(MockProductTypeCatalog::new()),
+                Arc::new(MockCategoryProductTypeCatalog::new()),
             ),
             AttributeState::new(Arc::new(MockAttributeRepository::new())),
             AttributeReaderState::new(Arc::new(PostgresAttributeReadRepository::new(pool))),

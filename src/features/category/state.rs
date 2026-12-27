@@ -2,9 +2,8 @@ use std::sync::Arc;
 
 use crate::features::category::application::{
     CategoryRepository, CreateCategory, DeleteCategory, GetCategoryAttributes, GetCategoryById,
-    GetCategoryBySlug, GetCategoryChildren, GetCategorySubtree, GetCategoryTree,
-    GetRootCategories, MoveCategoryToParent, ProductTypeCatalog, ReorderCategory,
-    UpdateCategoryDetails,
+    GetCategoryBySlug, GetCategoryChildren, GetCategorySubtree, GetCategoryTree, GetRootCategories,
+    MoveCategoryToParent, ProductTypeCatalog, ReorderCategory, UpdateCategoryDetails,
 };
 
 #[derive(Clone)]
@@ -46,10 +45,10 @@ impl CategoryState {
                 Arc::clone(&product_type_catalog),
             )),
             get_category_attributes: Arc::new(GetCategoryAttributes::new(
-                repository,
+                Arc::clone(&repository),
                 product_type_catalog,
             )),
-            reorder_category: Arc::new(ReorderCategory::new(Arc::clone(&repository))),
+            reorder_category: Arc::new(ReorderCategory::new(repository)),
         }
     }
 }

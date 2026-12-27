@@ -2,8 +2,7 @@ use std::sync::Arc;
 
 use crate::features::category::{
     application::{
-        CategoryRepository, CategoryRepositoryError, ProductTypeCatalog,
-        ProductTypeCatalogError,
+        CategoryRepository, CategoryRepositoryError, ProductTypeCatalog, ProductTypeCatalogError,
     },
     domain::{Category, CategoryError, CategoryId},
 };

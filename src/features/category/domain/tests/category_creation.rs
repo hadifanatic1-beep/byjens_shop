@@ -15,9 +15,17 @@ fn should_create_valid_category() {
 
 #[test]
 fn should_create_child_category() {
-    let parent_id = Category::create("الکترونیک", "Electronics", "electronics", None, 1, None, None)
-        .unwrap()
-        .id();
+    let parent_id = Category::create(
+        "الکترونیک",
+        "Electronics",
+        "electronics",
+        None,
+        1,
+        None,
+        None,
+    )
+    .unwrap()
+    .id();
 
     let category = create_category_with_parent(Some(parent_id));
 
@@ -26,8 +34,16 @@ fn should_create_child_category() {
 
 #[test]
 fn should_create_category_with_given_sort() {
-    let category =
-        Category::create("الکترونیک", "Electronics", "electronics", None, 5, None, None).unwrap();
+    let category = Category::create(
+        "الکترونیک",
+        "Electronics",
+        "electronics",
+        None,
+        5,
+        None,
+        None,
+    )
+    .unwrap();
 
     assert_eq!(category.title_fa().as_str(), "الکترونیک");
     assert_eq!(category.title_en().as_str(), "Electronics");

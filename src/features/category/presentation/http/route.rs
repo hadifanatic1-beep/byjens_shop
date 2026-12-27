@@ -7,12 +7,11 @@ use crate::{
     app::AppState,
     features::category::presentation::http::handlers::{
         create_category::create_category, delete_category::delete_category,
-        get_category_attributes::get_category_attributes,
-        get_category_by_id::get_category_by_id, get_category_by_slug::get_category_by_slug,
-        get_category_children::get_category_children, get_category_subtree::get_category_subtree,
-        get_category_tree::get_category_tree, get_root_categories::get_root_categories,
-        move_category_to_parent::move_category_to_parent, reorder_category::reorder_category,
-        update_category_details::update_category_details,
+        get_category_attributes::get_category_attributes, get_category_by_id::get_category_by_id,
+        get_category_by_slug::get_category_by_slug, get_category_children::get_category_children,
+        get_category_subtree::get_category_subtree, get_category_tree::get_category_tree,
+        get_root_categories::get_root_categories, move_category_to_parent::move_category_to_parent,
+        reorder_category::reorder_category, update_category_details::update_category_details,
     },
 };
 

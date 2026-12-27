@@ -1,10 +1,9 @@
 use crate::{
     features::category::application::{
-        CreateCategoryError, DeleteCategoryError, GetCategoryAttributesError,
-        GetCategoryByIdError, GetCategoryBySlugError,
-        GetCategoryChildrenError, GetCategorySubtreeError, GetCategoryTreeError,
-        GetRootCategoriesError, MoveCategoryToParentError, ReorderCategoryError,
-        UpdateCategoryDetailsError,
+        CreateCategoryError, DeleteCategoryError, GetCategoryAttributesError, GetCategoryByIdError,
+        GetCategoryBySlugError, GetCategoryChildrenError, GetCategorySubtreeError,
+        GetCategoryTreeError, GetRootCategoriesError, MoveCategoryToParentError,
+        ReorderCategoryError, UpdateCategoryDetailsError,
     },
     shared::http::error::ApiError,
 };

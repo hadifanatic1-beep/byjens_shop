@@ -4,9 +4,7 @@ use async_trait::async_trait;
 
 use crate::{
     features::{
-        attribute::application::ports::{
-            AttributeReadRepository, AttributeReadRepositoryError,
-        },
+        attribute::application::ports::{AttributeReadRepository, AttributeReadRepositoryError},
         category::application::ports::{
             CategoryAttributeDetails, CategoryAttributeOptionDetails, ProductTypeCatalog,
             ProductTypeCatalogError,
@@ -99,24 +97,26 @@ impl ProductTypeCatalog for ProductTypeCatalogAdapter {
             .attribute_ids
             .into_iter()
             .filter_map(|attribute_id| {
-                details.get(&attribute_id).map(|details| CategoryAttributeDetails {
-                    attribute_id,
-                    code: details.code.clone(),
-                    title_fa: details.title_fa.clone(),
-                    title_en: details.title_en.clone(),
-                    data_type: details.data_type.as_str().to_owned(),
-                    unit: details.unit.clone(),
-                    options: details
-                        .options
-                        .iter()
-                        .map(|option| CategoryAttributeOptionDetails {
-                            id: option.id,
-                            code: option.code.clone(),
-                            title_fa: option.title_fa.clone(),
-                            title_en: option.title_en.clone(),
-                        })
-                        .collect(),
-                })
+                details
+                    .get(&attribute_id)
+                    .map(|details| CategoryAttributeDetails {
+                        attribute_id,
+                        code: details.code.clone(),
+                        title_fa: details.title_fa.clone(),
+                        title_en: details.title_en.clone(),
+                        data_type: details.data_type.as_str().to_owned(),
+                        unit: details.unit.clone(),
+                        options: details
+                            .options
+                            .iter()
+                            .map(|option| CategoryAttributeOptionDetails {
+                                id: option.id,
+                                code: option.code.clone(),
+                                title_fa: option.title_fa.clone(),
+                                title_en: option.title_en.clone(),
+                            })
+                            .collect(),
+                    })
             })
             .collect();
 

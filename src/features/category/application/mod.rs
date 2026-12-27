@@ -11,9 +11,7 @@ pub use read_models::CategoryTreeNode;
 pub use use_cases::{
     create_category::{CreateCategory, CreateCategoryCommand, CreateCategoryError},
     delete_category::{DeleteCategory, DeleteCategoryError},
-    get_category_attributes::{
-        GetCategoryAttributes, GetCategoryAttributesError,
-    },
+    get_category_attributes::{GetCategoryAttributes, GetCategoryAttributesError},
     get_category_by_id::{GetCategoryById, GetCategoryByIdError},
     get_category_by_slug::{GetCategoryBySlug, GetCategoryBySlugError},
     get_category_children::{GetCategoryChildren, GetCategoryChildrenError},
