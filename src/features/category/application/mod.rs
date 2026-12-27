@@ -3,11 +3,17 @@ pub mod ports;
 pub mod read_models;
 pub mod use_cases;
 
-pub use ports::{CategoryRepository, CategoryRepositoryError};
+pub use ports::{
+    CategoryAttributeDetails, CategoryAttributeOptionDetails, CategoryRepository,
+    CategoryRepositoryError, ProductTypeCatalog, ProductTypeCatalogError,
+};
 pub use read_models::CategoryTreeNode;
 pub use use_cases::{
     create_category::{CreateCategory, CreateCategoryCommand, CreateCategoryError},
     delete_category::{DeleteCategory, DeleteCategoryError},
+    get_category_attributes::{
+        GetCategoryAttributes, GetCategoryAttributesError,
+    },
     get_category_by_id::{GetCategoryById, GetCategoryByIdError},
     get_category_by_slug::{GetCategoryBySlug, GetCategoryBySlugError},
     get_category_children::{GetCategoryChildren, GetCategoryChildrenError},
@@ -24,4 +30,4 @@ pub use use_cases::{
 };
 
 #[cfg(test)]
-pub use ports::MockCategoryRepository;
+pub use ports::{MockCategoryRepository, MockProductTypeCatalog};

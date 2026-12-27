@@ -17,7 +17,10 @@ use crate::{
             state::{AttributeReaderState, AttributeState},
         },
         category::{
-            application::ports::CategoryRepository, infrastructure::PostgresCategoryRepository,
+            application::ports::{
+                CategoryRepository, ProductTypeCatalog as CategoryProductTypeCatalog,
+            },
+            infrastructure::PostgresCategoryRepository,
             state::CategoryState,
         },
         product::{
@@ -35,6 +38,7 @@ use crate::{
         },
     },
     integrations::{
+        category_product_type::ProductTypeCatalogAdapter as CategoryProductTypeCatalogAdapter,
         product_attribute::AttributeCatalogAdapter,
         product_product_type::ProductTypeCatalogAdapter,
         product_type_attribute::ProductTypeAttributeCatalogAdapter,
@@ -145,7 +149,14 @@ fn build_app(pool: DbPool, config: &Config) -> Router {
     let product_repository: Arc<dyn ProductRepository> =
         Arc::new(PostgresProductRepository::new(pool));
 
-    let category_state = CategoryState::new(category_repository);
+    let category_product_type_catalog: Arc<dyn CategoryProductTypeCatalog> = Arc::new(
+        CategoryProductTypeCatalogAdapter::new(
+            Arc::clone(&product_type_read_repository),
+            Arc::clone(&attribute_read_repository),
+        ),
+    );
+
+    let category_state = CategoryState::new(category_repository, category_product_type_catalog);
     let attribute_state = AttributeState::new(Arc::clone(&attribute_repository));
     let attribute_reader_state = AttributeReaderState::new(Arc::clone(&attribute_read_repository));
 

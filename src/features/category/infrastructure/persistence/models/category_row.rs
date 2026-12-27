@@ -15,4 +15,5 @@ pub struct CategoryRow {
     pub title_fa: String,
     pub title_en: String,
     pub sort: i32,
+    pub product_type_id: Option<Uuid>,
 }

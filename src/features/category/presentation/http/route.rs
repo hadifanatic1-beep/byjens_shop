@@ -7,6 +7,7 @@ use crate::{
     app::AppState,
     features::category::presentation::http::handlers::{
         create_category::create_category, delete_category::delete_category,
+        get_category_attributes::get_category_attributes,
         get_category_by_id::get_category_by_id, get_category_by_slug::get_category_by_slug,
         get_category_children::get_category_children, get_category_subtree::get_category_subtree,
         get_category_tree::get_category_tree, get_root_categories::get_root_categories,
@@ -29,6 +30,7 @@ pub fn category_routes() -> Router<AppState> {
         )
         .route("/{id}/move", patch(move_category_to_parent))
         .route("/{id}/sort", patch(reorder_category))
+        .route("/{id}/attributes", get(get_category_attributes))
         .route("/{id}/children", get(get_category_children))
         .route("/{id}/subtree", get(get_category_subtree))
 }

@@ -68,6 +68,7 @@ impl<'a> CategoryFixtures<'a> {
             Some("Category created for integration testing".to_string()),
             0,
             parent_id,
+            None,
         )?;
 
         let created = self.repository.insert(draft).await?;

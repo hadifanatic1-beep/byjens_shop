@@ -58,7 +58,7 @@ mod tests {
         sort: i32,
         parent_id: Option<CategoryId>,
     ) -> Category {
-        Category::create(title_fa, title_en, slug, None, sort, parent_id).unwrap()
+        Category::create(title_fa, title_en, slug, None, sort, parent_id, None).unwrap()
     }
 
     fn reconstitute_category(
@@ -77,6 +77,7 @@ mod tests {
             None,
             CategorySort::new(sort),
             parent_id,
+            None,
             chrono::Utc::now(),
             chrono::Utc::now(),
         )

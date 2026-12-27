@@ -1,6 +1,7 @@
 use chrono::{DateTime, Utc};
 
 use crate::features::category::constraints::CATEGORY_DESCRIPTION_MAX_LENGTH;
+use crate::shared::kernel::ProductTypeId;
 
 use super::{
     category_update::CategoryUpdate,
@@ -17,6 +18,7 @@ pub struct Category {
     description: Option<String>,
     sort: CategorySort,
     parent_id: Option<CategoryId>,
+    product_type_id: Option<ProductTypeId>,
     created_at: DateTime<Utc>,
     updated_at: DateTime<Utc>,
 }
@@ -30,6 +32,7 @@ impl Category {
         description: Option<String>,
         sort: i32,
         parent_id: Option<CategoryId>,
+        product_type_id: Option<ProductTypeId>,
     ) -> Result<Self, CategoryError> {
         let id = CategoryId::new();
 
@@ -49,6 +52,7 @@ impl Category {
             description,
             sort,
             parent_id,
+            product_type_id,
             now,
             now,
         ))
@@ -66,6 +70,7 @@ impl Category {
         description: Option<String>,
         sort: CategorySort,
         parent_id: Option<CategoryId>,
+        product_type_id: Option<ProductTypeId>,
         created_at: DateTime<Utc>,
         updated_at: DateTime<Utc>,
     ) -> Result<Self, CategoryError> {
@@ -85,6 +90,7 @@ impl Category {
             description,
             sort.value(),
             parent_id,
+            product_type_id,
             created_at,
             updated_at,
         ))
@@ -99,6 +105,7 @@ impl Category {
         description: Option<String>,
         sort: i32,
         parent_id: Option<CategoryId>,
+        product_type_id: Option<ProductTypeId>,
         created_at: DateTime<Utc>,
         updated_at: DateTime<Utc>,
     ) -> Self {
@@ -110,6 +117,7 @@ impl Category {
             description,
             sort: CategorySort::new(sort),
             parent_id,
+            product_type_id,
             created_at,
             updated_at,
         }
@@ -204,6 +212,7 @@ impl Category {
             .map(Self::normalize_description)
             .transpose()?;
         let sort = changes.sort.map(CategorySort::new);
+        let product_type_id = changes.product_type_id;
 
         if let Some(title_fa) = title_fa {
             self.title_fa = title_fa;
@@ -223,6 +232,10 @@ impl Category {
 
         if let Some(sort) = sort {
             self.sort = sort;
+        }
+
+        if let Some(product_type_id) = product_type_id {
+            self.product_type_id = product_type_id;
         }
 
         Ok(())
@@ -266,6 +279,14 @@ impl Category {
 
     pub fn parent_id(&self) -> Option<CategoryId> {
         self.parent_id
+    }
+
+    /// The product type associated with this category, if any. It is
+    /// informational: it declares which attributes products in this
+    /// category are expected to carry (see the category attribute
+    /// filters), but products keep their own product type.
+    pub fn product_type_id(&self) -> Option<ProductTypeId> {
+        self.product_type_id
     }
 
     pub fn created_at(&self) -> DateTime<Utc> {

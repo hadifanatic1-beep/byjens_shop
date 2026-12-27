@@ -191,7 +191,10 @@ mod tests {
             infrastructure::PostgresAttributeReadRepository,
             state::{AttributeReaderState, AttributeState},
         },
-        category::{application::MockCategoryRepository, state::CategoryState},
+        category::{
+            application::{MockCategoryRepository, MockProductTypeCatalog},
+            state::CategoryState,
+        },
         product::{
             application::{
                 MockProductRepository, MockProductTypeCatalog, ports::MockAttributeCatalog,
@@ -217,7 +220,10 @@ mod tests {
                 .expect("pool builds without connecting");
 
         AppState::new(
-            CategoryState::new(Arc::new(MockCategoryRepository::new())),
+            CategoryState::new(
+                Arc::new(MockCategoryRepository::new()),
+                Arc::new(MockProductTypeCatalog::new()),
+            ),
             AttributeState::new(Arc::new(MockAttributeRepository::new())),
             AttributeReaderState::new(Arc::new(PostgresAttributeReadRepository::new(pool))),
             ProductState::new(

@@ -3,6 +3,7 @@ use crate::features::category::{
     domain::{Category, CategoryId, CategorySlug, CategorySort, CategoryTitleEn, CategoryTitleFa},
     infrastructure::persistence::models::{CategoryRow, CategoryTreeRow},
 };
+use crate::shared::kernel::ProductTypeId;
 
 impl TryFrom<CategoryRow> for Category {
     type Error = CategoryRepositoryError;
@@ -25,6 +26,7 @@ impl TryFrom<CategoryRow> for Category {
             row.description,
             CategorySort::new(row.sort),
             row.parent_id.map(CategoryId::from_uuid),
+            row.product_type_id.map(ProductTypeId::from_uuid),
             row.created_at,
             row.updated_at,
         )
@@ -53,6 +55,8 @@ impl TryFrom<CategoryTreeRow> for Category {
             row.description,
             CategorySort::new(row.sort),
             row.parent_id.map(CategoryId::from_uuid),
+            // The tree query does not load product types.
+            None,
             row.created_at,
             row.updated_at,
         )

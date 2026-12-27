@@ -2,19 +2,30 @@ use std::sync::Arc;
 
 use crate::{
     features::category::{
-        application::{CategoryRepository, CategoryRepositoryError},
+        application::{
+            CategoryRepository, CategoryRepositoryError, ProductTypeCatalog,
+            ProductTypeCatalogError,
+        },
         domain::{Category, CategoryError, CategoryId, CategoryUpdate},
     },
+    shared::kernel::ProductTypeId,
     shared::patch::FieldPatch,
 };
 
 pub struct UpdateCategoryDetails {
     repository: Arc<dyn CategoryRepository>,
+    product_type_catalog: Arc<dyn ProductTypeCatalog>,
 }
 
 impl UpdateCategoryDetails {
-    pub fn new(repository: Arc<dyn CategoryRepository>) -> Self {
-        Self { repository }
+    pub fn new(
+        repository: Arc<dyn CategoryRepository>,
+        product_type_catalog: Arc<dyn ProductTypeCatalog>,
+    ) -> Self {
+        Self {
+            repository,
+            product_type_catalog,
+        }
     }
 
     pub async fn execute(
@@ -28,7 +39,20 @@ impl UpdateCategoryDetails {
             .map_err(UpdateCategoryDetailsError::Unexpected)?
             .ok_or(UpdateCategoryDetailsError::CategoryNotFound)?;
 
+        if let FieldPatch::Set(product_type_id) = &input.product_type_id {
+            let exists = self
+                .product_type_catalog
+                .product_type_exists(*product_type_id)
+                .await
+                .map_err(UpdateCategoryDetailsError::UnexpectedProductTypeCatalog)?;
+
+            if !exists {
+                return Err(UpdateCategoryDetailsError::ProductTypeNotFound);
+            }
+        }
+
         let description = input.description.into_change();
+        let product_type_id = input.product_type_id.into_change();
 
         category.update(CategoryUpdate {
             title_fa: input.title_fa,
@@ -36,6 +60,7 @@ impl UpdateCategoryDetails {
             slug: input.slug,
             description,
             sort: None,
+            product_type_id,
         })?;
 
         self.repository
@@ -43,6 +68,9 @@ impl UpdateCategoryDetails {
             .await
             .map_err(|error| match error {
                 CategoryRepositoryError::NotFound => UpdateCategoryDetailsError::CategoryNotFound,
+                CategoryRepositoryError::ProductTypeNotFound => {
+                    UpdateCategoryDetailsError::ProductTypeNotFound
+                }
                 CategoryRepositoryError::Duplicate => UpdateCategoryDetailsError::DuplicateSlug,
                 CategoryRepositoryError::Conflict => {
                     UpdateCategoryDetailsError::ConcurrentModification
@@ -58,6 +86,7 @@ pub struct UpdateCategoryDetailsCommand {
     pub title_en: Option<String>,
     pub slug: Option<String>,
     pub description: FieldPatch<String>,
+    pub product_type_id: FieldPatch<ProductTypeId>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -74,6 +103,12 @@ pub enum UpdateCategoryDetailsError {
     #[error(transparent)]
     Domain(#[from] CategoryError),
 
+    #[error("Category product type not found")]
+    ProductTypeNotFound,
+
+    #[error("Unexpected error while loading product type")]
+    UnexpectedProductTypeCatalog(#[source] ProductTypeCatalogError),
+
     #[error("Unexpected error while updating category details")]
     Unexpected(#[source] CategoryRepositoryError),
 }
@@ -83,7 +118,10 @@ mod tests {
     use mockall::predicate::*;
 
     use super::*;
-    use crate::features::category::{application::MockCategoryRepository, domain::Category};
+    use crate::features::category::{
+        application::{MockCategoryRepository, MockProductTypeCatalog},
+        domain::Category,
+    };
 
     fn create_category() -> Category {
         Category::create(
@@ -92,6 +130,7 @@ mod tests {
             "electronics",
             Some("Old description".to_string()),
             1,
+            None,
             None,
         )
         .unwrap()
@@ -104,6 +143,7 @@ mod tests {
             title_en: None,
             slug: None,
             description: FieldPatch::Unchanged,
+            product_type_id: FieldPatch::Unchanged,
         }
     }
 
@@ -129,7 +169,10 @@ mod tests {
             Ok(category)
         });
 
-        let use_case = UpdateCategoryDetails::new(Arc::new(repository));
+        let use_case = UpdateCategoryDetails::new(
+            Arc::new(repository),
+            Arc::new(MockProductTypeCatalog::new()),
+        );
 
         let input = UpdateCategoryDetailsCommand {
             id: category_id,
@@ -137,6 +180,7 @@ mod tests {
             title_en: Some("Updated Electronics".to_string()),
             slug: Some("updated-electronics".to_string()),
             description: FieldPatch::Set("Updated description".to_string()),
+            product_type_id: FieldPatch::Unchanged,
         };
 
         let updated_category = use_case.execute(input).await.unwrap();
@@ -169,7 +213,10 @@ mod tests {
             Ok(category)
         });
 
-        let use_case = UpdateCategoryDetails::new(Arc::new(repository));
+        let use_case = UpdateCategoryDetails::new(
+            Arc::new(repository),
+            Arc::new(MockProductTypeCatalog::new()),
+        );
 
         let input = UpdateCategoryDetailsCommand {
             id: category_id,
@@ -177,6 +224,7 @@ mod tests {
             title_en: Some("Updated Electronics".to_string()),
             slug: None,
             description: FieldPatch::Unchanged,
+            product_type_id: FieldPatch::Unchanged,
         };
 
         let updated = use_case.execute(input).await.unwrap();
@@ -208,7 +256,10 @@ mod tests {
             Ok(category)
         });
 
-        let use_case = UpdateCategoryDetails::new(Arc::new(repository));
+        let use_case = UpdateCategoryDetails::new(
+            Arc::new(repository),
+            Arc::new(MockProductTypeCatalog::new()),
+        );
 
         let input = UpdateCategoryDetailsCommand {
             id: category_id,
@@ -216,6 +267,7 @@ mod tests {
             title_en: None,
             slug: Some("new-electronics".to_string()),
             description: FieldPatch::Unchanged,
+            product_type_id: FieldPatch::Unchanged,
         };
 
         let updated = use_case.execute(input).await.unwrap();
@@ -242,7 +294,10 @@ mod tests {
             Ok(category)
         });
 
-        let use_case = UpdateCategoryDetails::new(Arc::new(repository));
+        let use_case = UpdateCategoryDetails::new(
+            Arc::new(repository),
+            Arc::new(MockProductTypeCatalog::new()),
+        );
 
         let input = UpdateCategoryDetailsCommand {
             id: category_id,
@@ -250,6 +305,7 @@ mod tests {
             title_en: None,
             slug: None,
             description: FieldPatch::Clear,
+            product_type_id: FieldPatch::Unchanged,
         };
 
         let updated = use_case.execute(input).await.unwrap();
@@ -275,7 +331,10 @@ mod tests {
             Ok(category)
         });
 
-        let use_case = UpdateCategoryDetails::new(Arc::new(repository));
+        let use_case = UpdateCategoryDetails::new(
+            Arc::new(repository),
+            Arc::new(MockProductTypeCatalog::new()),
+        );
 
         let updated = use_case.execute(create_input(category_id)).await.unwrap();
 
@@ -294,7 +353,10 @@ mod tests {
             .times(1)
             .returning(|_| Ok(None));
 
-        let use_case = UpdateCategoryDetails::new(Arc::new(repository));
+        let use_case = UpdateCategoryDetails::new(
+            Arc::new(repository),
+            Arc::new(MockProductTypeCatalog::new()),
+        );
 
         let result = use_case.execute(create_input(category_id)).await;
 
@@ -320,7 +382,10 @@ mod tests {
                 )))
             });
 
-        let use_case = UpdateCategoryDetails::new(Arc::new(repository));
+        let use_case = UpdateCategoryDetails::new(
+            Arc::new(repository),
+            Arc::new(MockProductTypeCatalog::new()),
+        );
 
         let result = use_case.execute(create_input(category_id)).await;
 
@@ -345,7 +410,10 @@ mod tests {
             .times(1)
             .returning(move |_| Ok(Some(category.clone())));
 
-        let use_case = UpdateCategoryDetails::new(Arc::new(repository));
+        let use_case = UpdateCategoryDetails::new(
+            Arc::new(repository),
+            Arc::new(MockProductTypeCatalog::new()),
+        );
 
         let input = UpdateCategoryDetailsCommand {
             id: category_id,
@@ -353,6 +421,7 @@ mod tests {
             title_en: None,
             slug: None,
             description: FieldPatch::Unchanged,
+            product_type_id: FieldPatch::Unchanged,
         };
 
         let result = use_case.execute(input).await;
@@ -378,7 +447,10 @@ mod tests {
             .times(1)
             .returning(|_| Err(CategoryRepositoryError::Duplicate));
 
-        let use_case = UpdateCategoryDetails::new(Arc::new(repository));
+        let use_case = UpdateCategoryDetails::new(
+            Arc::new(repository),
+            Arc::new(MockProductTypeCatalog::new()),
+        );
 
         let input = UpdateCategoryDetailsCommand {
             id: category_id,
@@ -386,6 +458,7 @@ mod tests {
             title_en: None,
             slug: Some("new-electronics".to_string()),
             description: FieldPatch::Unchanged,
+            product_type_id: FieldPatch::Unchanged,
         };
 
         let result = use_case.execute(input).await;
@@ -414,7 +487,10 @@ mod tests {
             .times(1)
             .returning(|_| Err(CategoryRepositoryError::NotFound));
 
-        let use_case = UpdateCategoryDetails::new(Arc::new(repository));
+        let use_case = UpdateCategoryDetails::new(
+            Arc::new(repository),
+            Arc::new(MockProductTypeCatalog::new()),
+        );
 
         let result = use_case.execute(create_input(category_id)).await;
 
@@ -443,7 +519,10 @@ mod tests {
             )))
         });
 
-        let use_case = UpdateCategoryDetails::new(Arc::new(repository));
+        let use_case = UpdateCategoryDetails::new(
+            Arc::new(repository),
+            Arc::new(MockProductTypeCatalog::new()),
+        );
 
         let result = use_case.execute(create_input(category_id)).await;
 

@@ -13,6 +13,7 @@ pub struct NewCategoryRow {
     pub description: Option<String>,
     pub parent_id: Option<Uuid>,
     pub sort: i32,
+    pub product_type_id: Option<Uuid>,
 }
 
 impl From<&Category> for NewCategoryRow {
@@ -25,6 +26,7 @@ impl From<&Category> for NewCategoryRow {
             description: category.description().map(str::to_string),
             parent_id: category.parent_id().map(|id| id.value()),
             sort: category.sort().value(),
+            product_type_id: category.product_type_id().map(|id| id.value()),
         }
     }
 }

@@ -1,6 +1,7 @@
 use crate::{
     features::category::application::{
-        CreateCategoryError, DeleteCategoryError, GetCategoryByIdError, GetCategoryBySlugError,
+        CreateCategoryError, DeleteCategoryError, GetCategoryAttributesError,
+        GetCategoryByIdError, GetCategoryBySlugError,
         GetCategoryChildrenError, GetCategorySubtreeError, GetCategoryTreeError,
         GetRootCategoriesError, MoveCategoryToParentError, ReorderCategoryError,
         UpdateCategoryDetailsError,
@@ -15,6 +16,15 @@ impl From<CreateCategoryError> for ApiError {
                 "CATEGORY_PARENT_NOT_FOUND",
                 "The parent category was not found",
             ),
+
+            CreateCategoryError::ProductTypeNotFound => Self::unprocessable_entity(
+                "PRODUCT_TYPE_NOT_FOUND",
+                "Category product type was not found",
+            ),
+
+            CreateCategoryError::UnexpectedProductTypeCatalog(source) => {
+                Self::internal_server_error().with_internal_detail(source.to_string())
+            }
 
             CreateCategoryError::DuplicateSlug => Self::conflict(
                 "CATEGORY_SLUG_ALREADY_EXISTS",
@@ -45,6 +55,24 @@ impl From<DeleteCategoryError> for ApiError {
             ),
 
             DeleteCategoryError::Unexpected(source) => {
+                Self::internal_server_error().with_internal_detail(source.to_string())
+            }
+        }
+    }
+}
+
+impl From<GetCategoryAttributesError> for ApiError {
+    fn from(error: GetCategoryAttributesError) -> Self {
+        match error {
+            GetCategoryAttributesError::CategoryNotFound => {
+                Self::not_found("CATEGORY_NOT_FOUND", "Category not found")
+            }
+
+            GetCategoryAttributesError::CatalogUnavailable(source) => {
+                Self::internal_server_error().with_internal_detail(source.to_string())
+            }
+
+            GetCategoryAttributesError::Unexpected(source) => {
                 Self::internal_server_error().with_internal_detail(source.to_string())
             }
         }
@@ -174,6 +202,15 @@ impl From<UpdateCategoryDetailsError> for ApiError {
                 "CATEGORY_SLUG_ALREADY_EXISTS",
                 "Category slug already exists",
             ),
+
+            UpdateCategoryDetailsError::ProductTypeNotFound => Self::unprocessable_entity(
+                "PRODUCT_TYPE_NOT_FOUND",
+                "Category product type was not found",
+            ),
+
+            UpdateCategoryDetailsError::UnexpectedProductTypeCatalog(source) => {
+                Self::internal_server_error().with_internal_detail(source.to_string())
+            }
 
             UpdateCategoryDetailsError::ConcurrentModification => Self::conflict(
                 "CATEGORY_CONCURRENTLY_MODIFIED",

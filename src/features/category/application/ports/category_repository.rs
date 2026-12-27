@@ -17,6 +17,9 @@ pub enum CategoryRepositoryError {
     #[error("Parent category not found")]
     ParentNotFound,
 
+    #[error("Category product type not found")]
+    ProductTypeNotFound,
+
     #[error("The requested operation would create a circular category hierarchy")]
     CircularHierarchy,
 

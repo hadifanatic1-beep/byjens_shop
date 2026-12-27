@@ -38,7 +38,7 @@ mod tests {
     use crate::features::category::{application::MockCategoryRepository, domain::Category};
 
     fn create_category() -> Category {
-        Category::create("الکترونیک", "Electronics", "electronics", None, 1, None).unwrap()
+        Category::create("الکترونیک", "Electronics", "electronics", None, 1, None, None).unwrap()
     }
 
     #[tokio::test]
