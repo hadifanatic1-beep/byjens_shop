@@ -135,6 +135,7 @@ diesel::table! {
 }
 
 diesel::joinable!(attribute_options -> attributes (attribute_id));
+diesel::joinable!(categories -> product_types (product_type_id));
 diesel::joinable!(category_attribute_filters -> attributes (attribute_id));
 diesel::joinable!(category_attribute_filters -> categories (category_id));
 diesel::joinable!(product_attribute_values -> attributes (attribute_id));
