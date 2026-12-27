@@ -5,9 +5,20 @@ use crate::{
         product::state::ProductState,
         product_type::state::{ProductTypeReaderState, ProductTypeState},
     },
-    impl_app_state_extractor,
     shared::database::DbPool,
 };
+
+/// Implements `FromRef<AppState>` for a feature state by cloning the
+/// corresponding field out of the shared state.
+macro_rules! impl_app_state_extractor {
+    ($source:ty => $target:ty, $field:ident) => {
+        impl axum::extract::FromRef<$source> for $target {
+            fn from_ref(state: &$source) -> Self {
+                state.$field.clone()
+            }
+        }
+    };
+}
 
 #[derive(Clone)]
 pub struct AppState {

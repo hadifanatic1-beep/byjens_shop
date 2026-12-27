@@ -12,13 +12,12 @@
 //!   (`Nullable`, `Optional`, `Required`).
 //! - `database` — the pooled Postgres connection type.
 //! - `pagination` — list pagination primitives.
-//! - `validation` — shared validation patterns.
-//! - `macros` — crate-level helper macros.
+//! - `validation` — shared validation patterns (slug regex and code
+//!   normalization).
 
 pub mod database;
 pub mod http;
 pub mod kernel;
-pub mod macros;
 pub mod pagination;
 pub mod patch;
 pub mod validation;

@@ -2,6 +2,8 @@ use std::sync::Arc;
 
 use anyhow::{Context, Result};
 use axum::{Router, serve};
+use diesel::{Connection, PgConnection};
+use diesel_migrations::{EmbeddedMigrations, MigrationHarness, embed_migrations};
 use tokio::net::TcpListener;
 use tracing_subscriber::{EnvFilter, fmt};
 
@@ -34,11 +36,16 @@ use crate::{
     },
     integrations::{
         product_attribute::AttributeCatalogAdapter,
+        product_product_type::ProductTypeCatalogAdapter,
         product_type_attribute::ProductTypeAttributeCatalogAdapter,
-        product_type_catalog::ProductTypeCatalogAdapter,
     },
     shared::database::{DbPool, create_pool_with_max_size},
 };
+
+/// Database migrations embedded in the binary and applied on startup,
+/// so a fresh database (for example behind the Docker image) is
+/// brought up to date without a separate migration step.
+const MIGRATIONS: EmbeddedMigrations = embed_migrations!("migrations");
 
 pub async fn run() -> Result<()> {
     dotenvy::dotenv().ok();
@@ -49,6 +56,11 @@ pub async fn run() -> Result<()> {
     if config.admin_api_key.is_none() {
         tracing::warn!("ADMIN_API_KEY is not set: mutating endpoints are open (development only).");
     }
+
+    let database_url = config.database_url.clone();
+    tokio::task::spawn_blocking(move || run_migrations(&database_url))
+        .await
+        .context("Database migration task failed")??;
 
     let pool = create_pool_with_max_size(&config.database_url, config.db_pool_max_size)
         .map_err(|err| anyhow::anyhow!("Failed to create database connection pool: {err:?}"))?;
@@ -68,6 +80,19 @@ pub async fn run() -> Result<()> {
         .with_graceful_shutdown(shutdown_signal())
         .await
         .context("HTTP server terminated unexpectedly")?;
+
+    Ok(())
+}
+
+fn run_migrations(database_url: &str) -> Result<()> {
+    let mut connection = PgConnection::establish(database_url)
+        .context("Failed to connect to the database to run migrations")?;
+
+    connection
+        .run_pending_migrations(MIGRATIONS)
+        .map_err(|error| anyhow::anyhow!("Failed to run database migrations: {error}"))?;
+
+    tracing::info!("Database migrations are up to date");
 
     Ok(())
 }

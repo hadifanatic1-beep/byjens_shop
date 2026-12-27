@@ -6,6 +6,7 @@ feature modules with clean architecture layers
 
 - `category` — hierarchical categories (tree, children, subtree, move, reorder)
 - `attribute` — product attributes and their options (draft/active/archived lifecycle)
+- `product_type` — product types grouping the attributes a product may carry
 - `product` — products with attribute values, category, price, stock, and images
 
 ## Running
@@ -13,9 +14,13 @@ feature modules with clean architecture layers
 ```bash
 cp .env.example .env        # fill in real values (see Environment below)
 docker compose up -d        # PostgreSQL on 127.0.0.1:5432
-diesel migration run
 cargo run                   # http://127.0.0.1:3000
 ```
+
+Pending database migrations are applied automatically on startup
+(they are embedded in the binary), so no separate migration step is
+needed — locally or in the container. `diesel migration run` is still
+fine to run by hand if you prefer.
 
 Or run the API in a container (the `Dockerfile` builds it and runs it as a
 non-root user with a healthcheck):
@@ -78,7 +83,8 @@ Requests also have a 30s (configurable) timeout and a 1 MiB body limit.
 cargo test                                        # unit tests (domain, use cases, requests, HTTP layer)
 TEST_DATABASE_URL=postgres://byjens_shop:change-me@localhost:5432/byjens_shop_test \
   cargo test --test category_repository --test attribute_repository \
-    --test attribute_read_repository --test product_repository
+    --test attribute_read_repository --test product_repository \
+    --test product_type_repository
 ```
 
 Integration tests expect a migrated `byjens_shop_test` database (see

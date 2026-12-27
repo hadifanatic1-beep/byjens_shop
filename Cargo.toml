@@ -9,6 +9,7 @@ axum = "0.8.9"
 
 diesel = { version = "2.4.1", features = ["postgres", "uuid", "chrono"] }
 diesel-async = { version = "0.10.0", features = ["postgres", "deadpool"] }
+diesel_migrations = { version = "2", features = ["postgres"] }
 
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = { version = "1.0.157", features = ["preserve_order"] }
@@ -25,7 +26,7 @@ tower-http = { version = "0.7.1", features = ["trace", "cors", "timeout"] }
 
 async-trait = "0.1.92"
 dotenvy = "0.15.7"
-garde = { version = "0.23", features = ["derive", "regex"] }
+garde = { version = "0.23", features = ["derive"] }
 regex = "1.13.2"
 
 [dev-dependencies]
