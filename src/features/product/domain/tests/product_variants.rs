@@ -70,8 +70,11 @@ fn should_create_variant_and_sort_combination_canonically() {
     assert_eq!(
         variant.combination_key(),
         format!(
-            "{first_attribute}:{};{second_attribute}:{second_option}",
-            first_option.value()
+            "{}:{};{}:{}",
+            first_attribute.value(),
+            first_option.value(),
+            second_attribute.value(),
+            second_option.value()
         )
     );
 }

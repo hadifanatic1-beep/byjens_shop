@@ -112,6 +112,7 @@ impl ProductVariant {
     /// is validated structurally (non-empty, one option per attribute)
     /// but completeness against the *current* axis configuration is
     /// an application-layer concern at creation time.
+    #[allow(clippy::too_many_arguments)]
     pub fn reconstitute(
         id: ProductVariantId,
         product_id: ProductId,
