@@ -107,6 +107,15 @@ impl CreateProduct {
         )
         .await?;
 
+        let provided_attribute_ids: HashSet<AttributeId> = attribute_values
+            .iter()
+            .map(|value| value.attribute_id())
+            .collect();
+
+        if !required_product_level_ids.is_subset(&provided_attribute_ids) {
+            return Err(CreateProductError::RequiredAttributesMissing);
+        }
+
         for value in attribute_values {
             product.add_attribute_value(value)?;
         }
