@@ -118,10 +118,9 @@ impl From<UpdateProductDetailsError> for ApiError {
                 "Product has variants; product-level price, stock, currency, and axis values are locked",
             ),
 
-            UpdateProductDetailsError::ProductTypeNotFound => Self::unprocessable_entity(
-                "PRODUCT_TYPE_NOT_FOUND",
-                "Product type was not found",
-            ),
+            UpdateProductDetailsError::ProductTypeNotFound => {
+                Self::unprocessable_entity("PRODUCT_TYPE_NOT_FOUND", "Product type was not found")
+            },
 
             UpdateProductDetailsError::UnexpectedProductTypeCatalog(source) => {
                 Self::internal_server_error().with_internal_detail(source.to_string())

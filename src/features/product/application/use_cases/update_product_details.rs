@@ -8,8 +8,7 @@ use crate::{
             ProductDetails, ProductImageInput,
             ports::{
                 AttributeCatalog, AttributeCatalogError, ProductRepository, ProductRepositoryError,
-                ProductTypeCatalog, ProductTypeCatalogError, ProductTypeSnapshot,
-                ProductTypeStatus,
+                ProductTypeCatalog, ProductTypeCatalogError,
             },
         },
         domain::{ProductError, ProductId, ProductImage},
@@ -156,7 +155,9 @@ pub enum UpdateProductDetailsError {
     #[error("Product category was not found")]
     CategoryNotFound,
 
-    #[error("Product has variants; product-level price, stock, currency, and axis values are locked")]
+    #[error(
+        "Product has variants; product-level price, stock, currency, and axis values are locked"
+    )]
     ProductIsVariable,
 
     #[error("Product type was not found")]
@@ -187,7 +188,7 @@ mod tests {
     use crate::features::product::{
         application::{
             MockAttributeCatalog, MockProductRepository, MockProductTypeCatalog,
-            ports::ProductRepositoryError,
+            ports::{ProductRepositoryError, ProductTypeSnapshot, ProductTypeStatus},
         },
         domain::Product,
     };

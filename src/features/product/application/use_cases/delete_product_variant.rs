@@ -27,9 +27,7 @@ pub struct DeleteProductVariant {
 
 impl DeleteProductVariant {
     pub fn new(variant_repository: Arc<dyn ProductVariantRepository>) -> Self {
-        Self {
-            variant_repository,
-        }
+        Self { variant_repository }
     }
 
     pub async fn execute(

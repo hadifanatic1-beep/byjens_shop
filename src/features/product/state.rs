@@ -3,9 +3,8 @@ use std::sync::Arc;
 use crate::features::product::application::{
     AttributeCatalog, CreateProduct, CreateProductVariant, DeleteProduct, DeleteProductVariant,
     GetProductById, GetProductBySlug, GetProductVariant, ListProductVariants, ListProducts,
-    ProductRepository, ProductTypeCatalog, ProductVariantRepository,
-    RemoveProductAttributeValue, SetProductAttributeValue, UpdateProductDetails,
-    UpdateProductVariant,
+    ProductRepository, ProductTypeCatalog, ProductVariantRepository, RemoveProductAttributeValue,
+    SetProductAttributeValue, UpdateProductDetails, UpdateProductVariant,
 };
 
 #[derive(Clone)]
@@ -56,9 +55,7 @@ impl ProductState {
                 Arc::clone(&repository),
                 Arc::clone(&attribute_catalog),
             )),
-            get_product_variant: Arc::new(GetProductVariant::new(Arc::clone(
-                &variant_repository,
-            ))),
+            get_product_variant: Arc::new(GetProductVariant::new(Arc::clone(&variant_repository))),
             list_product_variants: Arc::new(ListProductVariants::new(Arc::clone(
                 &variant_repository,
             ))),

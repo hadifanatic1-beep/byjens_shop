@@ -7,11 +7,12 @@ use crate::{
     features::product::{
         application::ports::{
             AttributeCatalog, AttributeCatalogError, AttributeValueCandidate,
-            AttributeValueRejection, ProductRepository, ProductRepositoryError,
-            ProductTypeCatalog, ProductTypeCatalogError, ProductVariantRepository,
-            ProductVariantRepositoryError,
+            AttributeValueRejection, ProductRepository, ProductRepositoryError, ProductTypeCatalog,
+            ProductTypeCatalogError, ProductVariantRepository, ProductVariantRepositoryError,
         },
-        domain::{ProductError, ProductId, ProductVariant, ProductVariantId, VariantAttributeOption},
+        domain::{
+            ProductError, ProductId, ProductVariant, ProductVariantId, VariantAttributeOption,
+        },
     },
     shared::kernel::AttributeId,
 };
@@ -206,7 +207,9 @@ impl CreateProductVariant {
             Utc::now(),
         )
         .map_err(|error| match error {
-            ProductError::DuplicateVariantAttribute => CreateProductVariantError::DuplicateAttribute,
+            ProductError::DuplicateVariantAttribute => {
+                CreateProductVariantError::DuplicateAttribute
+            },
             ProductError::EmptyVariantCombination => {
                 CreateProductVariantError::CombinationIncomplete
             }
