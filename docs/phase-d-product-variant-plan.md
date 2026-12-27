@@ -1,439 +1,388 @@
-# Phase D Plan (REVISED) — ProductVariant
+# Phase D Plan (REVISED v3) — ProductVariant
 
-Status: **PLANNING ONLY — revised per review decisions D-A…D-E; awaiting approval
-before implementation.** Supersedes the previous draft of this document.
+Status: **PLANNING ONLY — awaiting approval before implementation.** Supersedes
+prior drafts. Round-1 decisions (D-A…D-E, concurrency protocol) and Round-2
+clarifications (tx/connection ownership, complete axis-mutation coverage,
+stock-guarded deletion, Archived-type lifecycle, SKU casing) incorporated below.
 
-## 0. Review decisions incorporated
+## 0. Decisions incorporated
 
 | ID | Decision |
 |---|---|
-| D-A | First Variant creation is **rejected** (`PRODUCT_HAS_AXIS_VALUES`) while the Simple Product still carries Product-level values for axis attributes. No automatic moving/distribution of values. |
-| D-B | Combinations are **immutable** after creation. A combination change = delete + create. Only `sku`, `price_minor`, `stock_quantity` are updateable on a Variant. |
-| D-C | SKU contract: trim → empty becomes `None` → max 64 chars → **case-insensitive** global uniqueness, enforced by domain normalization *and* a database expression index (policy in §5.3). |
-| D-D | **No grandfathering.** Axis configuration (attach-as-axis / detach-axis-link) is rejected while any Product of that ProductType has Variants (`PRODUCT_TYPE_HAS_VARIANTS`, 422) — via a ProductType-owned consumer port, concurrency-safe under the §4 lock protocol. |
-| D-E | Dedicated Variant error codes throughout (§8); no reuse of generic applicability codes for Variant APIs. |
-| Concurrency | The earlier "benign races" claim is withdrawn. §3 defines a uniform Product-row locking protocol for **every** Simple/Variable boundary operation, plus ProductType-row locking for axis coordination (§4). |
-| §0 prev. | `created_at` staggering removal (Phase C follow-up): ordering is not a requirement for category membership; remove millisecond staggering, keep `(created_at, category_id)` as a deterministic tie-break only. Folds into the pre-implementation micro-change (§9 step 1). |
+| D-A | First Variant creation rejected (`PRODUCT_HAS_AXIS_VALUES`) while the product carries Product-level axis values. No automatic value movement. |
+| D-B | Combinations immutable; change = delete + create. Only `sku`/`price_minor`/`stock_quantity` updateable. |
+| D-C′ | SKU: trim → empty ⇒ `None` → ≤64 chars → **original casing preserved** in storage/responses; uniqueness case-insensitive via DB `lower(sku)` expression index (§5.3). (Supersedes the lowercase-storage variant.) |
+| D-D | No grandfathering: axis-set changes rejected while the type has Products with Variants (§4). |
+| D-E | Dedicated Variant error codes (§8). |
+| Concurrency | Uniform row-lock protocol; **no cross-feature transaction sharing exists or is claimed** — §3 specifies exactly who owns each tx/connection and how ports participate. |
+| Deletion | Variant with `stock_quantity > 0` cannot be deleted (`VARIANT_HAS_STOCK`); reduce stock to 0 first (§7.2). |
+| Archived type | Create Variant prohibited; update/delete of existing Variants allowed; axis changes prohibited while Variants exist (§7.3). |
+| §0 prev. | Remove Phase C `created_at` millisecond staggering (ordering is not a membership requirement); `(created_at, category_id)` remains a deterministic tie-break only. Folds into step 1 of §10. |
 
-Preserved unchanged: `ProductTypeCatalog` = applicability/axis authority;
-`AttributeCatalog` = definitions & option validation; Product-owned shared
-currency; Variant inside the Product feature; canonical, order-independent
-combination identity; DB constraints as final dup protection; Category and
-Category-filter boundaries untouched by Variants.
+Preserved: `ProductTypeCatalog` = applicability/axis authority; `AttributeCatalog`
+= definitions/option validation; Product-owned shared currency; Variant inside
+the Product feature; canonical order-independent combination identity; DB
+constraints as final duplicate protection; Category/filter boundaries untouched.
 
 ---
 
-## 1. Updated aggregate and repository boundaries
+## 1. Aggregates and repository boundaries
 
-### 1.1 `ProductVariant` aggregate (inside the Product feature)
+### 1.1 `ProductVariant` aggregate (Product feature)
 
-Fields: `id`, `product_id`, `sku: Option<String>` (normalized, §5.3),
-`price_minor: i64 >= 0`, `stock_quantity: i64 >= 0`,
-`combination: Vec<VariantAttributeOption { attribute_id, option_id }>`
-(canonical order, exactly one option per axis — completeness vs. the *current*
-axis set is validated at creation, §3/§4), `created_at`, `updated_at`.
+`id`, `product_id`, `sku: Option<String>` (trimmed, original case, §5.3),
+`price_minor >= 0`, `stock_quantity >= 0`, `combination: Vec<{attribute_id, option_id}>`
+(canonical order; completeness vs. current axes validated at creation only),
+timestamps. Domain mutators: `change_price`, `change_stock_quantity`,
+`change_sku`. **No combination mutator (D-B).** `Product` aggregate unchanged;
+mode derived from Variant existence (§2).
 
-Domain API:
+### 1.2 Ports and transaction ownership
 
-- `create(...)` — validates price/stock bounds, SKU normalization, combination
-  structural rules (non-empty, no duplicate attribute). Axis completeness and
-  catalog validation are application-layer concerns (they need the ProductType
-  snapshot and AttributeCatalog), exactly like Product attribute values today.
-- `reconstitute(...)` — same structural checks on load.
-- Mutators: `change_price`, `change_stock_quantity`, `change_sku(Option<String>)`
-  (D-B: **no** combination mutator exists).
-- `combination_key()` — derived canonical string (§5.2), also stored.
+The governing rule for this round: **every write operation is executed by
+exactly one repository implementation, in one transaction, on one pooled
+connection. That repository owns the transaction.** Consumer-port adapters
+never join another feature's transaction and never share its connection;
+ports are *invoked* during the lock-holding window (§3.2) — serialization
+comes from row locks, never from connection sharing.
 
-`Product` aggregate: **no changes**. Mode is derived from Variant existence
-(§2); Product knows nothing about axes (unchanged Phase-A boundary).
+| Operation | Tx owner (component) | Connection | Port invocations |
+|---|---|---|---|
+| Create Variant | `PostgresProductVariantRepository::insert` | 1 (its tx) | pre-tx: `ProductTypeCatalog::product_type_snapshot`, `AttributeCatalog::validate_attribute_values` (UC). In-tx under locks: `ProductTypeCatalog::product_type_snapshot` again via guard (§3.2) |
+| Delete Variant | `PostgresProductVariantRepository::delete` | 1 | none (in-tx re-reads are own-table) |
+| Update Variant | `PostgresProductVariantRepository::update` | 1 | none |
+| Product update (details/set/remove value) | `PostgresProductRepository::update` | 1 | pre-tx: snapshot (Set flow). In-tx: none (own tables + axes param, §3.3) |
+| Attach axis link | `PostgresProductTypeRepository::attach_attribute` | 1 | pre-tx: `AttributeCatalog` snapshot (UC, existing). In-tx under lock: `ProductVariantCatalog::has_variants_for_product_type` via guard (§3.2) |
+| Detach axis link | `PostgresProductTypeRepository::detach_attribute` | 1 | in-tx under lock: same guard |
+| Attach/detach non-axis link | same repos | 1 | none added |
 
-### 1.2 Ports
+Hexagonal integrity: application layers depend only on consumer ports
+(`ProductTypeCatalog`, `AttributeCatalog`, `ProductVariantCatalog`,
+`ProductVariantRepository`, `ProductRepository`) — all unchanged in kind.
+Infrastructure implementations execute SQL on their tx connection; the only
+foreign-table SQL anywhere is (a) lock-only `SELECT … FOR UPDATE` on
+`product_types` by Product infra (no domain data read — data comes via the
+guard port), and (b) reads of Product's **own** tables. The guard pattern
+(repo method receives `&dyn` consumer port and invokes it inside the tx) keeps
+the foreign *decision* behind the port while the *lock* — a DB coordination
+primitive, not a repository access — is taken by the tx owner. Alternatives
+considered and rejected: a cross-feature UnitOfWork/shared tx (would invert
+feature dependencies and couple all repos to one connection provider);
+`pg_advisory_xact_lock` keyed by type id (viable fallback — equivalent
+semantics, no foreign-row touch — but less discoverable in `pg_locks` and adds
+a hash-namespace convention; row locks chosen, advisory remains a drop-in
+substitute if reviewers prefer zero foreign-table SQL).
 
-Product feature (unchanged existing ports `ProductTypeCatalog`,
-`AttributeCatalog` — no signature changes; snapshot already carries
-`is_required`/`is_variant_axis`):
+New/changed port surface:
 
-- **New** `ProductVariantRepository` (Product-owned outbound port):
-  `insert(variant, product_type_id)`, `update(variant)`,
+- **New** Product port `ProductVariantRepository`:
+  `insert(variant, guard: &dyn ProductTypeCatalog)`, `update(variant)`,
   `delete(product_id, variant_id)`, `find_by_id(product_id, variant_id)`,
-  `list_by_product(product_id)`, `list_by_products(product_ids)`,
-  `has_variants(product_id)`, `has_variants_for_product_type(product_type_id)`.
-  `insert` is the transactional, lock-owning operation of §3.2/§4.3.
-  Own error enum `ProductVariantRepositoryError { NotFound, Conflict,
-  DuplicateCombination, DuplicateSku, ProductTypeNotActive,
-  ProductHasAxisValues, VariantAxesChanged, InvalidStoredData, Storage }`.
+  `list_by_product`, `list_by_products`, `has_variants(product_id)`,
+  `has_variants_for_product_type(product_type_id)`.
+  Error enum incl. `ProductHasAxisValues`, `VariantAxesChanged`,
+  `ProductTypeNotActive`, `DuplicateCombination`, `DuplicateSku`,
+  `VariantHasStock`.
 - **Changed** `ProductRepository::update(product, variant_axis_ids: &[AttributeId])`
-  — gains the §3.3 authoritative boundary checks (callers: UpdateProductDetails
-  and RemoveProductAttributeValue pass `&[]`; SetProductAttributeValue passes
-  the snapshot's axis ids). Internal signature only.
+  (§3.3). Callers: Set passes snapshot axes; UpdateDetails/Remove pass `&[]`.
+- **New** ProductType port `ProductVariantCatalog::has_variants_for_product_type`
+  + adapter `integrations/product_type_product/` over Product's
+  `ProductVariantRepository` (composition-boundary ACL, as elsewhere).
+- **Changed** ProductType repo `attach_attribute`/`detach_attribute`: gain a
+  `guard: &dyn ProductVariantCatalog` parameter, invoked inside their txs
+  (§3.2, §4). Use cases wire the adapter; they perform **no** separate
+  pre-check (single authoritative in-tx check — no check/act window at all).
 
-ProductType feature:
+### 1.3 Use cases
 
-- **New consumer port** `ProductVariantCatalog` (ProductType-owned):
-  `has_variants_for_product_type(product_type_id) -> Result<bool, ProductVariantCatalogError>`
-  — the D-D application contract. Adapter lives at the composition boundary:
-  `integrations/product_type_product/` wrapping Product's
-  `ProductVariantRepository::has_variants_for_product_type` (same ACL pattern as
-  `category_product_type`, `product_product_type`). No feature touches another
-  feature's repository directly.
-- Attach/Detach use cases gain this port as a third dependency (fast-path check,
-  §4.2); the authoritative recheck happens under lock in the repository (§4.2).
-
-### 1.3 Use cases (Product feature)
-
-- `CreateProductVariant`, `GetProductVariant`, `ListProductVariants`,
-  `UpdateProductVariant` (price/stock/sku only), `DeleteProductVariant`.
-- New combination builder (application service mirroring
-  `attribute_value_validation.rs`): completeness/axis/dedupe checks →
-  batch `AttributeCatalog` validation (§6).
-- `UpdateProductDetails` / `SetProductAttributeValue`: existing flows gain the
-  §3.3 guard (authoritative check inside `ProductRepository::update`; UC-level
-  checks remain only as fast-fail where the data is already at hand — Set
-  already loads the snapshot).
+Product: `CreateProductVariant`, `GetProductVariant`, `ListProductVariants`,
+`UpdateProductVariant` (sku/price/stock), `DeleteProductVariant`; combination
+builder service (mirror of `attribute_value_validation.rs`).
+ProductType: Attach/Detach unchanged except wiring the guard + new error mapping.
 
 ---
 
 ## 2. ER diagram
 
 ```
-product_types ──< product_type_attributes ──> attributes
-   (axes = links WHERE is_variant_axis)               │
-                                                       │  (attribute_id, option_id)
+product_types ──< product_type_attributes ──> attributes      (axes = is_variant_axis links)
+     ▲                    ▲
+     │ lock-only FOR UPDATE (Variant create tx, §3.2)
 products ──────< product_variants ──< variant_attribute_options ──> attribute_options
-   │  ▲              │  UNIQUE (product_id, combination_key)          (RESTRICT FK,
-   │  │              │  UNIQUE (lower(sku)) WHERE sku IS NOT NULL     mirrors product_
-   │  │ product_type_id (immutable)                                    attribute_values)
-   │  └──────────────┘
-   └──< product_categories >── categories        (Phase C; untouched by Variants)
+   │  ▲              │  UNIQUE (product_id, combination_key)
+   │  │ product_type_id (immutable)   UNIQUE (lower(sku)) WHERE sku IS NOT NULL
+   └──< product_categories >── categories        (Phase C; untouched)
 categories ──< category_attribute_filters >── attributes   (Phase B; untouched)
 ```
 
-Mode derivation: `Variable ⇔ EXISTS product_variants row for the product`.
+Mode: `Variable ⇔ EXISTS product_variants row for the product` (derived, no column).
 
 ---
 
-## 3. Concurrency / locking protocol
+## 3. Transaction, connection and locking model
 
 ### 3.1 Principles
 
-1. **Single serialization resource per boundary:** the `products` row. Every
-   operation that can read or change Simple/Variable state takes it
-   `FOR UPDATE` first, then re-reads state and enforces invariants *inside* the
-   transaction before writing. No check-then-write across transactions.
-2. **Axis coordination serializes on the `product_types` row** (§4).
-3. **Global lock order** (deadlock freedom): `product_types` row → `products`
-   row → `product_variants` rows (optimistic `updated_at` check; see matrix).
-   No operation acquires locks in any other order.
-4. Catalog (Attribute) validation happens *before* transactions (read-only,
-   outside locks — existing house pattern); everything it decides that others
-   could invalidate is rechecked structurally inside the tx (axes, axis values,
-   type status). Option active-ness is *not* rechecked in-tx: deactivating an
-   option concurrently is indistinguishable from it having been deactivated
-   just after creation — acceptable, same semantics as product attribute values
-   today (stored values are historical; rendering uses the historical read).
+1. **One tx, one connection, one owner** per write (§1.2 table). Pool size is
+   10 (`DEFAULT_POOL_MAX_SIZE`); a guard invocation borrows a second
+   connection briefly for a lock-free SELECT — no deadlock surface.
+2. **Global lock order:** `product_types` row → `products` row → Variant rows
+   (optimistic `updated_at`). No operation deviates; hence no lock cycle.
+3. **Ports are invoked, never joined:** a guard call runs on the adapter's own
+   pooled connection (READ COMMITTED SELECT, takes no locks) *while the tx
+   owner's connection holds the row lock*. Safety derives from lock exclusion:
+   writers that could invalidate the guard's answer are blocked on the held
+   lock for the whole window. Uncommitted writes of blocked writers do not
+   exist yet; committed writes before lock acquisition are visible to the
+   guard's SELECT.
+4. **Everything the guard/UC decided pre-tx that a concurrent writer could
+   invalidate is rechecked in-tx** (axes, type status, axis values, stock,
+   existence) — pre-tx port calls exist only for cheap, precise early errors
+  and catalog validation, which cannot run inside a tx.
 
-### 3.2 Variant operations
+### 3.2 The two cross-feature coordinations, step by step
 
-**Create** (`ProductVariantRepository::insert`, one tx):
-lock `product_types` row → lock `products` row → re-read inside tx: type status
-must be Active (`ProductTypeNotActive`); recompute current axis set from
-`product_type_attributes`; combination must cover **exactly** the current axes
-(`VariantAxesChanged` on mismatch — client retries against fresh axes);
-product must hold **no** Product-level values for axis attributes
-(`ProductHasAxisValues`, D-A — checked on stored rows under the product lock);
-insert variant + option rows. DB unique constraints map to
-`DuplicateCombination` / `DuplicateSku` (§5). UC-level snapshot/catalog
-pre-validation still runs first for precise, cheap errors; the in-tx rechecks
-are authoritative.
+**Variant create** — tx owner `PostgresProductVariantRepository::insert`:
+① (conn A) `SELECT id FROM product_types WHERE id=$1 FOR UPDATE` — lock-only,
+no data honored from it; ② (conn A) `SELECT … FROM products WHERE id=$2
+FOR UPDATE`; ③ (conn B, guard) `product_type_snapshot(type_id)` → recheck:
+type Active, axis set == combination's attribute set exactly (else
+`VariantAxesChanged`), ≥1 axis; ④ (conn A) stored-axis-values check on
+Product's own `product_attribute_values` ∩ current axes (D-A); ⑤ insert
+Variant + options on conn A; unique violations → 409s. Axis mutations (§4)
+take the same type-row lock, so axes/type-status are stable between ③ and
+commit; creators that queued at ① recheck against post-change state at ③.
 
-**Delete** (one tx): lock `products` row → delete variant by `(product_id, id)`
-(affected-rows check → `NotFound`); option rows cascade. Last-variant deletion
-flips the product to Simple automatically (derived mode); no type-row lock
-needed — deletions can never create the hazard §4 guards against (proof in §4.3).
+**Axis attach/detach** — tx owner `PostgresProductTypeRepository`:
+① (conn A) lock `product_types` row `FOR UPDATE`; ② attach: if
+`is_variant_axis` → (conn B, guard) `has_variants_for_product_type` → true ⇒
+rollback + `ProductTypeHasVariants`; detach: read the link row on conn A —
+if `is_variant_axis` → same guard check; ③ write link change on conn A.
+Creators block at their ① until this tx commits; deletions (no type lock)
+only shrink the Variant set — guard false-positives (spurious rejection while
+a concurrent delete is in flight) are safe-direction, guard-after-delete
+commits are safe because post-commit creators recheck at their ③.
 
-**Update** (price/stock/sku only, D-B): optimistic-lock update on the Variant
-row (`WHERE updated_at = loaded.updated_at`, house pattern). No product/type
-lock: it touches neither the boundary nor axes. Races with delete resolve as
-NotFound/Conflict; with create, disjoint rows.
+### 3.3 Product-row protocol (`PostgresProductRepository::update`)
 
-### 3.3 Product operations (`ProductRepository::update`, one tx, existing wholesale rewrite)
+Existing wholesale-update tx gains, up front: `SELECT … FOR UPDATE` on the
+product row, then **I1** (Variants exist ∧ price/stock/currency changed vs.
+locked row ⇒ `ProductIsVariable`) and **I2** (Variants exist ∧ new values ∩
+`variant_axis_ids` ≠ ∅ ⇒ `ProductIsVariable`), both evaluated on locked,
+in-tx state. Variant create/delete take the same product-row lock (§3.2 ② /
+delete tx), so boundary races linearize: the loser re-reads and fails with the
+precise 422. Variant *update* (price/stock/sku) takes no product lock — it
+cannot affect the boundary or axes; its races are per-Variant optimistic only.
 
-Tx begins: `SELECT … FOR UPDATE` on the product row → optimistic `updated_at`
-check (existing) → **I1**: if any Variant exists for the product and the new
-aggregate's `price_minor`/`stock_quantity`/`currency` differ from the locked
-row → `ProductIsVariable`. **I2**: if any Variant exists and the new aggregate
-carries a value for any attribute in `variant_axis_ids` (passed by
-SetProductAttributeValue from its snapshot; `&[]` from other callers) →
-`ProductIsVariable`. Then existing value/image/category rewrites.
+### 3.4 Locking matrix (complete)
 
-Consequences: price/stock/**currency** writes are rejected in Variable mode
-(§7); axis-value writes are rejected in Variable mode; all other detail writes
-(title, slug, categories, images, non-axis values, removals) proceed. Because
-the check is inside the locked tx, the earlier race windows (price-write vs
-first-create, axis-set vs first-create) are closed: both contenders serialize
-on the product row, and the loser re-reads post-lock state.
-
-`CreateProduct` is always Simple at birth (no lock needed; insert path
-unchanged). `DeleteProduct` unchanged (row removal cascades; no boundary left
-to protect).
-
-### 3.4 Locking matrix
-
-| Operation | product_types row | products row | Variant row | Invariants enforced inside tx |
+| Operation | product_types row | products row | Variant row | In-tx invariants |
 |---|---|---|---|---|
-| Create Variant | `FOR UPDATE` (1st) | `FOR UPDATE` (2nd) | insert | type Active; axes recomputed & exactly covered; no product axis values; combo/SKU unique (DB) |
-| Delete Variant | — | `FOR UPDATE` | delete (+cascade) | variant belongs to product |
-| Update Variant (price/stock/sku) | — | — | optimistic `updated_at` | row still exists / not concurrently changed |
-| Product update (details / set / remove value) via `ProductRepository::update` | — | `FOR UPDATE` (1st) | — (EXISTS read) | I1 price/stock/currency lock; I2 axis-value lock; optimistic product check |
-| Create Product | — | insert | — | (Simple at birth) |
+| Create Variant | FOR UPDATE (1st) | FOR UPDATE (2nd) | insert | type Active; axes exact (guard re-read); no stored axis values; combo/SKU unique (DB) |
+| Delete Variant | — | FOR UPDATE | delete (+cascade) | stock = 0 (§7.2); belongs to product |
+| Update Variant (sku/price/stock) | — | — | optimistic | exists; not concurrently modified |
+| Product update (details/set/remove value) | — | FOR UPDATE | EXISTS read | I1, I2 (§3.3); optimistic product check |
+| Create Product | — | insert | — | Simple at birth |
 | Delete Product | — | delete | cascade | — |
-| Attach axis link (`is_variant_axis=true`) | `FOR UPDATE` | — | EXISTS recheck (port fast-path in UC) | no Variants for type (D-D) |
-| Detach axis link | `FOR UPDATE` | — | EXISTS recheck (port fast-path in UC) | no Variants for type (D-D) |
-| Attach/detach non-axis link | (existing flow) | — | — | unchanged semantics |
-| ProductType archive/activate | (existing flow) | — | — | unchanged; blocks future Variant writes via in-tx type-status check |
-| Category / category-filter ops | — | — | — | untouched, no new locks |
+| Attach axis link | FOR UPDATE | — | guard EXISTS | no Variants for type (D-D) |
+| Detach axis link | FOR UPDATE | — | guard EXISTS | no Variants for type (D-D) |
+| Attach/detach non-axis link | (lock taken, guard skipped) | — | — | unchanged semantics |
+| ProductType archive/activate/update details | (existing flow) | — | — | unchanged; archive blocks future Variant *creates* (§7.3) |
+| Category / filter ops | — | — | — | untouched |
 
 ---
 
-## 4. ProductType axis-change coordination (D-D)
+## 4. Axis-configuration mutations: complete inventory
 
-### 4.1 Rule
+Inspection of the actual ProductType API (`route.rs`, use cases, repository
+port + impl) — the **only** writers of `product_type_attributes` anywhere are
+`attach_attribute` (INSERT) and `detach_attribute` (DELETE) in
+`PostgresProductTypeRepository`. There is **no** link-flag update endpoint and
+**no** bulk/replace endpoint. Complete path inventory:
 
-Attach with `is_variant_axis=true` and detach of an axis link are rejected
-(`422 PRODUCT_TYPE_HAS_VARIANTS`) while **any** product of the type has ≥1
-Variant. Non-axis attach/detach and type archive/activate are unaffected.
-There is no link-update endpoint, so these two operations enumerate all
-axis-set changes.
+| # | Operation | Changes axis set? | Guard |
+|---|---|---|---|
+| 1 | `POST /product-types/{id}/attributes/{attr}` with `is_variant_axis=true` (attach) | **adds axis** | ✅ §3.2 axis path (lock + guard in-tx) |
+| 2 | `DELETE /product-types/{id}/attributes/{attr}` where link `is_variant_axis=true` (detach) | **removes axis** | ✅ §3.2 axis path (flag read in-tx under lock) |
+| 3 | Flip `false→true` | adds axis | no direct endpoint; = detach (non-axis, unguarded) + attach-axis (guarded, row 1) — the guarded step blocks if Variants exist |
+| 4 | Flip `true→false` | removes axis | = detach-axis (guarded, row 2) + attach non-axis — blocked at step 1 while Variants exist |
+| 5 | Attach with `is_variant_axis=false` | no | unguarded (cannot invalidate combinations) |
+| 6 | Detach non-axis link | no | unguarded |
+| 7 | Activate/archive type, update details | no | unchanged |
 
-### 4.2 Mechanism (two layers, one contract)
-
-1. **Application contract (fast path):** Attach/Detach use cases call the
-   ProductType-owned `ProductVariantCatalog::has_variants_for_product_type`
-   port (adapter over Product's Variant repository — composition-boundary ACL,
-   no direct cross-feature repository access) and fail fast with a precise
-   error.
-2. **Authoritative serialization (in-tx):** the repository operations for
-   attach/detach run in a tx that first locks the `product_types` row
-   `FOR UPDATE`, then — for axis-set-changing operations only — rechecks
-   Variant existence with an `EXISTS` over `product_variants ⋈ products` for
-   that type, then writes. The recheck is a persistence-level guard in the same
-   class as Product's repo locking the `product_types` row (§3.2): the port
-   call runs on a separate connection and cannot join the tx, so the locked
-   recheck is what makes the check concurrency-safe; the port remains the
-   application-layer contract and the source of the early, precise error.
-
-### 4.3 Why this is race-free
-
-Variant creation serializes on the **same** `product_types` row lock (taken
-first, §3.2) and revalidates axes + type status inside the tx. Therefore, for
-any create vs. axis-change pair, exactly one acquires the type lock first:
-
-- Create first → its rows are committed (or the tx rolled back) before the
-  axis-change recheck runs → recheck sees the Variants → axis change rejected.
-- Axis-change first → create blocks, then re-reads the **new** axis set and
-  type status inside its tx; a combination built against the old axes fails
-  with `VariantAxesChanged` (422, retryable), never a silent mismatch.
-
-Variant deletion taking no type lock is safe: deletions only shrink the
-Variant set, so an axis-change recheck can at worst reject spuriously
-(variant being deleted concurrently — safe direction) or legitimately proceed
-once the last Variant is gone; any later create waits on the type lock and
-validates against the new axes. Lock ordering (§3.1.3) is respected by every
-path above, so no deadlock cycle exists.
+Rows 3–4 are covered compositionally **because** of rows 1–2; no additional
+endpoint exists to guard. All guarded paths share the §3.2 protocol with
+Variant creation (same type-row lock, opposite sides), race-free per §4 proof
+in v2 §4.3, unchanged: lock winner commits first; the loser either sees the
+Variants (axis side) or rechecks fresh axes (create side, `VARIANT_AXES_CHANGED`).
 
 ---
 
 ## 5. Migration and schema
 
-Single migration `2026-12-27-160000_create_product_variants` (up/down; no
-backfill — feature-new tables; products data untouched):
+Migration `2026-12-27-160000_create_product_variants` (up/down; no backfill):
 
 - `product_variants(id PK, product_id FK→products ON DELETE CASCADE,
   sku VARCHAR(64) NULL, combination_key TEXT NOT NULL,
   price_minor BIGINT CHECK ≥ 0, stock_quantity BIGINT CHECK ≥ 0,
-  created_at TIMESTAMPTZ NOT NULL, updated_at TIMESTAMPTZ NOT NULL,
+  created_at, updated_at TIMESTAMPTZ NOT NULL,
   UNIQUE (product_id, combination_key))`
 - `variant_attribute_options(variant_id FK→product_variants ON DELETE CASCADE,
-  attribute_id, option_id,
-  PK (variant_id, attribute_id),
-  FK (attribute_id, option_id) → attribute_options (attribute_id, id)
-     ON DELETE RESTRICT)` — same composite-FK pattern as
-  `product_attribute_values`.
+  attribute_id, option_id, PK (variant_id, attribute_id),
+  FK (attribute_id, option_id) → attribute_options (attribute_id, id) ON DELETE RESTRICT)`
+  (same composite pattern as `product_attribute_values`).
 - Indexes: `product_variants(product_id)`;
-  `variant_attribute_options(attribute_id)`, `(option_id)` (Phase E filtering);
+  `variant_attribute_options(attribute_id)`, `(option_id)` (Phase E);
   `CREATE UNIQUE INDEX uq_product_variants_sku_ci ON product_variants
   (lower(sku)) WHERE sku IS NOT NULL`.
-- `src/schema.rs`: both tables + joinables + same-query allowance.
+- `schema.rs`: both tables + joinables + allowance.
 
 ### 5.2 Canonical key
 
-Options sorted by `attribute_id`; pairs `"<attribute_id>:<option_id>"`
-(lowercase hyphenated UUIDs) joined by `";"`. Derived from the combination at
-write time; immutable thereafter (D-B). Order-independent by construction.
+Pairs `"<attribute_id>:<option_id>"` (lowercase hyphenated UUIDs) sorted by
+`attribute_id`, joined `";"`. Immutable after creation (D-B). Order-independent
+by construction; shuffled duplicate input → same key → 409.
 
-### 5.3 SKU normalization policy (documented contract)
+### 5.3 SKU policy (revised)
 
-Pipeline at every entry point (domain constructor/mutator): **trim** →
-empty/`null` ⇒ `None` → lowercase → length ≤ 64 (chars) else domain error.
-Stored form is the normalized lowercase value; API responses echo the stored
-(normalized) form. Uniqueness is case-insensitive by construction: the domain
-normalizes before write *and* the DB enforces `UNIQUE (lower(sku))` — so
-`"ABC-1"`, `" abc-1 "` collide as duplicates (`VARIANT_SKU_ALREADY_EXISTS`),
-while any number of `None` SKUs coexist. Unicode case folding beyond ASCII
-lowercasing is out of scope (codes are expected ASCII; `lower()` in Postgres
-and Rust `to_lowercase` agree on ASCII).
-
----
-
-## 6. How AttributeCatalog validates (unchanged contracts)
-
-Combination builder (Product application layer, create-only per D-B):
-(1) duplicate attribute in input → 422 `VARIANT_DUPLICATE_ATTRIBUTE`;
-(2) attribute not an axis of the product's type → 422 `VARIANT_ATTRIBUTE_NOT_AXIS`;
-(3) axis missing from input → 422 `VARIANT_COMBINATION_INCOMPLETE`;
-(4) batch `validate_attribute_values` with `OptionValue` candidates →
-Attribute owns: attribute exists/active, option belongs to it and is active.
-Rejections map through the existing `ProductAttributeValueValidationError`
-conversion. Rendering Variant options (responses) reuses the historical
-`attribute_details` read — archived attributes/options still display,
-consistent with product attribute rendering today.
+Domain normalization: **trim → empty ⇒ `None` → length ≤ 64 chars** (counted in
+chars). **Casing is not folded**: the trimmed original-case string is stored
+and echoed in responses (`IPHONE-256` stays `IPHONE-256`). Uniqueness is
+case-insensitive at the DB only: partial unique index on `lower(sku)`, so
+`IPHONE-256` and `iphone-256` collide (`VARIANT_SKU_ALREADY_EXISTS`, 409)
+while the winning row keeps its casing. Multiple `None` SKUs coexist. No
+application-level pre-check (would race); the index is authoritative. ASCII
+`lower()` semantics; non-ASCII case folding out of scope.
 
 ---
 
-## 7. Price / inventory ownership
+## 6. AttributeCatalog validation (unchanged contracts)
 
-- **Simple:** Product owns `price_minor`/`stock_quantity` (unchanged);
-  `currency` likewise.
-- **Variable:** each Variant owns price/stock; `currency` remains
-  Product-owned and shared (D10) and is **write-locked** while Variants exist
-  (changing it would silently re-denominate every Variant). Product
-  price/stock/currency PATCHes → 422 `PRODUCT_IS_VARIABLE` (invariant I1, §3.3).
-- Variant PATCH exposes only `sku`, `price_minor`, `stock_quantity` (D-B).
-- Variable→Simple (last Variant deleted): Product price/stock/currency are
-  whatever the product row holds (untouched while Variable); **no inventory
-  transfer** in either direction (approved). Axis values become settable again.
+Combination builder at create: duplicate attribute → `VARIANT_DUPLICATE_ATTRIBUTE`;
+non-axis attribute → `VARIANT_ATTRIBUTE_NOT_AXIS`; missing axis →
+`VARIANT_COMBINATION_INCOMPLETE`; zero axes on type →
+`PRODUCT_TYPE_HAS_NO_VARIANT_AXES`; then batch `validate_attribute_values`
+(Attribute owns exists/active/belongs/active-option). Rendering uses the
+historical `attribute_details` read.
+
+---
+
+## 7. Ownership, lifecycle, deletion
+
+### 7.1 Price/stock/currency
+
+Simple: Product owns all three (unchanged). Variable: Variants own
+price/stock; currency Product-owned/shared (D10) and **write-locked** while
+Variants exist. Product price/stock/currency PATCH → I1 422
+`PRODUCT_IS_VARIABLE` (§3.3). No transfers in either transition direction.
+
+### 7.2 Variant deletion and stock (new rule)
+
+A Variant with `stock_quantity > 0` **cannot be deleted**: the delete tx
+(product-row lock held) re-reads the Variant on conn A and rejects with
+`422 VARIANT_HAS_STOCK` ("reduce stock to zero before deleting") unless stock
+is exactly 0. There is no force flag. Deleting the last (zero-stock) Variant
+restores Simple mode, inventory discarded with the Variant (approved D-rule).
+PATCH stock→0 then DELETE is the explicit two-step. (Concurrent stock-raise
+vs delete: update is optimistic on the Variant row; delete re-reads under the
+product lock — a stock raise committed first makes the delete fail with
+`VARIANT_HAS_STOCK`; delete first makes the update fail NotFound/Conflict.
+No silent loss either way.)
+
+### 7.3 ProductType lifecycle vs Variants (explicit policy)
+
+| Type status | Create Variant | Update Variant (sku/price/stock) | Delete Variant | Axis attach/detach | Reads |
+|---|---|---|---|---|---|
+| Draft | ❌ (type must be Active; in-tx guard recheck) | ✅ allowed | ✅ allowed (stock rule §7.2) | guarded per §4; attach-as-axis on Draft type follows existing attach rules | ✅ |
+| Active | ✅ | ✅ | ✅ (stock rule) | guarded per §4 | ✅ |
+| Archived | ❌ prohibited | ✅ **allowed** | ✅ **allowed** (stock rule) | attach blocked by existing Archived check; detach-axis additionally guarded while Variants exist | ✅ |
+
+Rationale: lifecycle status gates *new commitments* against the type
+(creation), never the management of already-committed operational data
+(corrections, stock movements, removal). Variant update/delete therefore
+never consult the type at all.
 
 ---
 
 ## 8. API changes
 
-New endpoints (all under the existing admin-key auth):
+New endpoints (existing admin-key auth):
 
 | Method & path | Purpose |
 |---|---|
-| `POST /products/{id}/variants` | Create (body: `options[{attribute_id, option_id}]`, `sku?`, `price_minor`, `stock_quantity`) → 201 |
+| `POST /products/{id}/variants` | Create (`options[]`, `sku?`, `price_minor`, `stock_quantity`) → 201 |
 | `GET /products/{id}/variants` | List → 200 |
 | `GET /products/{id}/variants/{variant_id}` | Detail → 200 |
-| `PATCH /products/{id}/variants/{variant_id}` | `sku?`/`price_minor`/`stock_quantity` only (D-B) → 200 |
-| `DELETE /products/{id}/variants/{variant_id}` | → 204 |
+| `PATCH /products/{id}/variants/{variant_id}` | `sku?`/`price_minor`/`stock_quantity` only → 200 |
+| `DELETE /products/{id}/variants/{variant_id}` | → 204 (422 if stock > 0) |
 
-`ProductResponse`/`ProductDetails` gain `mode: "simple" | "variable"` (derived)
-and embedded `variants` (batch-loaded in lists; one extra query per page —
-same pattern as attribute values). Variant response embeds resolved option
-display details (code, titles) via the historical catalog read; `combination_key`
-is **not** exposed (internal identity).
+`ProductDetails`/`ProductResponse` gain derived `mode` + embedded `variants`
+(batch-loaded; `combination_key` never exposed). Behavior changes on existing
+endpoints: axis-attach/detach → 422 `PRODUCT_TYPE_HAS_VARIANTS` when Variants
+exist; product price/stock/currency PATCH and axis-value SET → 422
+`PRODUCT_IS_VARIABLE` while Variable.
 
-New/changed error contract (D-E — dedicated codes):
-
-| Code | Status | When |
-|---|---|---|
-| `VARIANT_NOT_FOUND` | 404 | variant missing or belongs to another product |
-| `VARIANT_DUPLICATE_ATTRIBUTE` | 422 | same attribute twice in create input |
-| `VARIANT_ATTRIBUTE_NOT_AXIS` | 422 | input attribute is not a configured axis |
-| `VARIANT_COMBINATION_INCOMPLETE` | 422 | an axis has no selected option |
-| `PRODUCT_TYPE_HAS_NO_VARIANT_AXES` | 422 | type defines zero axes |
-| `PRODUCT_HAS_AXIS_VALUES` | 422 | first-create while product-level axis values exist (D-A) |
-| `PRODUCT_IS_VARIABLE` | 422 | price/stock/currency write or axis-value write while Variants exist (I1/I2) |
-| `PRODUCT_TYPE_HAS_VARIANTS` | 422 | axis attach/detach while Variants exist (D-D) |
-| `VARIANT_AXES_CHANGED` | 422 | axes changed between UC validation and locked tx (retryable) |
-| `VARIANT_COMBINATION_ALREADY_EXISTS` | 409 | duplicate canonical combination |
-| `VARIANT_SKU_ALREADY_EXISTS` | 409 | duplicate normalized SKU |
-| `VARIANT_CONCURRENTLY_MODIFIED` | 409 | optimistic-lock race on Variant update |
-
-Reused unchanged: `PRODUCT_NOT_FOUND`, `PRODUCT_TYPE_NOT_FOUND`,
-`PRODUCT_TYPE_NOT_ACTIVE`, `ATTRIBUTE_NOT_FOUND`, `ATTRIBUTE_NOT_ACTIVE`,
-`ATTRIBUTE_OPTION_NOT_FOUND`, `ATTRIBUTE_OPTION_NOT_ACTIVE`,
-`PRODUCT_CONCURRENTLY_MODIFIED`.
-
-Breaking changes vs. today: (a) axis attribute values can no longer be *set*
-once a product is Variable (422); (b) product price/stock/currency can no
-longer be *changed* while Variable (422). Both are the approved D-decisions;
-everything else is additive. README documents all of it.
+Error codes (new): `VARIANT_NOT_FOUND` 404 · `VARIANT_DUPLICATE_ATTRIBUTE` 422 ·
+`VARIANT_ATTRIBUTE_NOT_AXIS` 422 · `VARIANT_COMBINATION_INCOMPLETE` 422 ·
+`PRODUCT_TYPE_HAS_NO_VARIANT_AXES` 422 · `PRODUCT_HAS_AXIS_VALUES` 422 ·
+`PRODUCT_IS_VARIABLE` 422 · `PRODUCT_TYPE_HAS_VARIANTS` 422 ·
+`VARIANT_AXES_CHANGED` 422 · `VARIANT_HAS_STOCK` 422 ·
+`VARIANT_COMBINATION_ALREADY_EXISTS` 409 · `VARIANT_SKU_ALREADY_EXISTS` 409 ·
+`VARIANT_CONCURRENTLY_MODIFIED` 409. Reused: `PRODUCT_NOT_FOUND`,
+`PRODUCT_TYPE_NOT_FOUND`, `PRODUCT_TYPE_NOT_ACTIVE`, `ATTRIBUTE_NOT_FOUND`,
+`ATTRIBUTE_NOT_ACTIVE`, `ATTRIBUTE_OPTION_NOT_FOUND`,
+`ATTRIBUTE_OPTION_NOT_ACTIVE`, `PRODUCT_CONCURRENTLY_MODIFIED`,
+`PRODUCT_TYPE_ARCHIVED` (existing attach/detach).
 
 ---
 
-## 9. Revised integration-test plan
+## 9. Test plan (incl. concurrency & lifecycle)
 
-**Unit**
-- Canonical key: permutations of the same combination → identical key; distinct
-  combinations → distinct keys.
-- Combination builder: duplicate attribute, non-axis attribute, incomplete
-  combination, no-axes type; catalog rejections pass through (option of wrong
-  attribute, inactive option, inactive attribute) via mocks.
-- SKU normalization: trim/case/empty→None/>64 rejection; `" ABC "` ≡ `"abc"`.
-- Variant domain: price/stock bounds; combination structural rules.
-- Locks (mock-based): UpdateProductDetails on Variable product → 422 before
-  repo write (fast path where applicable); SetProductAttributeValue axis on
-  Variable → 422.
-- Axis guard: Attach(axis)/Detach(axis link) with `has_variants=true` port →
-  422 and no repo write; non-axis attach/detach unaffected.
+**Unit:** canonical key (permutations equal); combination builder (dup/non-axis/
+incomplete/no-axes/catalog pass-through via mocks); SKU (trim, empty→None,
+>64 reject, **casing preserved**); Variant domain bounds; axis-guard wiring
+(attach axis with guard invoked → 422 path; non-axis attach skips guard);
+delete-stock pre-check mapping.
 
-**Integration (DB)**
-- CRUD roundtrip: create → fetch (combination + key persisted) → PATCH
-  price/stock/sku → delete; options cascade on Variant delete; Variants +
-  options cascade on Product delete.
-- Duplicate combination (including **shuffled input order**) → 409; duplicate
-  normalized SKU (`"ABC-1"` vs `" abc-1 "`) → 409; multiple `None` SKUs coexist.
-- D-A: product with axis value → first create 422 `PRODUCT_HAS_AXIS_VALUES`;
-  after removing the value → create succeeds.
-- Variable locks: PATCH price/stock/currency → 422; set axis value → 422;
-  set non-axis value still works; remove value still works; other detail
-  PATCHes still work.
-- Last-variant deletion → mode Simple again: price PATCH works; axis value
-  settable.
-- D-D sequential: with Variants present, attach-new-axis → 422, detach-axis → 422,
-  attach/detach non-axis → OK; delete all Variants → axis ops allowed again.
-- Composite FK: raw insert of an option belonging to a different attribute →
-  DB rejection.
-- ProductDetails embedding: `mode` flips correctly; list embeds variants.
+**Integration (DB), sequential:** Variant CRUD roundtrip + cascades (Product
+delete cascades Variants/options; Variant delete cascades options); shuffled
+duplicate combination → 409; SKU `IPHONE-256` then `iphone-256` → 409 with
+original casing retained on the stored row; multiple `None` SKUs; D-A block
+then value-removal then create; Variable locks (I1/I2: price/stock/currency
+PATCH 422, axis SET 422, non-axis SET/remove/detail PATCH still OK);
+last-Variant→Simple restoration; §7.2 (delete with stock>0 → 422 intact;
+PATCH stock 0 → delete OK); §7.3 lifecycle matrix (Archived type: create 422,
+update OK, delete OK; Draft: create 422); D-D sequential (attach-axis 422,
+detach-axis 422, non-axis attach/detach OK, flip-attempt blocked at guarded
+step, axis ops allowed after last Variant deleted); composite-FK raw-insert
+rejection; `mode`/embedded variants in detail + list responses.
 
-**Concurrency (new)**
-- Parallel creates, same combination (shuffled inputs): exactly one succeeds,
-  other gets 409. Parallel creates, different combinations: both succeed.
-- Parallel creates, same normalized SKU (different combinations): exactly one 409.
-- Create-Variant ∥ axis-attach: final state is one of the two legal serial
-  outcomes — (variant exists under old axes ∧ attach 422) or (attach committed
-  ∧ variant either 422 `VARIANT_AXES_CHANGED`/incomplete under new axes or
-  complete under the new axes). Assert: never (variant exists ∧ incomplete
-  under final axes).
-- Set-axis-value ∥ first-Variant-create: assert NOT (axis value stored ∧
-  Variants exist) afterwards — exactly the loser's error surfaces (422 either
-  `PRODUCT_HAS_AXIS_VALUES` or `PRODUCT_IS_VARIABLE`).
-- Price-PATCH ∥ first-Variant-create: assert serialization outcome — if the
-  PATCH succeeded it linearized before the create (price write then Variable);
-  if create won, PATCH gets 422 `PRODUCT_IS_VARIABLE`. Assert final state
-  matches one of the two legal serializations (no torn write).
-- Last-Variant-delete ∥ price-PATCH: symmetric — PATCH either 422 (delete
-  linearized after) or succeeds (delete linearized before); final mode/price
-  consistent with the winning order as observed by the responses.
-
-All concurrency tests use `tokio::join!` over independent pooled connections
-against the real test DB (unique/lock behavior is DB-level; mocks cannot prove it).
+**Concurrency (real DB, `tokio::join!`, independent connections):**
+1. Create ∥ create same combination (shuffled): exactly one succeeds.
+2. Create ∥ create same SKU different casing/combinations: exactly one 409.
+3. Create ∥ attach-axis: legal serial outcome only — never Variant-exists ∧
+   incomplete-under-final-axes (either attach 422, or create 422
+   `VARIANT_AXES_CHANGED`, or create complete under new axes).
+4. Create ∥ detach-axis: symmetric.
+5. Set-axis-value ∥ first-create: NOT(axis value stored ∧ Variants exist).
+6. Price-PATCH ∥ first-create: matches one legal serialization
+   (PATCH-won-then-create, or create-won + PATCH 422 `PRODUCT_IS_VARIABLE`).
+7. Stock-raise ∥ delete (stock 0): either delete wins (update NotFound/
+   Conflict) or raise wins (delete 422 `VARIANT_HAS_STOCK`) — never silent loss.
+8. Last-delete ∥ price-PATCH: consistent serialization as in (6).
 
 ## 10. Implementation sequence (upon approval)
 
-1. Pre-step micro-change: remove Phase C `created_at` staggering (+ test
-   assertion adjustments to set comparisons); its own commit, CI green.
+1. Pre-step: remove Phase C `created_at` staggering (+ set-comparison test
+   assertions); own commit, CI green.
 2. Migration + `schema.rs`.
-3. Domain: `ProductVariant` aggregate; `ProductDetails` gains `mode`/`variants`.
-4. Ports: `ProductVariantRepository` (+ impl with §3 locks), `ProductRepository::update`
-   signature + I1/I2, ProductType `ProductVariantCatalog` port + adapter, state wiring.
-5. Application: combination builder, 5 Variant use cases, lock integration in
-   Update/Set use cases (fast paths), axis-guard in Attach/Detach.
-6. HTTP: variant requests/responses/handlers/routes/error mapping; product
-   response fields.
-7. Tests per §9; fixtures extended locally in test files.
-8. README (variants section, SKU policy, breaking changes).
-9. Temp-CI verification cycles → plain-CI closeout → report. **Phase D only;
-   Phase E (variant filtering queries) untouched** — indexes are laid down now,
-   query API later.
+3. Domain: `ProductVariant`; `ProductDetails` mode/variants.
+4. Ports: `ProductVariantRepository` (+guard-param insert), `ProductRepository::update`
+   axes param + I1/I2 + product-row lock, ProductType `ProductVariantCatalog` +
+   adapter, attach/detach guard params; state wiring.
+5. Application: combination builder, Variant use cases, axis guard wiring,
+   Set/Update fast-paths (authoritative checks in repos per §3).
+6. HTTP: variant endpoints/responses/errors; product response fields.
+7. Tests per §9.
+8. README (variants, SKU policy §5.3, lifecycle §7.3, breaking changes).
+9. Temp-CI cycles → plain-CI closeout → report. Phase D only; Phase E untouched.
