@@ -85,3 +85,127 @@ impl UpdateProductVariant {
             })
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use chrono::Utc;
+
+    use super::*;
+    use crate::{
+        features::product::{
+            application::MockProductVariantRepository, domain::VariantAttributeOption,
+        },
+        shared::kernel::{AttributeId, AttributeOptionId},
+    };
+
+    fn stored_variant() -> ProductVariant {
+        ProductVariant::create(
+            ProductVariantId::new(),
+            ProductId::new(),
+            Some("OLD-1".to_owned()),
+            100,
+            5,
+            vec![VariantAttributeOption {
+                attribute_id: AttributeId::new(),
+                option_id: AttributeOptionId::new(),
+            }],
+            Utc::now(),
+        )
+        .unwrap()
+    }
+
+    #[tokio::test]
+    async fn should_clear_sku_when_explicit_null_is_provided() {
+        let stored = stored_variant();
+        let product_id = stored.product_id();
+        let variant_id = stored.id();
+
+        let mut repository = MockProductVariantRepository::new();
+
+        repository
+            .expect_find_by_id()
+            .times(1)
+            .returning(move |_, _| Ok(Some(stored.clone())));
+
+        repository.expect_update().times(1).returning(|variant, _| {
+            assert_eq!(variant.sku(), None);
+            Ok(variant)
+        });
+
+        let use_case = UpdateProductVariant::new(Arc::new(repository));
+
+        let updated = use_case
+            .execute(UpdateProductVariantCommand {
+                product_id,
+                variant_id,
+                sku: Some(None),
+                price_minor: None,
+                stock_quantity: None,
+            })
+            .await
+            .expect("variant updated");
+
+        assert_eq!(updated.sku(), None);
+        assert_eq!(updated.price_minor(), 100);
+    }
+
+    #[tokio::test]
+    async fn should_keep_sku_and_apply_price_when_sku_absent() {
+        let stored = stored_variant();
+        let product_id = stored.product_id();
+        let variant_id = stored.id();
+
+        let mut repository = MockProductVariantRepository::new();
+
+        repository
+            .expect_find_by_id()
+            .times(1)
+            .returning(move |_, _| Ok(Some(stored.clone())));
+
+        repository
+            .expect_update()
+            .times(1)
+            .returning(|variant, _| Ok(variant));
+
+        let use_case = UpdateProductVariant::new(Arc::new(repository));
+
+        let updated = use_case
+            .execute(UpdateProductVariantCommand {
+                product_id,
+                variant_id,
+                sku: None,
+                price_minor: Some(999),
+                stock_quantity: None,
+            })
+            .await
+            .expect("variant updated");
+
+        assert_eq!(updated.sku(), Some("OLD-1"));
+        assert_eq!(updated.price_minor(), 999);
+    }
+
+    #[tokio::test]
+    async fn should_report_not_found_for_missing_variant() {
+        let mut repository = MockProductVariantRepository::new();
+
+        repository
+            .expect_find_by_id()
+            .times(1)
+            .returning(|_, _| Ok(None));
+
+        let use_case = UpdateProductVariant::new(Arc::new(repository));
+
+        let error = use_case
+            .execute(UpdateProductVariantCommand {
+                product_id: ProductId::new(),
+                variant_id: ProductVariantId::new(),
+                sku: None,
+                price_minor: Some(1),
+                stock_quantity: None,
+            })
+            .await
+            .expect_err("missing variant must be reported");
+
+        assert!(matches!(error, UpdateProductVariantError::VariantNotFound));
+    }
+}

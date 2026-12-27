@@ -244,3 +244,350 @@ impl CreateProductVariant {
         Ok(variant)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        features::product::{
+            application::{
+                MockAttributeCatalog, MockProductRepository, MockProductVariantRepository,
+                MockProductTypeCatalog, ProductTypeAttributeLink, ProductTypeSnapshot,
+                ProductTypeStatus, ValidatedAttributeValue,
+            },
+            domain::{
+                Product, ProductAttributeValue,
+            },
+        },
+        shared::kernel::{AttributeId, AttributeOptionId, ProductTypeId},
+    };
+
+    fn product(product_type_id: ProductTypeId) -> Product {
+        Product::create(
+            ProductId::new(),
+            "گوشی هوشمند",
+            "Smartphone",
+            "smartphone",
+            None,
+            product_type_id,
+            Utc::now(),
+        )
+        .unwrap()
+    }
+
+    fn snapshot(
+        status: ProductTypeStatus,
+        axes: &[AttributeId],
+    ) -> ProductTypeSnapshot {
+        ProductTypeSnapshot {
+            status,
+            attributes: axes
+                .iter()
+                .map(|attribute_id| ProductTypeAttributeLink {
+                    attribute_id: *attribute_id,
+                    is_required: false,
+                    is_variant_axis: true,
+                })
+                .collect(),
+        }
+    }
+
+    fn command(
+        product_id: ProductId,
+        options: Vec<(AttributeId, AttributeOptionId)>,
+    ) -> CreateProductVariantCommand {
+        CreateProductVariantCommand {
+            product_id,
+            sku: Some("SKU-1".to_owned()),
+            price_minor: 100,
+            stock_quantity: 3,
+            options: options
+                .into_iter()
+                .map(|(attribute_id, option_id)| VariantAttributeOption {
+                    attribute_id,
+                    option_id,
+                })
+                .collect(),
+        }
+    }
+
+    struct Fixture {
+        product_repository: MockProductRepository,
+        variant_repository: MockProductVariantRepository,
+        attribute_catalog: MockAttributeCatalog,
+        product_type_catalog: MockProductTypeCatalog,
+        product_type_id: ProductTypeId,
+        product: Product,
+    }
+
+    fn fixture() -> Fixture {
+        let product_type_id = ProductTypeId::new();
+        let product = product(product_type_id);
+
+        Fixture {
+            product_repository: MockProductRepository::new(),
+            variant_repository: MockProductVariantRepository::new(),
+            attribute_catalog: MockAttributeCatalog::new(),
+            product_type_catalog: MockProductTypeCatalog::new(),
+            product_type_id,
+            product,
+        }
+    }
+
+    impl Fixture {
+        fn expect_product(&mut self) {
+            let product = self.product.clone();
+            self.product_repository
+                .expect_find_by_id()
+                .times(1)
+                .returning(move |_| Ok(Some(product.clone())));
+        }
+
+        fn expect_snapshot(&mut self, snapshot: ProductTypeSnapshot) {
+            self.product_type_catalog
+                .expect_product_type_snapshot()
+                .times(1)
+                .returning(move |_| Ok(Some(snapshot.clone())));
+        }
+
+        fn use_case(self) -> CreateProductVariant {
+            CreateProductVariant::new(
+                Arc::new(self.product_repository),
+                Arc::new(self.variant_repository),
+                Arc::new(self.attribute_catalog),
+                Arc::new(self.product_type_catalog),
+            )
+        }
+    }
+
+    #[tokio::test]
+    async fn should_create_variant_when_combination_matches_axes() {
+        let mut fixture = fixture();
+        let axis = AttributeId::new();
+        let option = AttributeOptionId::new();
+        let product_id = fixture.product.id();
+
+        fixture.expect_product();
+        fixture.expect_snapshot(snapshot(ProductTypeStatus::Active, &[axis]));
+
+        fixture
+            .variant_repository
+            .expect_has_variants()
+            .times(1)
+            .returning(|_| Ok(false));
+
+        fixture
+            .attribute_catalog
+            .expect_validate_attribute_values()
+            .times(1)
+            .returning(move |_| Ok(vec![Ok(ValidatedAttributeValue::OptionValue(option))]));
+
+        fixture
+            .variant_repository
+            .expect_insert()
+            .times(1)
+            .returning(|_, _| Ok(()));
+
+        let variant = fixture
+            .use_case()
+            .execute(command(product_id, vec![(axis, option)]))
+            .await
+            .expect("variant created");
+
+        assert_eq!(variant.product_id(), product_id);
+        assert_eq!(variant.sku(), Some("SKU-1"));
+        assert_eq!(variant.combination().len(), 1);
+        assert_eq!(variant.combination()[0].attribute_id, axis);
+        assert_eq!(variant.combination()[0].option_id, option);
+    }
+
+    #[tokio::test]
+    async fn should_reject_attribute_that_is_not_an_axis() {
+        let mut fixture = fixture();
+        let axis = AttributeId::new();
+        let other = AttributeId::new();
+        let product_id = fixture.product.id();
+
+        fixture.expect_product();
+        fixture.expect_snapshot(snapshot(ProductTypeStatus::Active, &[axis]));
+
+        let error = fixture
+            .use_case()
+            .execute(command(product_id, vec![(other, AttributeOptionId::new())]))
+            .await
+            .expect_err("non-axis attribute must be rejected");
+
+        assert!(matches!(
+            error,
+            CreateProductVariantError::AttributeNotAxis
+        ));
+    }
+
+    #[tokio::test]
+    async fn should_reject_incomplete_combination() {
+        let mut fixture = fixture();
+        let axis_a = AttributeId::new();
+        let axis_b = AttributeId::new();
+        let product_id = fixture.product.id();
+
+        fixture.expect_product();
+        fixture.expect_snapshot(snapshot(ProductTypeStatus::Active, &[axis_a, axis_b]));
+
+        let error = fixture
+            .use_case()
+            .execute(command(product_id, vec![(axis_a, AttributeOptionId::new())]))
+            .await
+            .expect_err("incomplete combination must be rejected");
+
+        assert!(matches!(
+            error,
+            CreateProductVariantError::CombinationIncomplete
+        ));
+    }
+
+    #[tokio::test]
+    async fn should_reject_duplicate_attribute_in_combination() {
+        let mut fixture = fixture();
+        let axis = AttributeId::new();
+        let product_id = fixture.product.id();
+
+        fixture.expect_product();
+        fixture.expect_snapshot(snapshot(ProductTypeStatus::Active, &[axis]));
+
+        let error = fixture
+            .use_case()
+            .execute(command(
+                product_id,
+                vec![
+                    (axis, AttributeOptionId::new()),
+                    (axis, AttributeOptionId::new()),
+                ],
+            ))
+            .await
+            .expect_err("duplicate attribute must be rejected");
+
+        assert!(matches!(
+            error,
+            CreateProductVariantError::DuplicateAttribute
+        ));
+    }
+
+    #[tokio::test]
+    async fn should_reject_first_variant_when_product_has_axis_values() {
+        let mut fixture = fixture();
+        let axis = AttributeId::new();
+        let product_id = fixture.product.id();
+
+        fixture.product = {
+            let mut product = fixture.product.clone();
+            product
+                .add_attribute_value(ProductAttributeValue::with_option(
+                    axis,
+                    AttributeOptionId::new(),
+                ))
+                .expect("valid axis value");
+            product
+        };
+
+        fixture.expect_product();
+        fixture.expect_snapshot(snapshot(ProductTypeStatus::Active, &[axis]));
+
+        fixture
+            .variant_repository
+            .expect_has_variants()
+            .times(1)
+            .returning(|_| Ok(false));
+
+        let error = fixture
+            .use_case()
+            .execute(command(product_id, vec![(axis, AttributeOptionId::new())]))
+            .await
+            .expect_err("D-A must reject the first variant");
+
+        assert!(matches!(
+            error,
+            CreateProductVariantError::ProductHasAxisValues
+        ));
+    }
+
+    #[tokio::test]
+    async fn should_reject_create_for_non_active_product_type() {
+        let mut fixture = fixture();
+        let axis = AttributeId::new();
+        let product_id = fixture.product.id();
+
+        fixture.expect_product();
+        fixture.expect_snapshot(snapshot(ProductTypeStatus::Draft, &[axis]));
+
+        let error = fixture
+            .use_case()
+            .execute(command(product_id, vec![(axis, AttributeOptionId::new())]))
+            .await
+            .expect_err("draft type must reject variant creation");
+
+        assert!(matches!(
+            error,
+            CreateProductVariantError::ProductTypeNotActive
+        ));
+    }
+
+    #[tokio::test]
+    async fn should_reject_create_when_type_has_no_axes() {
+        let mut fixture = fixture();
+        let product_id = fixture.product.id();
+
+        fixture.expect_product();
+        fixture.expect_snapshot(snapshot(ProductTypeStatus::Active, &[]));
+
+        let error = fixture
+            .use_case()
+            .execute(command(product_id, vec![]))
+            .await
+            .expect_err("type without axes must reject variant creation");
+
+        assert!(matches!(
+            error,
+            CreateProductVariantError::ProductTypeHasNoVariantAxes
+        ));
+    }
+
+    #[tokio::test]
+    async fn should_map_repository_duplicate_combination() {
+        let mut fixture = fixture();
+        let axis = AttributeId::new();
+        let option = AttributeOptionId::new();
+        let product_id = fixture.product.id();
+
+        fixture.expect_product();
+        fixture.expect_snapshot(snapshot(ProductTypeStatus::Active, &[axis]));
+
+        fixture
+            .variant_repository
+            .expect_has_variants()
+            .times(1)
+            .returning(|_| Ok(true));
+
+        fixture
+            .attribute_catalog
+            .expect_validate_attribute_values()
+            .times(1)
+            .returning(move |_| Ok(vec![Ok(ValidatedAttributeValue::OptionValue(option))]));
+
+        fixture
+            .variant_repository
+            .expect_insert()
+            .times(1)
+            .returning(|_, _| Err(ProductVariantRepositoryError::DuplicateCombination));
+
+        let error = fixture
+            .use_case()
+            .execute(command(product_id, vec![(axis, option)]))
+            .await
+            .expect_err("duplicate combination must surface");
+
+        assert!(matches!(
+            error,
+            CreateProductVariantError::CombinationAlreadyExists
+        ));
+    }
+}
