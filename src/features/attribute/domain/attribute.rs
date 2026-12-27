@@ -10,6 +10,8 @@ use super::{
     },
 };
 
+const DESCRIPTION_MAX_LENGTH: usize = 1000;
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Attribute {
     id: AttributeId,
@@ -399,7 +401,7 @@ impl Attribute {
 
         if description
             .as_ref()
-            .is_some_and(|value| value.chars().count() > 1000)
+            .is_some_and(|value| value.chars().count() > DESCRIPTION_MAX_LENGTH)
         {
             return Err(AttributeError::DescriptionTooLong);
         }
@@ -483,7 +485,7 @@ impl Attribute {
 
     fn validate_description(description: Option<&str>) -> Result<(), AttributeError> {
         if description.is_some_and(|value| {
-            value.is_empty() || value.trim() != value || value.chars().count() > 1000
+            value.is_empty() || value.trim() != value || value.chars().count() > DESCRIPTION_MAX_LENGTH
         }) {
             return Err(AttributeError::InvalidStoredDescription);
         }

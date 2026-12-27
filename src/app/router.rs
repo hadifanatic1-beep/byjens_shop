@@ -11,6 +11,7 @@ use axum::{
     response::{IntoResponse, Response},
     routing::get,
 };
+use diesel_async::RunQueryDsl;
 use tower_http::{
     cors::{AllowOrigin, CorsLayer},
     timeout::TimeoutLayer,
@@ -97,9 +98,20 @@ async fn ready(State(state): State<AppState>) -> Response {
         return not_ready();
     };
 
-    match pool.get().await {
+    let mut connection = match pool.get().await {
+        Ok(connection) => connection,
+        Err(error) => {
+            tracing::warn!("Readiness check pool checkout failed: {error}");
+            return not_ready();
+        }
+    };
+
+    match diesel::sql_query("SELECT 1").execute(&mut connection).await {
         Ok(_) => Json(serde_json::json!({ "status": "ready" })).into_response(),
-        Err(_) => not_ready(),
+        Err(error) => {
+            tracing::warn!("Readiness check query failed: {error}");
+            not_ready()
+        }
     }
 }
 
@@ -129,7 +141,12 @@ async fn require_admin_for_writes(
         .headers()
         .get(AUTHORIZATION)
         .and_then(|value| value.to_str().ok())
-        .and_then(|value| value.strip_prefix("Bearer "))
+        .and_then(|value| {
+            let (scheme, token) = value.split_once(' ')?;
+            scheme
+                .eq_ignore_ascii_case("Bearer")
+                .then(|| token.trim())
+        })
         .or_else(|| {
             request
                 .headers()

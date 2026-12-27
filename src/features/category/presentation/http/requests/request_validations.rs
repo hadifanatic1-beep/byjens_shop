@@ -2,7 +2,7 @@ use crate::{
     features::category::constraints::{
         CATEGORY_SLUG_MAX_LENGTH, CATEGORY_SLUG_MIN_LENGTH, CATEGORY_TITLE_EN_MAX_LENGTH,
         CATEGORY_TITLE_EN_MIN_LENGTH, CATEGORY_TITLE_FA_MAX_LENGTH, CATEGORY_TITLE_FA_MIN_LENGTH,
-        DESCRIPTION_MAX_LENGTH,
+        CATEGORY_DESCRIPTION_MAX_LENGTH,
     },
     shared::{
         http::fields::{FieldValue, NullableField},
@@ -70,7 +70,7 @@ where
 
 pub fn validate_category_description(field: &NullableField<String>, _: &()) -> garde::Result {
     if let NullableField::Value(value) = field
-        && value.trim().chars().count() > DESCRIPTION_MAX_LENGTH
+        && value.trim().chars().count() > CATEGORY_DESCRIPTION_MAX_LENGTH
     {
         return Err(garde::Error::new("category description is too long"));
     }

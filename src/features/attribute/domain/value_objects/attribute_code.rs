@@ -1,13 +1,15 @@
 use std::fmt;
 
-use super::code_rules::{CodeError, normalize_code};
+use crate::shared::validation::{CodeNormalizationError, normalize_code};
+
+const MAX_CODE_LENGTH: usize = 100;
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct AttributeCode(String);
 
 impl AttributeCode {
     pub fn new(value: impl Into<String>) -> Result<Self, AttributeCodeError> {
-        normalize_code(value)
+        normalize_code(value, MAX_CODE_LENGTH)
             .map(Self)
             .map_err(AttributeCodeError::from)
     }
@@ -29,12 +31,12 @@ pub enum AttributeCodeError {
     InvalidFormat,
 }
 
-impl From<CodeError> for AttributeCodeError {
+impl From<CodeNormalizationError> for AttributeCodeError {
     fn from(error: CodeError) -> Self {
         match error {
-            CodeError::Empty => Self::Empty,
-            CodeError::TooLong => Self::TooLong,
-            CodeError::InvalidFormat => Self::InvalidFormat,
+            CodeNormalizationError::Empty => Self::Empty,
+            CodeNormalizationError::TooLong => Self::TooLong,
+            CodeNormalizationError::InvalidFormat => Self::InvalidFormat,
         }
     }
 }

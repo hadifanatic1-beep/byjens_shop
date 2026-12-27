@@ -1,5 +1,7 @@
 use std::fmt;
 
+const MAX_LENGTH: usize = 16;
+
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct AttributeUnit(String);
 
@@ -24,7 +26,7 @@ impl AttributeUnit {
             return Err(AttributeUnitError::Empty);
         }
 
-        if value.chars().count() > 16 {
+        if value.chars().count() > MAX_LENGTH {
             return Err(AttributeUnitError::TooLong);
         }
 

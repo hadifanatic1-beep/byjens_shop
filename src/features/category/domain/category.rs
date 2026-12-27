@@ -1,6 +1,6 @@
 use chrono::{DateTime, Utc};
 
-use crate::features::category::constraints::DESCRIPTION_MAX_LENGTH;
+use crate::features::category::constraints::CATEGORY_DESCRIPTION_MAX_LENGTH;
 
 use super::{
     category_update::CategoryUpdate,
@@ -137,10 +137,10 @@ impl Category {
 
         if description
             .as_ref()
-            .is_some_and(|value| value.chars().count() > DESCRIPTION_MAX_LENGTH)
+            .is_some_and(|value| value.chars().count() > CATEGORY_DESCRIPTION_MAX_LENGTH)
         {
             return Err(CategoryError::DescriptionTooLong {
-                max: DESCRIPTION_MAX_LENGTH,
+                max: CATEGORY_DESCRIPTION_MAX_LENGTH,
             });
         }
 
