@@ -81,7 +81,7 @@ impl RemoveProductAttributeValue {
 
         let updated = self
             .repository
-            .update(product)
+            .update(product, &[])
             .await
             .map_err(|error| match error {
                 ProductRepositoryError::NotFound => {

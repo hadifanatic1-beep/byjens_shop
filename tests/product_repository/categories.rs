@@ -25,7 +25,10 @@ use byjens_shop::{
     shared::{kernel::ProductTypeId, pagination::Pagination},
 };
 
-use crate::common::{database, fixtures::ProductFixtures};
+use crate::common::{
+    database,
+    fixtures::{product_variant_guard, ProductFixtures},
+};
 
 async fn create_category(
     repository: &PostgresCategoryRepository,
@@ -374,6 +377,7 @@ async fn should_not_change_memberships_when_product_type_attributes_change() {
     let pool = database::setup()
         .await
         .expect("Failed to connect to test database");
+        let guard = product_variant_guard(&pool);
 
     let product_repository = PostgresProductRepository::new(pool.clone());
     let category_repository = PostgresCategoryRepository::new(pool.clone());
@@ -401,11 +405,11 @@ async fn should_not_change_memberships_when_product_type_attributes_change() {
 
     // The product type's links evolve: detach one, attach another.
     product_type_repository
-        .detach_attribute(product_type_id, first_attribute.id())
+        .detach_attribute(product_type_id, first_attribute.id(), &*guard)
         .await
         .expect("Failed to detach attribute");
     product_type_repository
-        .attach_attribute(product_type_id, second_attribute.id(), false, false)
+        .attach_attribute(product_type_id, second_attribute.id(), false, false, &*guard)
         .await
         .expect("Failed to attach attribute");
 

@@ -7,14 +7,18 @@ use uuid::Uuid;
 use crate::{
     features::product_type::{
         application::{
-            ports::{ProductTypeRepository, ProductTypeRepositoryError},
+            ports::{
+                ProductTypeRepository, ProductTypeRepositoryError, ProductVariantCatalog,
+            },
             read_models::ProductTypeAttributeLink,
         },
-        domain::{ProductType, ProductTypeCode, ProductTypeError, ProductTypeId},
+        domain::{
+            ProductType, ProductTypeCode, ProductTypeError, ProductTypeId, ProductTypeStatus,
+        },
         infrastructure::persistence::{
             mapping::{
                 database_error_mapper::{map_diesel_error, map_pool_error},
-                map_product_type_row, product_type_status_to_db,
+                map_product_type_row, product_type_status_from_db, product_type_status_to_db,
             },
             models::{NewProductTypeRow, ProductTypeRow},
         },
@@ -188,45 +192,105 @@ impl ProductTypeRepository for PostgresProductTypeRepository {
         attribute_id: AttributeId,
         is_required: bool,
         is_variant_axis: bool,
+        guard: &dyn ProductVariantCatalog,
     ) -> Result<(), ProductTypeRepositoryError> {
         let mut conn = self.pool.get().await.map_err(map_pool_error)?;
 
-        diesel::insert_into(product_type_attributes::table)
-            .values((
-                product_type_attributes::product_type_id.eq(product_type_id.value()),
-                product_type_attributes::attribute_id.eq(attribute_id.value()),
-                product_type_attributes::created_at.eq(Utc::now()),
-                product_type_attributes::is_required.eq(is_required),
-                product_type_attributes::is_variant_axis.eq(is_variant_axis),
-            ))
-            .execute(&mut conn)
-            .await
-            .map_err(map_diesel_error)?;
+        let result = conn
+            .transaction::<_, TransactionError, _>(async |conn| {
+                // The product type row lock serializes attach/detach
+                // against lifecycle transitions and variant
+                // creation (which take the same lock first). The
+                // status re-read under the lock rejects attaches to
+                // an Archived type racing this transaction.
+                let status = lock_product_type_status(conn, product_type_id).await?;
 
-        Ok(())
+                if status == ProductTypeStatus::Archived {
+                    return Err(ProductTypeRepositoryError::ProductTypeArchived.into());
+                }
+
+                if is_variant_axis
+                    && guard
+                        .has_variants_for_product_type(product_type_id)
+                        .await
+                        .map_err(|error| {
+                            ProductTypeRepositoryError::Storage(Box::new(error))
+                        })?
+                {
+                    return Err(ProductTypeRepositoryError::ProductTypeHasVariants.into());
+                }
+
+                diesel::insert_into(product_type_attributes::table)
+                    .values((
+                        product_type_attributes::product_type_id.eq(product_type_id.value()),
+                        product_type_attributes::attribute_id.eq(attribute_id.value()),
+                        product_type_attributes::created_at.eq(Utc::now()),
+                        product_type_attributes::is_required.eq(is_required),
+                        product_type_attributes::is_variant_axis.eq(is_variant_axis),
+                    ))
+                    .execute(conn)
+                    .await?;
+
+                Ok(())
+            })
+            .await;
+
+        result.map_err(map_transaction_error)
     }
 
     async fn detach_attribute(
         &self,
         product_type_id: ProductTypeId,
         attribute_id: AttributeId,
+        guard: &dyn ProductVariantCatalog,
     ) -> Result<(), ProductTypeRepositoryError> {
         let mut conn = self.pool.get().await.map_err(map_pool_error)?;
 
-        let affected = diesel::delete(
-            product_type_attributes::table
-                .filter(product_type_attributes::product_type_id.eq(product_type_id.value()))
-                .filter(product_type_attributes::attribute_id.eq(attribute_id.value())),
-        )
-        .execute(&mut conn)
-        .await
-        .map_err(map_diesel_error)?;
+        let result = conn
+            .transaction::<_, TransactionError, _>(async |conn| {
+                let status = lock_product_type_status(conn, product_type_id).await?;
 
-        if affected == 0 {
-            return Err(ProductTypeRepositoryError::AttributeLinkNotFound);
-        }
+                if status == ProductTypeStatus::Archived {
+                    return Err(ProductTypeRepositoryError::ProductTypeArchived.into());
+                }
 
-        Ok(())
+                // The axis flag is read under the type lock so the
+                // D-D guard decision matches the committed state.
+                let is_variant_axis = product_type_attributes::table
+                    .filter(product_type_attributes::product_type_id.eq(product_type_id.value()))
+                    .filter(product_type_attributes::attribute_id.eq(attribute_id.value()))
+                    .select(product_type_attributes::is_variant_axis)
+                    .first::<bool>(conn)
+                    .await
+                    .optional()?
+                    .ok_or(ProductTypeRepositoryError::AttributeLinkNotFound)?;
+
+                if is_variant_axis
+                    && guard
+                        .has_variants_for_product_type(product_type_id)
+                        .await
+                        .map_err(|error| {
+                            ProductTypeRepositoryError::Storage(Box::new(error))
+                        })?
+                {
+                    return Err(ProductTypeRepositoryError::ProductTypeHasVariants.into());
+                }
+
+                diesel::delete(
+                    product_type_attributes::table
+                        .filter(
+                            product_type_attributes::product_type_id.eq(product_type_id.value()),
+                        )
+                        .filter(product_type_attributes::attribute_id.eq(attribute_id.value())),
+                )
+                .execute(conn)
+                .await?;
+
+                Ok(())
+            })
+            .await;
+
+        result.map_err(map_transaction_error)
     }
 
     async fn list_attribute_links(
@@ -261,6 +325,29 @@ impl ProductTypeRepository for PostgresProductTypeRepository {
             )
             .collect())
     }
+}
+
+/// Locks the product type row (`FOR UPDATE`) and returns its
+/// current status. Missing row -> `NotFound` (a deleted type has
+/// no links); unparseable stored status -> `InvalidStoredData`.
+async fn lock_product_type_status(
+    conn: &mut diesel_async::AsyncPgConnection,
+    product_type_id: ProductTypeId,
+) -> Result<ProductTypeStatus, TransactionError> {
+    let stored = product_types::table
+        .find(product_type_id.value())
+        .for_update()
+        .select(product_types::status)
+        .first::<String>(conn)
+        .await
+        .optional()?
+        .ok_or(ProductTypeRepositoryError::NotFound)?;
+
+    product_type_status_from_db(&stored).map_err(|error| {
+        TransactionError::Repository(ProductTypeRepositoryError::InvalidStoredData(
+            error.to_string(),
+        ))
+    })
 }
 
 #[derive(Debug, thiserror::Error)]

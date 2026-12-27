@@ -176,7 +176,7 @@ async fn should_return_not_found_when_updating_nonexistent_product() {
     )
     .expect("Invalid product");
 
-    let result = product_repository.update(product).await;
+    let result = product_repository.update(product, &[]).await;
 
     assert!(matches!(result, Err(ProductRepositoryError::NotFound)));
 }
@@ -211,7 +211,7 @@ async fn should_return_conflict_when_product_was_modified_since_it_was_loaded() 
         .await
         .expect("First update should succeed");
 
-    let result = product_repository.update(stale).await;
+    let result = product_repository.update(stale, &[]).await;
 
     assert!(matches!(result, Err(ProductRepositoryError::Conflict)));
 

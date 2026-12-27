@@ -22,8 +22,10 @@ use crate::{
             },
         },
     },
-    schema::{product_attribute_values, product_categories, product_images, products},
-    shared::{database::DbPool, pagination::PaginatedResult},
+    schema::{
+        product_attribute_values, product_categories, product_images, product_variants, products,
+    },
+    shared::{database::DbPool, kernel::AttributeId, pagination::PaginatedResult},
 };
 
 pub struct PostgresProductRepository {
@@ -168,7 +170,11 @@ impl ProductRepository for PostgresProductRepository {
         result.map_err(map_transaction_error)
     }
 
-    async fn update(&self, product: Product) -> Result<Product, ProductRepositoryError> {
+    async fn update(
+        &self,
+        product: Product,
+        variant_axis_ids: &[AttributeId],
+    ) -> Result<Product, ProductRepositoryError> {
         let mut conn = self.pool.get().await.map_err(map_pool_error)?;
 
         let product_id = product.id().value();
@@ -176,6 +182,53 @@ impl ProductRepository for PostgresProductRepository {
 
         let result = conn
             .transaction::<_, TransactionError, _>(async |conn| {
+                // Lock the product row first (Phase D protocol): this
+                // serializes the update against first-variant
+                // creation and last-variant deletion, then re-read
+                // the stored price/stock/currency under the lock.
+                let Some((stored_price, stored_currency, stored_stock)) = products::table
+                    .find(product_id)
+                    .for_update()
+                    .select((
+                        products::price_minor,
+                        products::currency,
+                        products::stock_quantity,
+                    ))
+                    .first::<(i64, String, i64)>(conn)
+                    .await
+                    .optional()?
+                else {
+                    return Err(ProductRepositoryError::NotFound.into());
+                };
+
+                let has_variants = diesel::select(diesel::dsl::exists(
+                    product_variants::table
+                        .filter(product_variants::product_id.eq(product_id)),
+                ))
+                .get_result::<bool>(conn)
+                .await?;
+
+                if has_variants {
+                    // I1: price/stock/currency live on the variants.
+                    if product.price_minor() != stored_price
+                        || product.currency() != stored_currency.as_str()
+                        || product.stock_quantity() != stored_stock
+                    {
+                        return Err(ProductRepositoryError::ProductIsVariable.into());
+                    }
+
+                    // I2: axis values live on the variants.
+                    let axis_ids: std::collections::HashSet<AttributeId> =
+                        variant_axis_ids.iter().copied().collect();
+                    if product
+                        .attribute_values()
+                        .iter()
+                        .any(|value| axis_ids.contains(&value.attribute_id()))
+                    {
+                        return Err(ProductRepositoryError::ProductIsVariable.into());
+                    }
+                }
+
                 // Optimistic locking: the update only applies when the row
                 // still carries the updated_at this aggregate was loaded
                 // with. Without it, a stale copy could silently overwrite

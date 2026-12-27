@@ -1,4 +1,4 @@
-use std::error::Error;
+use std::{error::Error, sync::Arc};
 
 use chrono::Utc;
 use diesel::{sql_query, sql_types};
@@ -22,22 +22,37 @@ use byjens_shop::{
             infrastructure::persistence::PostgresCategoryRepository,
         },
         product::{
-            application::ports::{ProductRepository, ProductRepositoryError},
+            application::ports::{
+                ProductRepository, ProductRepositoryError, ProductVariantRepository,
+            },
             domain::{Product, ProductAttributeValue, ProductId},
-            infrastructure::persistence::PostgresProductRepository,
+            infrastructure::persistence::{
+                PostgresProductRepository, PostgresProductVariantRepository,
+            },
         },
         product_type::{
-            application::ports::ProductTypeRepository,
+            application::ports::{ProductTypeRepository, ProductVariantCatalog},
             domain::{
                 ProductType, ProductTypeCode, ProductTypeId, ProductTypeTitleEn, ProductTypeTitleFa,
             },
             infrastructure::persistence::PostgresProductTypeRepository,
         },
     },
+    integrations::product_type_product::ProductVariantCatalogAdapter,
     shared::database::DbPool,
 };
 
 type TestResult<T> = Result<T, Box<dyn Error + Send + Sync>>;
+/// D-D guard used by the product-type repository port's
+/// attach/detach calls in tests: backed by a real variant
+/// repository over the same pool.
+#[allow(dead_code)]
+pub fn product_variant_guard(pool: &DbPool) -> Arc<dyn ProductVariantCatalog> {
+    let variant_repository: Arc<dyn ProductVariantRepository> =
+        Arc::new(PostgresProductVariantRepository::new(pool.clone()));
+    Arc::new(ProductVariantCatalogAdapter::new(variant_repository))
+}
+
 
 // This module is shared by every integration-test binary, but each binary
 // only exercises one feature — so fixtures for the other features are
@@ -250,9 +265,11 @@ impl<'a> ProductFixtures<'a> {
             .update(product_type, expected_updated_at)
             .await?;
 
+        let guard = product_variant_guard(&self.pool);
+
         for attribute_id in attribute_ids {
             product_type_repository
-                .attach_attribute(product_type_id, *attribute_id, false, false)
+                .attach_attribute(product_type_id, *attribute_id, false, false, &*guard)
                 .await?;
         }
 
