@@ -1,7 +1,7 @@
 .env
 .env.*
 !.env.example
-/.vscode/
+.vscode/
 /target/
 
 /.git-backup/
