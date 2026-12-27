@@ -44,7 +44,12 @@ impl From<ProductVariant> for ProductVariantResponse {
             sku: variant.sku().map(str::to_owned),
             price_minor: variant.price_minor(),
             stock_quantity: variant.stock_quantity(),
-            options: variant.combination().to_vec().into_iter().map(Into::into).collect(),
+            options: variant
+                .combination()
+                .to_vec()
+                .into_iter()
+                .map(Into::into)
+                .collect(),
             created_at: variant.created_at(),
             updated_at: variant.updated_at(),
         }

@@ -6,9 +6,7 @@ use crate::features::product::{
     presentation::responses::ProductVariantResponse,
     state::ProductState,
 };
-use crate::shared::http::{
-    error::ApiError, extractors::ApiPath, response::ApiResponse,
-};
+use crate::shared::http::{error::ApiError, extractors::ApiPath, response::ApiResponse};
 
 pub async fn get_product_variant(
     State(state): State<ProductState>,

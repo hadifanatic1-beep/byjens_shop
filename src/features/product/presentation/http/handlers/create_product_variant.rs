@@ -3,10 +3,7 @@ use uuid::Uuid;
 
 use crate::features::product::{
     domain::ProductId,
-    presentation::{
-        requests::CreateProductVariantRequest,
-        responses::ProductVariantResponse,
-    },
+    presentation::{requests::CreateProductVariantRequest, responses::ProductVariantResponse},
     state::ProductState,
 };
 use crate::shared::http::{

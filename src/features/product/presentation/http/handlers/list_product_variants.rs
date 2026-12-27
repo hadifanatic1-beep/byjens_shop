@@ -2,13 +2,9 @@ use axum::{Json, extract::State};
 use uuid::Uuid;
 
 use crate::features::product::{
-    domain::ProductId,
-    presentation::responses::ProductVariantResponse,
-    state::ProductState,
+    domain::ProductId, presentation::responses::ProductVariantResponse, state::ProductState,
 };
-use crate::shared::http::{
-    error::ApiError, extractors::ApiPath, response::ApiResponse,
-};
+use crate::shared::http::{error::ApiError, extractors::ApiPath, response::ApiResponse};
 
 pub async fn list_product_variants(
     State(state): State<ProductState>,
@@ -20,7 +16,10 @@ pub async fn list_product_variants(
         .await?;
 
     let response = ApiResponse::new(
-        variants.into_iter().map(ProductVariantResponse::from).collect(),
+        variants
+            .into_iter()
+            .map(ProductVariantResponse::from)
+            .collect(),
     )
     .with_message("Product variants retrieved successfully")
     .with_code("PRODUCT_VARIANTS_RETRIEVED");

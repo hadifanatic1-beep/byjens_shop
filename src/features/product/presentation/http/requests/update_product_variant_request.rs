@@ -2,7 +2,8 @@ use garde::Validate;
 use serde::Deserialize;
 
 use crate::features::product::{
-    application::UpdateProductVariantCommand, domain::{ProductId, ProductVariantId},
+    application::UpdateProductVariantCommand,
+    domain::{ProductId, ProductVariantId},
 };
 
 /// PATCH body for a variant. Every field is optional: missing

@@ -59,7 +59,11 @@ impl From<ProductDetails> for ProductResponse {
             } else {
                 "variable".to_owned()
             },
-            variants: product.variants.into_iter().map(ProductVariantResponse::from).collect(),
+            variants: product
+                .variants
+                .into_iter()
+                .map(ProductVariantResponse::from)
+                .collect(),
             created_at: product.created_at,
             updated_at: product.updated_at,
         }

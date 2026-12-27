@@ -39,8 +39,12 @@ impl CreateProductVariantRequest {
                 .options
                 .into_iter()
                 .map(|option| VariantAttributeOption {
-                    attribute_id: crate::shared::kernel::AttributeId::from_uuid(option.attribute_id),
-                    option_id: crate::shared::kernel::AttributeOptionId::from_uuid(option.option_id),
+                    attribute_id: crate::shared::kernel::AttributeId::from_uuid(
+                        option.attribute_id,
+                    ),
+                    option_id: crate::shared::kernel::AttributeOptionId::from_uuid(
+                        option.option_id,
+                    ),
                 })
                 .collect(),
         }

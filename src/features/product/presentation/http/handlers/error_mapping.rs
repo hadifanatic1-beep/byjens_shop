@@ -327,22 +327,18 @@ impl From<CreateProductVariantError> for ApiError {
                 Self::not_found("PRODUCT_NOT_FOUND", PRODUCT_NOT_FOUND_DETAIL)
             }
 
-            CreateProductVariantError::ProductTypeNotFound => Self::unprocessable_entity(
-                "PRODUCT_TYPE_NOT_FOUND",
-                "Product type was not found",
-            ),
-
-            CreateProductVariantError::ProductTypeNotActive => Self::unprocessable_entity(
-                "PRODUCT_TYPE_NOT_ACTIVE",
-                "Product type is not active",
-            ),
-
-            CreateProductVariantError::ProductTypeHasNoVariantAxes => {
-                Self::unprocessable_entity(
-                    "PRODUCT_TYPE_HAS_NO_VARIANT_AXES",
-                    "Product type has no variant axes",
-                )
+            CreateProductVariantError::ProductTypeNotFound => {
+                Self::unprocessable_entity("PRODUCT_TYPE_NOT_FOUND", "Product type was not found")
             }
+
+            CreateProductVariantError::ProductTypeNotActive => {
+                Self::unprocessable_entity("PRODUCT_TYPE_NOT_ACTIVE", "Product type is not active")
+            }
+
+            CreateProductVariantError::ProductTypeHasNoVariantAxes => Self::unprocessable_entity(
+                "PRODUCT_TYPE_HAS_NO_VARIANT_AXES",
+                "Product type has no variant axes",
+            ),
 
             CreateProductVariantError::AttributeNotAxis => Self::unprocessable_entity(
                 "VARIANT_ATTRIBUTE_NOT_AXIS",
