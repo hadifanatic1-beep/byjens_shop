@@ -18,9 +18,10 @@ use crate::{
         },
         category::{
             application::ports::{
+                AttributeCatalog as CategoryAttributeCatalog, CategoryFilterRepository,
                 CategoryRepository, ProductTypeCatalog as CategoryProductTypeCatalog,
             },
-            infrastructure::PostgresCategoryRepository,
+            infrastructure::{PostgresCategoryFilterRepository, PostgresCategoryRepository},
             state::CategoryState,
         },
         product::{
@@ -38,6 +39,7 @@ use crate::{
         },
     },
     integrations::{
+        category_attribute::CategoryAttributeCatalogAdapter,
         category_product_type::ProductTypeCatalogAdapter as CategoryProductTypeCatalogAdapter,
         product_attribute::AttributeCatalogAdapter,
         product_product_type::ProductTypeCatalogAdapter,
@@ -146,16 +148,28 @@ fn build_app(pool: DbPool, config: &Config) -> Router {
     let product_type_read_repository: Arc<dyn ProductTypeReadRepository> =
         Arc::new(PostgresProductTypeReadRepository::new(pool.clone()));
 
+    let category_filter_repository: Arc<dyn CategoryFilterRepository> =
+        Arc::new(PostgresCategoryFilterRepository::new(pool.clone()));
+
     let product_repository: Arc<dyn ProductRepository> =
         Arc::new(PostgresProductRepository::new(pool));
 
     let category_product_type_catalog: Arc<dyn CategoryProductTypeCatalog> =
-        Arc::new(CategoryProductTypeCatalogAdapter::new(
-            Arc::clone(&product_type_read_repository),
-            Arc::clone(&attribute_read_repository),
-        ));
+        Arc::new(CategoryProductTypeCatalogAdapter::new(Arc::clone(
+            &product_type_read_repository,
+        )));
 
-    let category_state = CategoryState::new(category_repository, category_product_type_catalog);
+    let category_attribute_catalog: Arc<dyn CategoryAttributeCatalog> =
+        Arc::new(CategoryAttributeCatalogAdapter::new(Arc::clone(
+            &attribute_read_repository,
+        )));
+
+    let category_state = CategoryState::new(
+        category_repository,
+        category_filter_repository,
+        category_product_type_catalog,
+        category_attribute_catalog,
+    );
     let attribute_state = AttributeState::new(Arc::clone(&attribute_repository));
     let attribute_reader_state = AttributeReaderState::new(Arc::clone(&attribute_read_repository));
 

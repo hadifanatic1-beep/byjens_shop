@@ -1,3 +1,3 @@
 pub mod persistence;
 
-pub use persistence::PostgresCategoryRepository;
+pub use persistence::{PostgresCategoryFilterRepository, PostgresCategoryRepository};

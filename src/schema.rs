@@ -53,6 +53,14 @@ diesel::table! {
 }
 
 diesel::table! {
+    category_attribute_filters (category_id, attribute_id) {
+        category_id -> Uuid,
+        attribute_id -> Uuid,
+        sort_order -> Int4,
+    }
+}
+
+diesel::table! {
     product_attribute_values (product_id, attribute_id) {
         product_id -> Uuid,
         attribute_id -> Uuid,
@@ -120,6 +128,8 @@ diesel::table! {
 }
 
 diesel::joinable!(attribute_options -> attributes (attribute_id));
+diesel::joinable!(category_attribute_filters -> attributes (attribute_id));
+diesel::joinable!(category_attribute_filters -> categories (category_id));
 diesel::joinable!(product_attribute_values -> attributes (attribute_id));
 diesel::joinable!(product_attribute_values -> products (product_id));
 diesel::joinable!(product_images -> products (product_id));
@@ -132,6 +142,7 @@ diesel::allow_tables_to_appear_in_same_query!(
     attribute_options,
     attributes,
     categories,
+    category_attribute_filters,
     product_attribute_values,
     product_images,
     product_type_attributes,

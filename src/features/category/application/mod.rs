@@ -4,7 +4,9 @@ pub mod read_models;
 pub mod use_cases;
 
 pub use ports::{
-    CategoryAttributeDetails, CategoryAttributeOptionDetails, CategoryRepository,
+    AttributeCatalog, AttributeCatalogError, AttributeCatalogSnapshot, AttributeCatalogStatus,
+    CategoryAttributeDetails, CategoryAttributeOptionDetails, CategoryFilterEntry,
+    CategoryFilterRepository, CategoryFilterRepositoryError, CategoryRepository,
     CategoryRepositoryError, ProductTypeCatalog, ProductTypeCatalogError,
 };
 pub use read_models::CategoryTreeNode;
@@ -21,11 +23,21 @@ pub use use_cases::{
     move_category_to_parent::{
         MoveCategoryToParent, MoveCategoryToParentCommand, MoveCategoryToParentError,
     },
+    remove_category_filter::{
+        RemoveCategoryFilter, RemoveCategoryFilterCommand, RemoveCategoryFilterError,
+    },
     reorder_category::{ReorderCategory, ReorderCategoryCommand, ReorderCategoryError},
+    seed_category_filters_from_product_type::{
+        SeedCategoryFiltersFromProductType, SeedCategoryFiltersFromProductTypeError,
+    },
+    set_category_filters::{SetCategoryFilters, SetCategoryFiltersCommand, SetCategoryFiltersError},
     update_category_details::{
         UpdateCategoryDetails, UpdateCategoryDetailsCommand, UpdateCategoryDetailsError,
     },
 };
 
 #[cfg(test)]
-pub use ports::{MockCategoryRepository, MockProductTypeCatalog};
+pub use ports::{
+    MockAttributeCatalog, MockCategoryFilterRepository, MockCategoryRepository,
+    MockProductTypeCatalog,
+};

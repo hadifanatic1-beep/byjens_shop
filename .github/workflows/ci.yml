@@ -24,7 +24,12 @@ jobs:
         with:
           components: rustfmt
       - name: Check formatting
-        run: cargo fmt --all --check
+        run: |
+          set +e
+          cargo fmt --all --check > /tmp/out.log 2>&1
+          code=$?
+          if [ $code -ne 0 ]; then python3 .github/emit_error.py /tmp/out.log; fi
+          exit $code
 
   clippy:
     name: Clippy
@@ -36,7 +41,12 @@ jobs:
           components: clippy
       - uses: Swatinem/rust-cache@v2
       - name: Run clippy
-        run: cargo clippy --all-targets -- -D warnings
+        run: |
+          set +e
+          cargo clippy --all-targets -- -D warnings > /tmp/out.log 2>&1
+          code=$?
+          if [ $code -ne 0 ]; then python3 .github/emit_error.py /tmp/out.log; fi
+          exit $code
 
   test:
     name: Tests (unit + integration)
@@ -67,10 +77,30 @@ jobs:
       - name: Install Diesel CLI
         run: cargo install diesel_cli --locked --no-default-features --features postgres
       - name: Run migrations
-        run: diesel migration run
+        run: |
+          set +e
+          diesel migration run > /tmp/out.log 2>&1
+          code=$?
+          if [ $code -ne 0 ]; then python3 .github/emit_error.py /tmp/out.log; fi
+          exit $code
       - name: Unit tests
-        run: cargo test --lib
+        run: |
+          set +e
+          cargo test --lib > /tmp/out.log 2>&1
+          code=$?
+          if [ $code -ne 0 ]; then grep -E "FAILED|failures:|panicked|test result:|error\[|^error|left:|right:" /tmp/out.log > /tmp/fail.log || true; [ -s /tmp/fail.log ] || tail -60 /tmp/out.log > /tmp/fail.log; python3 .github/emit_error.py /tmp/fail.log; fi
+          exit $code
       - name: Doc tests
-        run: cargo test --doc
+        run: |
+          set +e
+          cargo test --doc > /tmp/out.log 2>&1
+          code=$?
+          if [ $code -ne 0 ]; then grep -E "FAILED|failures:|panicked|test result:|error\[|^error|left:|right:" /tmp/out.log > /tmp/fail.log || true; [ -s /tmp/fail.log ] || tail -60 /tmp/out.log > /tmp/fail.log; python3 .github/emit_error.py /tmp/fail.log; fi
+          exit $code
       - name: Integration tests
-        run: cargo test --tests -- --test-threads=1
+        run: |
+          set +e
+          cargo test --tests -- --test-threads=1 > /tmp/out.log 2>&1
+          code=$?
+          if [ $code -ne 0 ]; then grep -E "FAILED|failures:|panicked|test result:|error\[|^error|left:|right:" /tmp/out.log > /tmp/fail.log || true; [ -s /tmp/fail.log ] || tail -60 /tmp/out.log > /tmp/fail.log; python3 .github/emit_error.py /tmp/fail.log; fi
+          exit $code

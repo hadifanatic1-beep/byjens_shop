@@ -26,9 +26,9 @@ impl From<CategoryAttributeOptionDetails> for CategoryAttributeOptionResponse {
     }
 }
 
-/// One filterable attribute of a category: an attribute linked to
-/// the category's product type, with its options for select-type
-/// attributes (empty for the other data types).
+/// One configured filterable attribute of a category, with its
+/// active options for select-type attributes (empty for the other
+/// data types).
 #[derive(Debug, Serialize)]
 pub struct CategoryAttributeResponse {
     pub id: Uuid,

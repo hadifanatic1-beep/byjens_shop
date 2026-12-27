@@ -9,9 +9,10 @@ use crate::{
     shared::http::{error::ApiError, extractors::ApiPath, response::ApiResponse},
 };
 
-/// Lists the filterable attributes of a category: the attributes
-/// linked to the category's product type. A category without a
-/// product type returns an empty list.
+/// Lists the filterable attributes of a category from its explicit
+/// filter configuration, in configured order. Only active attributes
+/// (with active options) are returned; a category without configured
+/// filters returns an empty list.
 pub async fn get_category_attributes(
     State(state): State<CategoryState>,
     ApiPath(id): ApiPath<Uuid>,

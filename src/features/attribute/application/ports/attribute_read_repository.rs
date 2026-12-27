@@ -45,4 +45,14 @@ pub trait AttributeReadRepository: Send + Sync {
         &self,
         attribute_ids: &[AttributeId],
     ) -> Result<HashMap<AttributeId, AttributeDetails>, AttributeReadRepositoryError>;
+
+    /// Storefront contract: loads display details for **active**
+    /// attributes only, with **active options only**. Deliberately
+    /// separate from `find_details_by_ids`, which serves historical
+    /// and admin display and returns attributes of any status with
+    /// all options.
+    async fn find_active_details_by_ids(
+        &self,
+        attribute_ids: &[AttributeId],
+    ) -> Result<HashMap<AttributeId, AttributeDetails>, AttributeReadRepositoryError>;
 }
