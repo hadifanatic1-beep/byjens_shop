@@ -209,7 +209,7 @@ impl CreateProductVariant {
         .map_err(|error| match error {
             ProductError::DuplicateVariantAttribute => {
                 CreateProductVariantError::DuplicateAttribute
-            },
+            }
             ProductError::EmptyVariantCombination => {
                 CreateProductVariantError::CombinationIncomplete
             }
