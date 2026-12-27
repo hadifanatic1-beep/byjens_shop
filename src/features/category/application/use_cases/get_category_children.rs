@@ -48,6 +48,7 @@ mod tests {
             None,
             1,
             parent_id,
+            None,
         )
         .unwrap()
     }

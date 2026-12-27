@@ -13,18 +13,26 @@ use crate::{
     },
     shared::{
         http::fields::{NullableField, OptionalField},
+        kernel::ProductTypeId,
         patch::FieldPatch,
     },
 };
 
 impl From<(Uuid, UpdateCategoryDetailsRequest)> for UpdateCategoryDetailsCommand {
     fn from((id, request): (Uuid, UpdateCategoryDetailsRequest)) -> Self {
+        let product_type_id = match request.product_type_id {
+            NullableField::Missing => FieldPatch::Unchanged,
+            NullableField::Null => FieldPatch::Clear,
+            NullableField::Value(id) => FieldPatch::Set(ProductTypeId::from_uuid(id)),
+        };
+
         Self {
             id: CategoryId::from_uuid(id),
             title_fa: request.title_fa.into_option(),
             title_en: request.title_en.into_option(),
             slug: request.slug.into_option(),
             description: FieldPatch::from(request.description),
+            product_type_id,
         }
     }
 }
@@ -43,6 +51,9 @@ pub struct UpdateCategoryDetailsRequest {
 
     #[garde(custom(validate_category_description))]
     pub description: NullableField<String>,
+
+    #[garde(skip)]
+    pub product_type_id: NullableField<Uuid>,
 }
 
 #[cfg(test)]
@@ -134,6 +145,7 @@ mod tests {
             title_en: OptionalField::Value("Electronics".to_string()),
             slug: OptionalField::Value("electronics".to_string()),
             description: NullableField::Value("Electronic products".to_string()),
+            product_type_id: NullableField::Missing,
         };
 
         assert!(request.validate().is_ok());

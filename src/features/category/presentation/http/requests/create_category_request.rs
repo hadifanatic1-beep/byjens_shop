@@ -11,12 +11,16 @@ use crate::{
             validate_category_title_fa,
         },
     },
-    shared::http::fields::{NullableField, RequiredField},
+    shared::{
+        http::fields::{NullableField, RequiredField},
+        kernel::ProductTypeId,
+    },
 };
 
 impl From<CreateCategoryRequest> for CreateCategoryCommand {
     fn from(request: CreateCategoryRequest) -> Self {
         let description = request.description.into_option();
+        let product_type_id = request.product_type_id.map(ProductTypeId::from_uuid);
         let parent_id = request.parent_id.into_option().map(CategoryId::from_uuid);
 
         Self {
@@ -25,6 +29,7 @@ impl From<CreateCategoryRequest> for CreateCategoryCommand {
             slug: request.slug,
             description,
             parent_id,
+            product_type_id,
         }
     }
 }
@@ -51,6 +56,10 @@ pub struct CreateCategoryRequest {
     #[serde(deserialize_with = "RequiredField::deserialize")]
     #[garde(skip)]
     pub parent_id: RequiredField<Uuid>,
+
+    #[serde(default)]
+    #[garde(skip)]
+    pub product_type_id: Option<Uuid>,
 }
 
 // --------------------------------------------------
@@ -72,6 +81,7 @@ mod tests {
             slug: "electronics".to_string(),
             description: NullableField::Missing,
             parent_id: RequiredField::Null,
+            product_type_id: None,
         }
     }
 

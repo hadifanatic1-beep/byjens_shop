@@ -1,6 +1,7 @@
 pub mod create_category;
 pub mod delete_category;
 mod error_mapping;
+pub mod get_category_attributes;
 pub mod get_category_by_id;
 pub mod get_category_by_slug;
 pub mod get_category_children;

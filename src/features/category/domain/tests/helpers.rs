@@ -11,12 +11,13 @@ pub(super) fn create_category() -> Category {
         Some("Electronic products".to_string()),
         1,
         None,
+        None,
     )
     .unwrap()
 }
 
 pub(super) fn create_category_with_parent(parent_id: Option<CategoryId>) -> Category {
-    Category::create("موبایل", "Mobile", "mobile", None, 1, parent_id).unwrap()
+    Category::create("موبایل", "Mobile", "mobile", None, 1, parent_id, None).unwrap()
 }
 
 pub(super) fn reconstitute_category(
@@ -35,6 +36,7 @@ pub(super) fn reconstitute_category(
         None,
         CategorySort::new(sort),
         parent_id,
+        None,
         chrono::Utc::now(),
         chrono::Utc::now(),
     )

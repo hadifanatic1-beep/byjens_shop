@@ -13,6 +13,7 @@ pub struct CategoryResponse {
     pub description: Option<String>,
     pub sort: i32,
     pub parent_id: Option<Uuid>,
+    pub product_type_id: Option<Uuid>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -27,6 +28,7 @@ impl From<Category> for CategoryResponse {
             description: category.description().map(str::to_owned),
             sort: category.sort().value(),
             parent_id: category.parent_id().map(CategoryId::value),
+            product_type_id: category.product_type_id().map(|id| id.value()),
             created_at: category.created_at(),
             updated_at: category.updated_at(),
         }

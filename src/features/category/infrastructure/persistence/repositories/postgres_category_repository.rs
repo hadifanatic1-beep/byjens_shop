@@ -194,6 +194,7 @@ impl CategoryRepository for PostgresCategoryRepository {
             categories::title_en.eq(category.title_en().as_str()),
             categories::slug.eq(category.slug().as_str()),
             categories::description.eq(category.description()),
+            categories::product_type_id.eq(category.product_type_id().map(|id| id.value())),
             categories::updated_at.eq(diesel::dsl::now),
         ))
         .returning(CategoryRow::as_returning())

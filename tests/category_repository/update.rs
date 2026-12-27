@@ -25,6 +25,7 @@ fn updated_category(
         description.map(str::to_owned),
         category.sort(),
         parent_id,
+        None,
         category.created_at(),
         category.updated_at(),
     )
@@ -190,6 +191,7 @@ async fn should_return_not_found_when_category_does_not_exist() {
         CategorySlug::new("non-existent-category").expect("Invalid slug"),
         None,
         byjens_shop::features::category::domain::CategorySort::new(1),
+        None,
         None,
         chrono::Utc::now(),
         chrono::Utc::now(),

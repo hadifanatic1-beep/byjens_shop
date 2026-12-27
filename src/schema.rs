@@ -48,6 +48,7 @@ diesel::table! {
         title_fa -> Text,
         title_en -> Text,
         sort -> Int4,
+        product_type_id -> Nullable<Uuid>,
     }
 }
 

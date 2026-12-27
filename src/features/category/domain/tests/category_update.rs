@@ -29,6 +29,7 @@ fn should_update_only_provided_fields() {
             slug: Some("mobile-phones".to_string()),
             description: None,
             sort: Some(2),
+            product_type_id: None,
         })
         .unwrap();
 

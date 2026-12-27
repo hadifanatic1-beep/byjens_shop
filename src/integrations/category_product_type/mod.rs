@@ -1,0 +1,3 @@
+mod product_type_catalog_adapter;
+
+pub use product_type_catalog_adapter::ProductTypeCatalogAdapter;
