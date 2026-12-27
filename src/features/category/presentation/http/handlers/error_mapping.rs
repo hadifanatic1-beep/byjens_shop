@@ -3,9 +3,8 @@ use crate::{
         CreateCategoryError, DeleteCategoryError, GetCategoryAttributesError, GetCategoryByIdError,
         GetCategoryBySlugError, GetCategoryChildrenError, GetCategorySubtreeError,
         GetCategoryTreeError, GetRootCategoriesError, MoveCategoryToParentError,
-        RemoveCategoryFilterError, ReorderCategoryError,
-        SeedCategoryFiltersFromProductTypeError, SetCategoryFiltersError,
-        UpdateCategoryDetailsError,
+        RemoveCategoryFilterError, ReorderCategoryError, SeedCategoryFiltersFromProductTypeError,
+        SetCategoryFiltersError, UpdateCategoryDetailsError,
     },
     shared::http::error::ApiError,
 };
@@ -236,20 +235,18 @@ impl From<UpdateCategoryDetailsError> for ApiError {
 impl From<GetCategoryAttributesError> for ApiError {
     fn from(error: GetCategoryAttributesError) -> Self {
         match error {
-            GetCategoryAttributesError::CategoryNotFound => Self::not_found(
-                "CATEGORY_NOT_FOUND",
-                "The category was not found",
-            ),
+            GetCategoryAttributesError::CategoryNotFound => {
+     Self::not_found("CATEGORY_NOT_FOUND", "The category was not found")
+            }
 
             GetCategoryAttributesError::Unexpected(source) => {
                 ApiError::internal_server_error().with_internal_detail(source.to_string())
             }
 
             GetCategoryAttributesError::FilterStorage(source) => match source {
-                CategoryFilterRepositoryError::NotFound => Self::not_found(
-                    "CATEGORY_NOT_FOUND",
-                    "The category was not found",
-                ),
+                CategoryFilterRepositoryError::NotFound => {
+     Self::not_found("CATEGORY_NOT_FOUND", "The category was not found")
+                }
                 other => ApiError::internal_server_error().with_internal_detail(other.to_string()),
             },
 
@@ -263,10 +260,9 @@ impl From<GetCategoryAttributesError> for ApiError {
 impl From<SetCategoryFiltersError> for ApiError {
     fn from(error: SetCategoryFiltersError) -> Self {
         match error {
-            SetCategoryFiltersError::CategoryNotFound => Self::not_found(
-                "CATEGORY_NOT_FOUND",
-                "The category was not found",
-            ),
+            SetCategoryFiltersError::CategoryNotFound => {
+     Self::not_found("CATEGORY_NOT_FOUND", "The category was not found")
+            }
 
             SetCategoryFiltersError::DuplicateAttributeIds => Self::unprocessable_entity(
                 "CATEGORY_FILTER_DUPLICATE_ATTRIBUTE",
@@ -288,10 +284,9 @@ impl From<SetCategoryFiltersError> for ApiError {
             }
 
             SetCategoryFiltersError::FilterStorage(source) => match source {
-                CategoryFilterRepositoryError::NotFound => Self::not_found(
-                    "CATEGORY_NOT_FOUND",
-                    "The category was not found",
-                ),
+                CategoryFilterRepositoryError::NotFound => {
+     Self::not_found("CATEGORY_NOT_FOUND", "The category was not found")
+                }
                 other => ApiError::internal_server_error().with_internal_detail(other.to_string()),
             },
 
@@ -305,10 +300,9 @@ impl From<SetCategoryFiltersError> for ApiError {
 impl From<RemoveCategoryFilterError> for ApiError {
     fn from(error: RemoveCategoryFilterError) -> Self {
         match error {
-            RemoveCategoryFilterError::CategoryNotFound => Self::not_found(
-                "CATEGORY_NOT_FOUND",
-                "The category was not found",
-            ),
+            RemoveCategoryFilterError::CategoryNotFound => {
+     Self::not_found("CATEGORY_NOT_FOUND", "The category was not found")
+            }
 
             RemoveCategoryFilterError::FilterNotFound => Self::not_found(
                 "CATEGORY_FILTER_NOT_FOUND",
@@ -320,10 +314,9 @@ impl From<RemoveCategoryFilterError> for ApiError {
             }
 
             RemoveCategoryFilterError::FilterStorage(source) => match source {
-                CategoryFilterRepositoryError::NotFound => Self::not_found(
-                    "CATEGORY_NOT_FOUND",
-                    "The category was not found",
-                ),
+                CategoryFilterRepositoryError::NotFound => {
+     Self::not_found("CATEGORY_NOT_FOUND", "The category was not found")
+                }
                 other => ApiError::internal_server_error().with_internal_detail(other.to_string()),
             },
         }
@@ -333,10 +326,9 @@ impl From<RemoveCategoryFilterError> for ApiError {
 impl From<SeedCategoryFiltersFromProductTypeError> for ApiError {
     fn from(error: SeedCategoryFiltersFromProductTypeError) -> Self {
         match error {
-            SeedCategoryFiltersFromProductTypeError::CategoryNotFound => Self::not_found(
-                "CATEGORY_NOT_FOUND",
-                "The category was not found",
-            ),
+            SeedCategoryFiltersFromProductTypeError::CategoryNotFound => {
+     Self::not_found("CATEGORY_NOT_FOUND", "The category was not found")
+            }
 
             SeedCategoryFiltersFromProductTypeError::ProductTypeNotSet => {
                 Self::unprocessable_entity(
@@ -350,10 +342,9 @@ impl From<SeedCategoryFiltersFromProductTypeError> for ApiError {
             }
 
             SeedCategoryFiltersFromProductTypeError::FilterStorage(source) => match source {
-                CategoryFilterRepositoryError::NotFound => Self::not_found(
-                    "CATEGORY_NOT_FOUND",
-                    "The category was not found",
-                ),
+                CategoryFilterRepositoryError::NotFound => {
+     Self::not_found("CATEGORY_NOT_FOUND", "The category was not found")
+                }
                 other => ApiError::internal_server_error().with_internal_detail(other.to_string()),
             },
 

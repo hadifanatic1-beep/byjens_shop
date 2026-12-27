@@ -3,9 +3,7 @@ use uuid::Uuid;
 
 use crate::{
     features::category::{
-        application::RemoveCategoryFilterCommand,
-        domain::CategoryId,
-        state::CategoryState,
+        application::RemoveCategoryFilterCommand, domain::CategoryId, state::CategoryState,
     },
     shared::{
         http::{error::ApiError, extractors::ApiPath},

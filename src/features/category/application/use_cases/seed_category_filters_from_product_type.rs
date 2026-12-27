@@ -2,15 +2,12 @@ use std::sync::Arc;
 
 use thiserror::Error;
 
-use crate::{
-    features::category::{
-        application::{
-            CategoryFilterEntry, CategoryFilterRepository, CategoryFilterRepositoryError,
-            CategoryRepository, CategoryRepositoryError, ProductTypeCatalog,
-            ProductTypeCatalogError,
-        },
-        domain::CategoryId,
+use crate::features::category::{
+    application::{
+        CategoryFilterEntry, CategoryFilterRepository, CategoryFilterRepositoryError,
+        CategoryRepository, CategoryRepositoryError, ProductTypeCatalog, ProductTypeCatalogError,
     },
+    domain::CategoryId,
 };
 
 pub struct SeedCategoryFiltersFromProductType {
@@ -101,7 +98,9 @@ mod tests {
     use super::*;
     use crate::{
         features::category::{
-            application::{MockCategoryFilterRepository, MockCategoryRepository, MockProductTypeCatalog},
+            application::{
+                MockCategoryFilterRepository, MockCategoryRepository, MockProductTypeCatalog,
+            },
             domain::Category,
         },
         shared::kernel::{AttributeId, ProductTypeId},

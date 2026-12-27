@@ -4,8 +4,9 @@ use thiserror::Error;
 
 use crate::features::category::{
     application::{
-        AttributeCatalog, AttributeCatalogError, CategoryAttributeDetails, CategoryFilterRepository,
-        CategoryFilterRepositoryError, CategoryRepository, CategoryRepositoryError,
+        AttributeCatalog, AttributeCatalogError, CategoryAttributeDetails,
+        CategoryFilterRepository, CategoryFilterRepositoryError, CategoryRepository,
+        CategoryRepositoryError,
     },
     domain::CategoryId,
 };
@@ -54,10 +55,7 @@ impl GetCategoryAttributes {
             return Ok(Vec::new());
         }
 
-        let attribute_ids: Vec<_> = filters
-            .iter()
-            .map(|entry| entry.attribute_id)
-            .collect();
+        let attribute_ids: Vec<_> = filters.iter().map(|entry| entry.attribute_id).collect();
 
         let details = self
             .attribute_catalog

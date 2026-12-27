@@ -386,10 +386,7 @@ impl AttributeReadRepository for PostgresAttributeReadRepository {
                 let ids: Vec<Uuid> = attribute_ids.iter().map(|id| id.value()).collect();
                 let attribute_rows = attributes::table
                     .filter(attributes::id.eq_any(&ids))
-                    .filter(
-                        attributes::status
-                            .eq(attribute_status_to_db(AttributeStatus::Active)),
-                    )
+                    .filter(attributes::status.eq(attribute_status_to_db(AttributeStatus::Active)))
                     .select(AttributeRow::as_select())
                     .load::<AttributeRow>(conn)
                     .await?;

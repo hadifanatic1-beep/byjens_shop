@@ -48,7 +48,9 @@ impl RemoveCategoryFilter {
             .remove_filter(command.category_id, command.attribute_id)
             .await
             .map_err(|error| match error {
-                CategoryFilterRepositoryError::NotFound => RemoveCategoryFilterError::FilterNotFound,
+                CategoryFilterRepositoryError::NotFound => {
+                    RemoveCategoryFilterError::FilterNotFound
+                }
                 other => RemoveCategoryFilterError::FilterStorage(other),
             })?;
 

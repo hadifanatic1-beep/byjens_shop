@@ -1,10 +1,7 @@
 use async_trait::async_trait;
 use thiserror::Error;
 
-use crate::{
-    features::category::domain::CategoryId,
-    shared::kernel::AttributeId,
-};
+use crate::{features::category::domain::CategoryId, shared::kernel::AttributeId};
 
 /// One entry of a category's explicit filter configuration: an
 /// attribute shoppers may filter by, at a given display position.

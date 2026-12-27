@@ -5,9 +5,9 @@ use thiserror::Error;
 use crate::{
     features::category::{
         application::{
-            AttributeCatalog, AttributeCatalogError, AttributeCatalogStatus, CategoryAttributeDetails,
-            CategoryFilterEntry, CategoryFilterRepository, CategoryFilterRepositoryError,
-            CategoryRepository, CategoryRepositoryError,
+            AttributeCatalog, AttributeCatalogError, AttributeCatalogStatus,
+            CategoryAttributeDetails, CategoryFilterEntry, CategoryFilterRepository,
+            CategoryFilterRepositoryError, CategoryRepository, CategoryRepositoryError,
         },
         domain::CategoryId,
     },
@@ -141,7 +141,10 @@ mod tests {
 
     use super::*;
     use crate::features::category::{
-        application::{MockAttributeCatalog, MockCategoryFilterRepository, MockCategoryRepository},
+        application::{
+            AttributeCatalogSnapshot, MockAttributeCatalog, MockCategoryFilterRepository,
+            MockCategoryRepository,
+        },
         domain::Category,
     };
 

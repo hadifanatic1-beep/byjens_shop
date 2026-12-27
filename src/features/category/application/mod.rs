@@ -30,7 +30,9 @@ pub use use_cases::{
     seed_category_filters_from_product_type::{
         SeedCategoryFiltersFromProductType, SeedCategoryFiltersFromProductTypeError,
     },
-    set_category_filters::{SetCategoryFilters, SetCategoryFiltersCommand, SetCategoryFiltersError},
+    set_category_filters::{
+        SetCategoryFilters, SetCategoryFiltersCommand, SetCategoryFiltersError,
+    },
     update_category_details::{
         UpdateCategoryDetails, UpdateCategoryDetailsCommand, UpdateCategoryDetailsError,
     },
