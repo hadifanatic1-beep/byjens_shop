@@ -1,17 +1,15 @@
 name: Auto Pull Request
 
-# Flow: development ──(this workflow)──▶ main
-#       arena/**    ──(this workflow)──▶ main (direct)
+# Flow: arena/** ──(this workflow)──▶ main (direct)
 #
-# Any push to the integration branch (`development`) or an Arena work
-# branch opens (or reuses) a pull request into `main`. The
-# sync-development workflow mirrors merges to main back into
-# `development`, keeping that branch aligned.
+# Any push to an Arena work branch opens (or reuses) a pull request
+# into `main`. `development` is a pure mirror of `main` (kept in sync
+# by the sync-development workflow) and is never merged from, so
+# `main`'s history stays linear with one path in.
 
 on:
   push:
     branches:
-      - development
       - 'arena/**'
 
 permissions:
