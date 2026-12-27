@@ -42,7 +42,7 @@ async fn should_attach_and_detach_attribute() {
         .expect("Failed to create attribute");
 
     product_type_repository
-        .attach_attribute(product_type.id(), attribute.id(), true, false, Arc::clone(&guard)
+        .attach_attribute(product_type.id(), attribute.id(), true, false, Arc::clone(&guard))
         .await
         .expect("Failed to attach attribute");
 
@@ -77,7 +77,7 @@ async fn should_attach_and_detach_attribute() {
     );
 
     product_type_repository
-        .detach_attribute(product_type.id(), attribute.id(), Arc::clone(&guard)
+        .detach_attribute(product_type.id(), attribute.id(), Arc::clone(&guard))
         .await
         .expect("Failed to detach attribute");
 
@@ -121,12 +121,12 @@ async fn should_return_duplicate_error_when_attach_is_repeated() {
         .expect("Failed to create attribute");
 
     product_type_repository
-        .attach_attribute(product_type.id(), attribute.id(), false, false, Arc::clone(&guard)
+        .attach_attribute(product_type.id(), attribute.id(), false, false, Arc::clone(&guard))
         .await
         .expect("Failed to attach attribute");
 
     let result = product_type_repository
-        .attach_attribute(product_type.id(), attribute.id(), false, false, Arc::clone(&guard)
+        .attach_attribute(product_type.id(), attribute.id(), false, false, Arc::clone(&guard))
         .await;
 
     assert!(matches!(
@@ -167,7 +167,7 @@ async fn should_return_link_not_found_when_detaching_missing_attribute() {
         .expect("Failed to create attribute");
 
     let result = product_type_repository
-        .detach_attribute(product_type.id(), attribute.id(), Arc::clone(&guard)
+        .detach_attribute(product_type.id(), attribute.id(), Arc::clone(&guard))
         .await;
 
     assert!(matches!(
