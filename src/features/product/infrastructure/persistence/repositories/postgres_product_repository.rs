@@ -28,6 +28,7 @@ use crate::{
     shared::{database::DbPool, kernel::AttributeId, pagination::PaginatedResult},
 };
 
+#[derive(Clone)]
 pub struct PostgresProductRepository {
     pool: DbPool,
 }

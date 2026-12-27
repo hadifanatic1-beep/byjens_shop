@@ -25,6 +25,7 @@ use crate::{
     shared::{database::DbPool, kernel::AttributeId},
 };
 
+#[derive(Clone)]
 pub struct PostgresProductTypeRepository {
     pool: DbPool,
 }
