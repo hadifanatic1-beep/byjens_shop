@@ -165,7 +165,7 @@ mod tests {
         repository
             .expect_update()
             .times(1)
-            .returning(|variant| Ok(variant));
+            .returning(Ok);
 
         let use_case = UpdateProductVariant::new(Arc::new(repository));
 

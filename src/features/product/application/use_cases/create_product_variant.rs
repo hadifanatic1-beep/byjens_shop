@@ -248,20 +248,17 @@ impl CreateProductVariant {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::features::product::{application::ports::ProductTypeAttributeLink, domain::Product};
     use crate::{
         features::product::{
             application::{
-                MockAttributeCatalog, MockProductRepository, MockProductVariantRepository,
-                MockProductTypeCatalog, ProductTypeSnapshot, ProductTypeStatus,
+                MockAttributeCatalog, MockProductRepository, MockProductTypeCatalog,
+                MockProductVariantRepository, ProductTypeSnapshot, ProductTypeStatus,
                 ValidatedAttributeValue,
             },
             domain::ProductAttributeValue,
         },
         shared::kernel::{AttributeId, AttributeOptionId, ProductTypeId},
-    };
-    use crate::features::product::{
-        application::ports::ProductTypeAttributeLink,
-        domain::Product,
     };
 
     fn product(product_type_id: ProductTypeId) -> Product {
@@ -277,10 +274,7 @@ mod tests {
         .unwrap()
     }
 
-    fn snapshot(
-        status: ProductTypeStatus,
-        axes: &[AttributeId],
-    ) -> ProductTypeSnapshot {
+    fn snapshot(status: ProductTypeStatus, axes: &[AttributeId]) -> ProductTypeSnapshot {
         ProductTypeSnapshot {
             status,
             attributes: axes
@@ -318,7 +312,6 @@ mod tests {
         variant_repository: MockProductVariantRepository,
         attribute_catalog: MockAttributeCatalog,
         product_type_catalog: MockProductTypeCatalog,
-        product_type_id: ProductTypeId,
         product: Product,
     }
 
@@ -331,7 +324,6 @@ mod tests {
             variant_repository: MockProductVariantRepository::new(),
             attribute_catalog: MockAttributeCatalog::new(),
             product_type_catalog: MockProductTypeCatalog::new(),
-            product_type_id,
             product,
         }
     }
@@ -419,10 +411,7 @@ mod tests {
             .await
             .expect_err("non-axis attribute must be rejected");
 
-        assert!(matches!(
-            error,
-            CreateProductVariantError::AttributeNotAxis
-        ));
+        assert!(matches!(error, CreateProductVariantError::AttributeNotAxis));
     }
 
     #[tokio::test]
@@ -437,7 +426,10 @@ mod tests {
 
         let error = fixture
             .use_case()
-            .execute(command(product_id, vec![(axis_a, AttributeOptionId::new())]))
+            .execute(command(
+                product_id,
+                vec![(axis_a, AttributeOptionId::new())],
+            ))
             .await
             .expect_err("incomplete combination must be rejected");
 
