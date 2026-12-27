@@ -13,6 +13,8 @@ pub struct ProductTypeAttributeResponse {
     pub title_en: String,
     pub data_type: String,
     pub unit: Option<String>,
+    pub is_required: bool,
+    pub is_variant_axis: bool,
 }
 
 impl From<ProductTypeAttributeDetails> for ProductTypeAttributeResponse {
@@ -24,6 +26,8 @@ impl From<ProductTypeAttributeDetails> for ProductTypeAttributeResponse {
             title_en: details.title_en,
             data_type: details.data_type,
             unit: details.unit,
+            is_required: details.is_required,
+            is_variant_axis: details.is_variant_axis,
         }
     }
 }

@@ -53,8 +53,18 @@ impl CreateProduct {
             return Err(CreateProductError::ProductTypeNotActive);
         }
 
-        let allowed_attribute_ids: HashSet<AttributeId> =
-            snapshot.attribute_ids.into_iter().collect();
+        let required_product_level_ids: HashSet<AttributeId> = snapshot
+            .attributes
+            .iter()
+            .filter(|link| link.is_required && !link.is_variant_axis)
+            .map(|link| link.attribute_id)
+            .collect();
+
+        let allowed_attribute_ids: HashSet<AttributeId> = snapshot
+            .attributes
+            .into_iter()
+            .map(|link| link.attribute_id)
+            .collect();
 
         let mut product = Product::create(
             ProductId::new(),
@@ -83,6 +93,15 @@ impl CreateProduct {
             &allowed_attribute_ids,
         )
         .await?;
+
+        let provided_attribute_ids: HashSet<AttributeId> = attribute_values
+            .iter()
+            .map(|value| value.attribute_id())
+            .collect();
+
+        if !required_product_level_ids.is_subset(&provided_attribute_ids) {
+            return Err(CreateProductError::RequiredAttributesMissing);
+        }
 
         for value in attribute_values {
             product.add_attribute_value(value)?;
@@ -130,6 +149,9 @@ pub enum CreateProductError {
     #[error("Product type is not active")]
     ProductTypeNotActive,
 
+    #[error("Required attributes are missing for this product type")]
+    RequiredAttributesMissing,
+
     #[error("Unexpected error while loading product type")]
     UnexpectedProductTypeCatalog(#[source] ProductTypeCatalogError),
 
@@ -156,7 +178,8 @@ mod tests {
             MockAttributeCatalog, MockProductRepository, MockProductTypeCatalog,
             ports::{
                 AttributeCatalogError, AttributeValueRejection, ProductRepositoryError,
-                ProductTypeSnapshot, ProductTypeStatus, ValidatedAttributeValue,
+                ProductTypeAttributeLink, ProductTypeSnapshot, ProductTypeStatus,
+                ValidatedAttributeValue,
             },
         },
         shared::kernel::{AttributeId, ProductTypeId},
@@ -170,7 +193,14 @@ mod tests {
             .returning(move |_| {
                 Ok(Some(ProductTypeSnapshot {
                     status: ProductTypeStatus::Active,
-                    attribute_ids: attribute_ids.clone(),
+                    attributes: attribute_ids
+                        .iter()
+                        .map(|&attribute_id| ProductTypeAttributeLink {
+                            attribute_id,
+                            is_required: false,
+                            is_variant_axis: false,
+                        })
+                        .collect(),
                 }))
             });
         catalog
@@ -467,7 +497,7 @@ mod tests {
             .returning(|_| {
                 Ok(Some(ProductTypeSnapshot {
                     status: ProductTypeStatus::Draft,
-                    attribute_ids: Vec::new(),
+                    attributes: Vec::new(),
                 }))
             });
 
@@ -482,6 +512,41 @@ mod tests {
         assert!(matches!(
             result,
             Err(CreateProductError::ProductTypeNotActive)
+        ));
+    }
+
+    #[tokio::test]
+    async fn should_reject_product_missing_required_attribute() {
+        let repository = MockProductRepository::new();
+        let attribute_catalog = MockAttributeCatalog::new();
+
+        let required_attribute_id = AttributeId::new();
+        let mut product_type_catalog = MockProductTypeCatalog::new();
+        product_type_catalog
+            .expect_product_type_snapshot()
+            .times(1)
+            .returning(move |_| {
+                Ok(Some(ProductTypeSnapshot {
+                    status: ProductTypeStatus::Active,
+                    attributes: vec![ProductTypeAttributeLink {
+                        attribute_id: required_attribute_id,
+                        is_required: true,
+                        is_variant_axis: false,
+                    }],
+                }))
+            });
+
+        let use_case = CreateProduct::new(
+            Arc::new(repository),
+            Arc::new(attribute_catalog),
+            Arc::new(product_type_catalog),
+        );
+
+        let result = use_case.execute(command(Vec::new())).await;
+
+        assert!(matches!(
+            result,
+            Err(CreateProductError::RequiredAttributesMissing)
         ));
     }
 

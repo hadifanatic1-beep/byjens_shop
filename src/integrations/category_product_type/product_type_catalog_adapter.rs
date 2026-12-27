@@ -13,7 +13,7 @@ use crate::{
             ProductTypeReadRepository, ProductTypeReadRepositoryError,
         },
     },
-    shared::kernel::ProductTypeId,
+    shared::kernel::{AttributeId, ProductTypeId},
 };
 
 /// Adapts the product type and attribute read repositories to the
@@ -83,18 +83,23 @@ impl ProductTypeCatalog for ProductTypeCatalogAdapter {
             return Ok(Vec::new());
         };
 
-        if snapshot.attribute_ids.is_empty() {
+        let attribute_ids: Vec<AttributeId> = snapshot
+            .attributes
+            .into_iter()
+            .map(|link| link.attribute_id)
+            .collect();
+
+        if attribute_ids.is_empty() {
             return Ok(Vec::new());
         }
 
         let details = self
             .attribute_read_repository
-            .find_details_by_ids(&snapshot.attribute_ids)
+            .find_details_by_ids(&attribute_ids)
             .await
             .map_err(map_attribute_error)?;
 
-        let mut attributes: Vec<CategoryAttributeDetails> = snapshot
-            .attribute_ids
+        let mut attributes: Vec<CategoryAttributeDetails> = attribute_ids
             .into_iter()
             .filter_map(|attribute_id| {
                 details

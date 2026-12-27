@@ -76,6 +76,8 @@ diesel::table! {
         product_type_id -> Uuid,
         attribute_id -> Uuid,
         created_at -> Timestamptz,
+        is_required -> Bool,
+        is_variant_axis -> Bool,
     }
 }
 

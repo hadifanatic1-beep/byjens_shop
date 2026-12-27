@@ -8,6 +8,7 @@ use crate::{
             ProductDetails,
             ports::{
                 AttributeCatalog, AttributeCatalogError, ProductRepository, ProductRepositoryError,
+                ProductTypeCatalog, ProductTypeCatalogError,
             },
         },
         domain::{ProductError, ProductId},
@@ -18,16 +19,19 @@ use crate::{
 pub struct RemoveProductAttributeValue {
     repository: Arc<dyn ProductRepository>,
     attribute_catalog: Arc<dyn AttributeCatalog>,
+    product_type_catalog: Arc<dyn ProductTypeCatalog>,
 }
 
 impl RemoveProductAttributeValue {
     pub fn new(
         repository: Arc<dyn ProductRepository>,
         attribute_catalog: Arc<dyn AttributeCatalog>,
+        product_type_catalog: Arc<dyn ProductTypeCatalog>,
     ) -> Self {
         Self {
             repository,
             attribute_catalog,
+            product_type_catalog,
         }
     }
 
@@ -41,6 +45,30 @@ impl RemoveProductAttributeValue {
             .await
             .map_err(RemoveProductAttributeValueError::Unexpected)?
             .ok_or(RemoveProductAttributeValueError::ProductNotFound)?;
+
+        if product
+            .attribute_values()
+            .iter()
+            .any(|value| value.attribute_id() == command.attribute_id)
+        {
+            let snapshot = self
+                .product_type_catalog
+                .product_type_snapshot(product.product_type_id())
+                .await
+                .map_err(RemoveProductAttributeValueError::UnexpectedProductTypeCatalog)?;
+
+            let is_required_product_level = snapshot.is_some_and(|snapshot| {
+                snapshot.attributes.iter().any(|link| {
+                    link.attribute_id == command.attribute_id
+                        && link.is_required
+                        && !link.is_variant_axis
+                })
+            });
+
+            if is_required_product_level {
+                return Err(RemoveProductAttributeValueError::RequiredAttributeCannotBeRemoved);
+            }
+        }
 
         product
             .remove_attribute_value(command.attribute_id)
@@ -90,8 +118,14 @@ pub enum RemoveProductAttributeValueError {
     #[error(transparent)]
     Domain(#[from] ProductError),
 
+    #[error("Required attributes cannot be removed from a product")]
+    RequiredAttributeCannotBeRemoved,
+
     #[error("Unexpected error while removing product attribute value")]
     Unexpected(#[source] ProductRepositoryError),
+
+    #[error("Unexpected error while loading product type")]
+    UnexpectedProductTypeCatalog(#[source] ProductTypeCatalogError),
 
     #[error("Failed to load attribute details")]
     AttributeDetailsUnavailable(#[source] AttributeCatalogError),
@@ -104,7 +138,13 @@ mod tests {
 
     use super::*;
     use crate::features::product::{
-        application::{MockAttributeCatalog, MockProductRepository, ports::ProductRepositoryError},
+        application::{
+            MockAttributeCatalog, MockProductRepository, MockProductTypeCatalog,
+            ports::{
+                ProductRepositoryError, ProductTypeAttributeLink, ProductTypeSnapshot,
+                ProductTypeStatus,
+            },
+        },
         domain::{Product, ProductAttributeValue},
     };
     use crate::shared::kernel::ProductTypeId;
@@ -130,6 +170,27 @@ mod tests {
         product
     }
 
+    fn product_type_catalog_with_link(
+        attribute_id: AttributeId,
+        is_required: bool,
+    ) -> MockProductTypeCatalog {
+        let mut catalog = MockProductTypeCatalog::new();
+        catalog
+            .expect_product_type_snapshot()
+            .times(1)
+            .returning(move |_| {
+                Ok(Some(ProductTypeSnapshot {
+                    status: ProductTypeStatus::Active,
+                    attributes: vec![ProductTypeAttributeLink {
+                        attribute_id,
+                        is_required,
+                        is_variant_axis: false,
+                    }],
+                }))
+            });
+        catalog
+    }
+
     #[tokio::test]
     async fn should_remove_existing_attribute_value() {
         let attribute_id = AttributeId::new();
@@ -152,6 +213,7 @@ mod tests {
         let use_case = RemoveProductAttributeValue::new(
             Arc::new(repository),
             Arc::new(MockAttributeCatalog::new()),
+            Arc::new(product_type_catalog_with_link(attribute_id, false)),
         );
 
         let result = use_case
@@ -166,6 +228,39 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn should_reject_removing_required_attribute_value() {
+        let attribute_id = AttributeId::new();
+        let product = product_with_value(attribute_id);
+        let product_id = product.id();
+
+        let mut repository = MockProductRepository::new();
+
+        repository
+            .expect_find_by_id()
+            .with(eq(product_id))
+            .times(1)
+            .returning(move |_| Ok(Some(product.clone())));
+
+        let use_case = RemoveProductAttributeValue::new(
+            Arc::new(repository),
+            Arc::new(MockAttributeCatalog::new()),
+            Arc::new(product_type_catalog_with_link(attribute_id, true)),
+        );
+
+        let result = use_case
+            .execute(RemoveProductAttributeValueCommand {
+                product_id,
+                attribute_id,
+            })
+            .await;
+
+        assert!(matches!(
+            result,
+            Err(RemoveProductAttributeValueError::RequiredAttributeCannotBeRemoved)
+        ));
+    }
+
+    #[tokio::test]
     async fn should_return_product_not_found_when_product_does_not_exist() {
         let mut repository = MockProductRepository::new();
 
@@ -177,6 +272,7 @@ mod tests {
         let use_case = RemoveProductAttributeValue::new(
             Arc::new(repository),
             Arc::new(MockAttributeCatalog::new()),
+            Arc::new(MockProductTypeCatalog::new()),
         );
 
         let result = use_case
@@ -207,6 +303,7 @@ mod tests {
         let use_case = RemoveProductAttributeValue::new(
             Arc::new(repository),
             Arc::new(MockAttributeCatalog::new()),
+            Arc::new(MockProductTypeCatalog::new()),
         );
 
         let result = use_case
@@ -244,6 +341,7 @@ mod tests {
         let use_case = RemoveProductAttributeValue::new(
             Arc::new(repository),
             Arc::new(MockAttributeCatalog::new()),
+            Arc::new(MockProductTypeCatalog::new()),
         );
 
         let result = use_case

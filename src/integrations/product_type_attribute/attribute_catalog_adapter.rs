@@ -4,9 +4,13 @@ use async_trait::async_trait;
 
 use crate::{
     features::{
-        attribute::application::ports::{AttributeReadRepository, AttributeReadRepositoryError},
+        attribute::{
+            application::ports::{AttributeReadRepository, AttributeReadRepositoryError},
+            domain::AttributeStatus as DomainAttributeStatus,
+        },
         product_type::application::ports::{
             AttributeCatalog, AttributeCatalogDetails, AttributeCatalogError,
+            AttributeCatalogSnapshot, AttributeCatalogStatus,
         },
     },
     shared::kernel::AttributeId,
@@ -36,17 +40,26 @@ impl ProductTypeAttributeCatalogAdapter {
 
 #[async_trait]
 impl AttributeCatalog for ProductTypeAttributeCatalogAdapter {
-    async fn attribute_exists(
+    async fn attribute_snapshot(
         &self,
         attribute_id: AttributeId,
-    ) -> Result<bool, AttributeCatalogError> {
-        let details = self
+    ) -> Result<Option<AttributeCatalogSnapshot>, AttributeCatalogError> {
+        let snapshots = self
             .read_repository
-            .find_details_by_ids(&[attribute_id])
+            .find_validation_snapshots(&[attribute_id])
             .await
             .map_err(Self::map_error)?;
 
-        Ok(details.contains_key(&attribute_id))
+        Ok(snapshots.get(&attribute_id).map(|snapshot| {
+            AttributeCatalogSnapshot {
+                status: match snapshot.status {
+                    DomainAttributeStatus::Draft => AttributeCatalogStatus::Draft,
+                    DomainAttributeStatus::Active => AttributeCatalogStatus::Active,
+                    DomainAttributeStatus::Archived => AttributeCatalogStatus::Archived,
+                },
+                data_type: snapshot.data_type.as_str().to_owned(),
+            }
+        }))
     }
 
     async fn attribute_details(

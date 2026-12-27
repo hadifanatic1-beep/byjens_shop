@@ -174,6 +174,18 @@ impl From<AttachAttributeToProductTypeError> for ApiError {
                 "Attribute was not found",
             ),
 
+            AttachAttributeToProductTypeError::AttributeArchived => Self::unprocessable_entity(
+                "PRODUCT_TYPE_ATTRIBUTE_ARCHIVED",
+                "Archived attributes cannot be attached to a product type",
+            ),
+
+            AttachAttributeToProductTypeError::VariantAxisRequiresSelectAttribute => {
+                Self::unprocessable_entity(
+                    "PRODUCT_TYPE_ATTRIBUTE_NOT_SELECT",
+                    "Only select attributes can be variant axes",
+                )
+            }
+
             AttachAttributeToProductTypeError::AttributeCatalogUnavailable(source) => source.into(),
 
             AttachAttributeToProductTypeError::Repository(source) => source.into(),

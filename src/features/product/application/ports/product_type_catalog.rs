@@ -3,12 +3,26 @@ use thiserror::Error;
 
 use crate::shared::kernel::{AttributeId, ProductTypeId};
 
+/// One attribute link of a product type, with the semantics the
+/// product type assigns to it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProductTypeAttributeLink {
+    pub attribute_id: AttributeId,
+    /// Products of this type must carry a value for this attribute.
+    /// When the attribute is also a variant axis, the requirement
+    /// applies at variant level instead of product level.
+    pub is_required: bool,
+    /// This attribute distinguishes variants of products of this type.
+    pub is_variant_axis: bool,
+}
+
 /// A minimal view of a product type, as needed to validate products:
-/// whether the type is active and which attributes belong to it.
+/// whether the type is active and which attributes belong to it,
+/// with each link's required/axis semantics.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProductTypeSnapshot {
     pub status: ProductTypeStatus,
-    pub attribute_ids: Vec<AttributeId>,
+    pub attributes: Vec<ProductTypeAttributeLink>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

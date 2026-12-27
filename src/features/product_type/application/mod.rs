@@ -4,8 +4,9 @@ pub mod read_models;
 pub mod use_cases;
 
 pub use ports::{
-    AttributeCatalog, AttributeCatalogDetails, AttributeCatalogError, ProductTypeReadRepository,
-    ProductTypeReadRepositoryError, ProductTypeRepository, ProductTypeRepositoryError,
+    AttributeCatalog, AttributeCatalogDetails, AttributeCatalogError, AttributeCatalogSnapshot,
+    AttributeCatalogStatus, ProductTypeReadRepository, ProductTypeReadRepositoryError,
+    ProductTypeRepository, ProductTypeRepositoryError,
 };
 pub use use_cases::{
     activate_product_type::{
