@@ -2,7 +2,8 @@ use std::sync::Arc;
 
 use crate::features::product::application::{
     AttributeCatalog, CreateProduct, DeleteProduct, GetProductById, GetProductBySlug, ListProducts,
-    ProductRepository, RemoveProductAttributeValue, SetProductAttributeValue, UpdateProductDetails,
+    ProductRepository, ProductTypeCatalog, RemoveProductAttributeValue, SetProductAttributeValue,
+    UpdateProductDetails,
 };
 
 #[derive(Clone)]
@@ -21,11 +22,13 @@ impl ProductState {
     pub fn new(
         repository: Arc<dyn ProductRepository>,
         attribute_catalog: Arc<dyn AttributeCatalog>,
+        product_type_catalog: Arc<dyn ProductTypeCatalog>,
     ) -> Self {
         Self {
             create_product: Arc::new(CreateProduct::new(
                 Arc::clone(&repository),
                 Arc::clone(&attribute_catalog),
+                Arc::clone(&product_type_catalog),
             )),
             delete_product: Arc::new(DeleteProduct::new(Arc::clone(&repository))),
             get_product_by_id: Arc::new(GetProductById::new(
@@ -47,6 +50,7 @@ impl ProductState {
             set_product_attribute_value: Arc::new(SetProductAttributeValue::new(
                 Arc::clone(&repository),
                 Arc::clone(&attribute_catalog),
+                Arc::clone(&product_type_catalog),
             )),
             update_product_details: Arc::new(UpdateProductDetails::new(
                 repository,

@@ -18,6 +18,7 @@ pub struct NewProductRow {
     pub price_minor: i64,
     pub currency: String,
     pub stock_quantity: i64,
+    pub product_type_id: Uuid,
 }
 
 impl From<&Product> for NewProductRow {
@@ -34,6 +35,7 @@ impl From<&Product> for NewProductRow {
             price_minor: product.price_minor(),
             currency: product.currency().to_owned(),
             stock_quantity: product.stock_quantity(),
+            product_type_id: product.product_type_id().value(),
         }
     }
 }

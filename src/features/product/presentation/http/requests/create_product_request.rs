@@ -17,7 +17,10 @@ use crate::{
             },
         },
     },
-    shared::{http::fields::NullableField, kernel::CategoryId},
+    shared::{
+        http::fields::NullableField,
+        kernel::{CategoryId, ProductTypeId},
+    },
 };
 
 fn default_currency() -> String {
@@ -33,6 +36,7 @@ impl From<CreateProductRequest> for CreateProductCommand {
             title_en: request.title_en,
             slug: request.slug,
             description,
+            product_type_id: ProductTypeId::from_uuid(request.product_type_id),
             category_id: request.category_id.map(CategoryId::from_uuid),
             price_minor: request.price_minor,
             currency: request.currency,
@@ -69,6 +73,9 @@ pub struct CreateProductRequest {
     #[garde(custom(validate_product_description))]
     pub description: NullableField<String>,
 
+    #[garde(skip)]
+    pub product_type_id: Uuid,
+
     #[serde(default)]
     #[garde(custom(validate_product_attribute_values))]
     pub attribute_values: Vec<ProductAttributeValueRequest>,
@@ -104,6 +111,7 @@ mod tests {
             title_en: "Smartphone".to_string(),
             slug: "smartphone".to_string(),
             description: NullableField::Missing,
+            product_type_id: Uuid::new_v4(),
             attribute_values: Vec::new(),
             category_id: None,
             price_minor: 0,

@@ -8,7 +8,8 @@ pub use dtos::{
 };
 pub use ports::{
     AttributeCatalog, AttributeCatalogError, AttributeValueCandidate, AttributeValueRejection,
-    ProductRepository, ProductRepositoryError, ValidatedAttributeValue,
+    ProductRepository, ProductRepositoryError, ProductTypeCatalog, ProductTypeCatalogError,
+    ProductTypeSnapshot, ProductTypeStatus, ValidatedAttributeValue,
 };
 pub use use_cases::{
     CreateProduct, CreateProductCommand, CreateProductError, DeleteProduct, DeleteProductError,
@@ -20,4 +21,4 @@ pub use use_cases::{
 };
 
 #[cfg(test)]
-pub use ports::{MockAttributeCatalog, MockProductRepository};
+pub use ports::{MockAttributeCatalog, MockProductRepository, MockProductTypeCatalog};

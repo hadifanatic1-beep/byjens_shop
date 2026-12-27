@@ -1,0 +1,7 @@
+pub mod create_product_type_request;
+pub mod list_product_types_query;
+pub mod update_product_type_details_request;
+
+pub use create_product_type_request::CreateProductTypeRequest;
+pub use list_product_types_query::ListProductTypesQuery;
+pub use update_product_type_details_request::UpdateProductTypeDetailsRequest;

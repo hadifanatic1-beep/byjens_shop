@@ -107,6 +107,7 @@ mod tests {
         application::{MockAttributeCatalog, MockProductRepository, ports::ProductRepositoryError},
         domain::{Product, ProductAttributeValue},
     };
+    use crate::shared::kernel::ProductTypeId;
 
     fn product_with_value(attribute_id: AttributeId) -> Product {
         let mut product = Product::create(
@@ -115,6 +116,7 @@ mod tests {
             "Smartphone",
             "smartphone",
             None,
+            ProductTypeId::new(),
             Utc::now(),
         )
         .unwrap();

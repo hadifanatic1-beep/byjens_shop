@@ -2,7 +2,7 @@ use chrono::{TimeZone, Utc};
 
 use crate::{
     features::product::domain::{Product, ProductError, ProductId, ProductImage},
-    shared::kernel::CategoryId,
+    shared::kernel::{CategoryId, ProductTypeId},
 };
 
 fn now() -> chrono::DateTime<Utc> {
@@ -17,6 +17,7 @@ fn should_create_product_with_valid_data() {
         "Smartphone",
         "smartphone",
         Some("A smartphone".to_string()),
+        ProductTypeId::new(),
         now(),
     )
     .unwrap();
@@ -36,6 +37,7 @@ fn should_reject_empty_title_fa() {
         "Smartphone",
         "smartphone",
         None,
+        ProductTypeId::new(),
         now(),
     );
 
@@ -50,6 +52,7 @@ fn should_reject_title_en_exceeding_max_length() {
         "a".repeat(101),
         "smartphone",
         None,
+        ProductTypeId::new(),
         now(),
     );
 
@@ -64,6 +67,7 @@ fn should_reject_invalid_slug() {
         "Smartphone",
         "Smart Phone",
         None,
+        ProductTypeId::new(),
         now(),
     );
 
@@ -78,6 +82,7 @@ fn should_trim_titles_and_slug() {
         "  Smartphone  ",
         "  smartphone  ",
         None,
+        ProductTypeId::new(),
         now(),
     )
     .unwrap();
@@ -95,6 +100,7 @@ fn should_change_product_fields() {
         "Smartphone",
         "smartphone",
         None,
+        ProductTypeId::new(),
         now(),
     )
     .unwrap();
@@ -120,6 +126,7 @@ fn should_keep_previous_value_when_change_fails() {
         "Smartphone",
         "smartphone",
         None,
+        ProductTypeId::new(),
         now(),
     )
     .unwrap();
@@ -136,6 +143,7 @@ fn should_trim_description_on_creation() {
         "Smartphone",
         "smartphone",
         Some("  A smartphone  ".to_string()),
+        ProductTypeId::new(),
         now(),
     )
     .unwrap();
@@ -151,6 +159,7 @@ fn should_store_none_for_blank_description() {
         "Smartphone",
         "smartphone",
         Some("   ".to_string()),
+        ProductTypeId::new(),
         now(),
     )
     .unwrap();
@@ -166,6 +175,7 @@ fn should_reject_description_exceeding_max_length() {
         "Smartphone",
         "smartphone",
         Some("a".repeat(2001)),
+        ProductTypeId::new(),
         now(),
     );
 
@@ -183,6 +193,7 @@ fn should_clear_description_when_changed_to_blank() {
         "Smartphone",
         "smartphone",
         Some("A smartphone".to_string()),
+        ProductTypeId::new(),
         now(),
     )
     .unwrap();
@@ -200,6 +211,7 @@ fn should_keep_previous_description_when_change_fails() {
         "Smartphone",
         "smartphone",
         Some("A smartphone".to_string()),
+        ProductTypeId::new(),
         now(),
     )
     .unwrap();
@@ -216,6 +228,7 @@ fn should_set_category_price_stock_and_images() {
         "Smartphone",
         "smartphone",
         None,
+        ProductTypeId::new(),
         now(),
     )
     .unwrap();
@@ -247,6 +260,7 @@ fn should_reject_negative_price_and_stock() {
         "Smartphone",
         "smartphone",
         None,
+        ProductTypeId::new(),
         now(),
     )
     .unwrap();
@@ -271,6 +285,7 @@ fn should_reject_invalid_currency() {
         "Smartphone",
         "smartphone",
         None,
+        ProductTypeId::new(),
         now(),
     )
     .unwrap();
@@ -294,6 +309,7 @@ fn should_reject_invalid_and_duplicate_images() {
         "Smartphone",
         "smartphone",
         None,
+        ProductTypeId::new(),
         now(),
     )
     .unwrap();

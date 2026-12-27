@@ -1,0 +1,11 @@
+pub mod activate_product_type;
+pub mod archive_product_type;
+pub mod attach_attribute_to_product_type;
+pub mod create_product_type;
+pub mod detach_attribute_from_product_type;
+mod error_mapping;
+pub mod get_product_type_by_code;
+pub mod get_product_type_by_id;
+pub mod list_product_type_attributes;
+pub mod list_product_types;
+pub mod update_product_type_details;

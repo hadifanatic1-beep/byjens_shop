@@ -6,7 +6,7 @@ use crate::{
     features::product::constraints::{
         PRODUCT_CURRENCY_LENGTH, PRODUCT_DEFAULT_CURRENCY, PRODUCT_DESCRIPTION_MAX_LENGTH,
     },
-    shared::kernel::{AttributeId, CategoryId},
+    shared::kernel::{AttributeId, CategoryId, ProductTypeId},
 };
 
 use super::{
@@ -24,6 +24,7 @@ pub struct Product {
     slug: ProductSlug,
     description: Option<String>,
     category_id: Option<CategoryId>,
+    product_type_id: ProductTypeId,
     price_minor: i64,
     currency: String,
     stock_quantity: i64,
@@ -41,6 +42,7 @@ impl Product {
         title_en: impl Into<String>,
         slug: impl Into<String>,
         description: Option<String>,
+        product_type_id: ProductTypeId,
         now: DateTime<Utc>,
     ) -> Result<Self, ProductError> {
         Ok(Self {
@@ -50,6 +52,7 @@ impl Product {
             slug: ProductSlug::new(slug)?,
             description: Self::normalize_description(description)?,
             category_id: None,
+            product_type_id,
             price_minor: 0,
             currency: PRODUCT_DEFAULT_CURRENCY.to_owned(),
             stock_quantity: 0,
@@ -71,6 +74,7 @@ impl Product {
         slug: ProductSlug,
         description: Option<String>,
         category_id: Option<CategoryId>,
+        product_type_id: ProductTypeId,
         price_minor: i64,
         currency: String,
         stock_quantity: i64,
@@ -86,6 +90,7 @@ impl Product {
             slug,
             description,
             category_id,
+            product_type_id,
             price_minor,
             currency,
             stock_quantity,
@@ -130,6 +135,12 @@ impl Product {
 
     pub fn category_id(&self) -> Option<CategoryId> {
         self.category_id
+    }
+
+    /// The product type this product belongs to. It is fixed at
+    /// creation time and cannot be changed afterwards.
+    pub fn product_type_id(&self) -> ProductTypeId {
+        self.product_type_id
     }
 
     pub fn change_category(&mut self, category_id: Option<CategoryId>) {

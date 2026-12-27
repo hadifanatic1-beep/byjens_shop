@@ -12,7 +12,7 @@ use crate::{
             ProductAttributeValueRow, ProductImageRow, ProductRow,
         },
     },
-    shared::kernel::{AttributeId, AttributeOptionId, CategoryId},
+    shared::kernel::{AttributeId, AttributeOptionId, CategoryId, ProductTypeId},
 };
 
 impl TryFrom<ProductAttributeValueRow> for ProductAttributeValue {
@@ -85,6 +85,7 @@ pub fn map_product_row(
         slug,
         row.description,
         row.category_id.map(CategoryId::from_uuid),
+        ProductTypeId::from_uuid(row.product_type_id),
         row.price_minor,
         row.currency,
         row.stock_quantity,

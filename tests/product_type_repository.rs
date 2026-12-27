@@ -1,0 +1,10 @@
+mod common;
+
+mod product_type_repository {
+    mod attach_attribute;
+    mod create;
+    mod find_by_code;
+    mod find_by_id;
+    mod list;
+    mod update;
+}

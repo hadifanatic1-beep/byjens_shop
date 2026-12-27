@@ -10,7 +10,7 @@ use crate::{
             ProductTitleFa,
         },
     },
-    shared::kernel::{AttributeId, CategoryId},
+    shared::kernel::{AttributeId, CategoryId, ProductTypeId},
 };
 
 /// Display details of the attribute option selected by a stored
@@ -67,6 +67,7 @@ pub struct ProductDetails {
     pub slug: ProductSlug,
     pub description: Option<String>,
     pub category_id: Option<CategoryId>,
+    pub product_type_id: ProductTypeId,
     pub price_minor: i64,
     pub currency: String,
     pub stock_quantity: i64,
@@ -110,6 +111,7 @@ impl ProductDetails {
             slug: product.slug().clone(),
             description: product.description().map(str::to_owned),
             category_id: product.category_id(),
+            product_type_id: product.product_type_id(),
             price_minor: product.price_minor(),
             currency: product.currency().to_owned(),
             stock_quantity: product.stock_quantity(),

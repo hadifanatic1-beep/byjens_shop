@@ -15,6 +15,8 @@ use byjens_shop::features::{
     },
 };
 
+use byjens_shop::shared::kernel::ProductTypeId;
+
 use crate::common::{database, fixtures::ProductFixtures};
 
 #[tokio::test]
@@ -169,6 +171,7 @@ async fn should_return_not_found_when_updating_nonexistent_product() {
         "Test Product",
         "nonexistent-test-product",
         None,
+        ProductTypeId::new(),
         Utc::now(),
     )
     .expect("Invalid product");

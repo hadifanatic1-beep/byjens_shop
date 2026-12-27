@@ -1,5 +1,6 @@
 mod attribute_catalog;
 mod product_repository;
+mod product_type_catalog;
 
 pub use attribute_catalog::{
     AttributeCatalog, AttributeCatalogDetails, AttributeCatalogError,
@@ -7,8 +8,13 @@ pub use attribute_catalog::{
     ValidatedAttributeValue,
 };
 pub use product_repository::{ProductRepository, ProductRepositoryError};
+pub use product_type_catalog::{
+    ProductTypeCatalog, ProductTypeCatalogError, ProductTypeSnapshot, ProductTypeStatus,
+};
 
 #[cfg(test)]
 pub use attribute_catalog::MockAttributeCatalog;
 #[cfg(test)]
 pub use product_repository::MockProductRepository;
+#[cfg(test)]
+pub use product_type_catalog::MockProductTypeCatalog;

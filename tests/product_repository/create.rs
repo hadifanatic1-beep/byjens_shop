@@ -94,6 +94,7 @@ async fn should_return_duplicate_slug_when_inserting_product_with_existing_slug(
         "Duplicate Product",
         product.slug().as_str().to_owned(),
         None,
+        product.product_type_id(),
         Utc::now(),
     )
     .expect("Invalid duplicate product");

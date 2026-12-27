@@ -186,6 +186,7 @@ curl -X POST http://127.0.0.1:3000/products \
     "title_en": "Smartphone",
     "slug": "smartphone",
     "description": "A smartphone",
+    "product_type_id": "<product-type-id>",
     "category_id": "<category-id>",
     "price_minor": 12990000,
     "currency": "IRR",
@@ -202,6 +203,13 @@ curl -X POST http://127.0.0.1:3000/products \
 
 Commerce fields:
 
+- `product_type_id` — required; must reference an existing **active**
+  product type (`422 PRODUCT_TYPE_NOT_FOUND` /
+  `PRODUCT_TYPE_NOT_ACTIVE` otherwise), and it cannot be changed
+  afterwards. Every attribute value on the product must belong to
+  that type's linked attributes (`422
+  ATTRIBUTE_NOT_ALLOWED_FOR_PRODUCT_TYPE` otherwise) — see
+  Product types below.
 - `category_id` — optional; must reference an existing category
   (`422 PRODUCT_CATEGORY_NOT_FOUND` otherwise; deleting a category sets
   products back to uncategorized via `ON DELETE SET NULL`). In a
@@ -302,7 +310,36 @@ stable machine-readable `code`. Codes used by the API:
 `ATTRIBUTE_CONCURRENTLY_MODIFIED`,
 `PRODUCT_NOT_FOUND`, `PRODUCT_SLUG_ALREADY_EXISTS`,
 `PRODUCT_CONCURRENTLY_MODIFIED`, `PRODUCT_CATEGORY_NOT_FOUND`,
-`PRODUCT_INVALID`, `PRODUCT_ATTRIBUTE_VALUE_NOT_FOUND`.
+`PRODUCT_INVALID`, `PRODUCT_ATTRIBUTE_VALUE_NOT_FOUND`,
+`PRODUCT_TYPE_NOT_FOUND`, `PRODUCT_TYPE_NOT_ACTIVE`,
+`PRODUCT_TYPE_CODE_ALREADY_EXISTS`, `PRODUCT_TYPE_CONCURRENTLY_MODIFIED`,
+`PRODUCT_TYPE_ARCHIVED`, `PRODUCT_TYPE_INVALID`,
+`PRODUCT_TYPE_ATTRIBUTE_ALREADY_EXISTS`,
+`PRODUCT_TYPE_ATTRIBUTE_NOT_FOUND`,
+`ATTRIBUTE_NOT_ALLOWED_FOR_PRODUCT_TYPE`.
+
+## Product types
+
+A product type (e.g. "smartphone", "laptop") groups the attributes a
+product of that kind may carry. Attributes stay global and are linked
+to any number of product types (many-to-many); a product can only set
+values for attributes linked to its own type.
+
+| Method   | Path                                                     | Description |
+| -------- | -------------------------------------------------------- | ----------- |
+| `POST`   | `/product-types`                                         | Create a product type (starts as draft) |
+| `GET`    | `/product-types?page=1&per_page=20&status=active&search=phone` | Paginated list, optionally filtered by status and case-insensitive title/code search |
+| `GET`    | `/product-types/code/{code}`                             | Get a product type by code |
+| `GET`    | `/product-types/{id}`                                    | Get a product type by id (includes linked attribute ids) |
+| `PATCH`  | `/product-types/{id}`                                    | Update code, titles, or description |
+| `POST`   | `/product-types/{id}/activate`                           | Activate a draft type (products can now reference it) |
+| `POST`   | `/product-types/{id}/archive`                            | Archive a type (immutable; existing products keep working) |
+| `GET`    | `/product-types/{id}/attributes`                         | List attributes linked to the type |
+| `POST`   | `/product-types/{id}/attributes/{attribute_id}`          | Link an attribute to the type |
+| `DELETE` | `/product-types/{id}/attributes/{attribute_id}`          | Unlink an attribute from the type |
+
+The `code` is unique and must be kebab-case (`^[a-z0-9]+(-[a-z0-9]+)*$`).
+List responses include an `attributes_count` per type.
 
 Successful responses (except `/health` and `/ready`) use the envelope
 `{"body": ..., "message": ..., "code": ...}`.

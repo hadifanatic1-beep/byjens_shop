@@ -23,6 +23,7 @@ use crate::{
         attribute::presentation::http::route::attribute_routes,
         category::presentation::http::route::category_routes,
         product::presentation::http::route::product_routes,
+        product_type::presentation::http::route::product_type_routes,
     },
     shared::http::error::ApiError,
 };
@@ -40,6 +41,7 @@ pub fn app_router(state: AppState) -> Router {
         .nest("/categories", category_routes())
         .nest("/attributes", attribute_routes())
         .nest("/products", product_routes())
+        .nest("/product-types", product_type_routes())
         .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
         .layer(TimeoutLayer::with_status_code(
             StatusCode::REQUEST_TIMEOUT,
@@ -176,8 +178,17 @@ mod tests {
         },
         category::{application::MockCategoryRepository, state::CategoryState},
         product::{
-            application::{MockProductRepository, ports::MockAttributeCatalog},
+            application::{
+                MockProductRepository, MockProductTypeCatalog, ports::MockAttributeCatalog,
+            },
             state::ProductState,
+        },
+        product_type::{
+            application::ports::{
+                MockAttributeCatalog as MockProductTypeAttributeCatalog,
+                MockProductTypeReadRepository, MockProductTypeRepository,
+            },
+            state::{ProductTypeReaderState, ProductTypeState},
         },
     };
 
@@ -197,7 +208,13 @@ mod tests {
             ProductState::new(
                 Arc::new(MockProductRepository::new()),
                 Arc::new(MockAttributeCatalog::new()),
+                Arc::new(MockProductTypeCatalog::new()),
             ),
+            ProductTypeState::new(
+                Arc::new(MockProductTypeRepository::new()),
+                Arc::new(MockProductTypeAttributeCatalog::new()),
+            ),
+            ProductTypeReaderState::new(Arc::new(MockProductTypeReadRepository::new())),
             crate::app::AppStateOptions {
                 admin_api_key,
                 db_pool: None,

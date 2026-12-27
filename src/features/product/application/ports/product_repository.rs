@@ -23,6 +23,9 @@ pub enum ProductRepositoryError {
     #[error("Product category not found")]
     CategoryNotFound,
 
+    #[error("Product type not found")]
+    ProductTypeNotFound,
+
     #[error("Invalid product data stored in database: {0}")]
     InvalidStoredData(String),
 
