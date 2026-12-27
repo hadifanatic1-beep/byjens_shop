@@ -219,8 +219,9 @@ async fn should_replace_memberships_atomically_and_reject_unknown_category() {
     let product = insert_product(&product_repository, product_type_id, vec![first.id()]).await;
 
     // Wholesale replacement.
+    let product_id = product.id();
     let mut product = product_repository
-        .find_by_id(product.id())
+        .find_by_id(product_id)
         .await
         .expect("Failed to reload product")
         .expect("Product should exist");
@@ -235,7 +236,7 @@ async fn should_replace_memberships_atomically_and_reject_unknown_category() {
     // An update naming a nonexistent category fails as a whole:
     // the previous memberships survive untouched.
     let mut product = product_repository
-        .find_by_id(product.id())
+        .find_by_id(product_id)
         .await
         .expect("Failed to reload product")
         .expect("Product should exist");
@@ -248,7 +249,7 @@ async fn should_replace_memberships_atomically_and_reject_unknown_category() {
     ));
 
     let reloaded = product_repository
-        .find_by_id(product.id())
+        .find_by_id(product_id)
         .await
         .expect("Failed to reload product after rejected update")
         .expect("Product should exist");
@@ -257,7 +258,7 @@ async fn should_replace_memberships_atomically_and_reject_unknown_category() {
     cleanup(
         &product_repository,
         &category_repository,
-        &[product.id()],
+        &[product_id],
         &[first.id(), second.id(), third.id()],
         fixtures,
     )
