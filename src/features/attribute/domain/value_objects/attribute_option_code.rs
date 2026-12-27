@@ -30,7 +30,7 @@ pub enum AttributeOptionCodeError {
 }
 
 impl From<CodeNormalizationError> for AttributeOptionCodeError {
-    fn from(error: CodeError) -> Self {
+    fn from(error: CodeNormalizationError) -> Self {
         match error {
             CodeNormalizationError::Empty => Self::Empty,
             CodeNormalizationError::TooLong => Self::TooLong,

@@ -177,7 +177,9 @@ impl ProductType {
 
     fn validate_description(description: Option<&str>) -> Result<(), ProductTypeError> {
         if description.is_some_and(|value| {
-            value.is_empty() || value.trim() != value || value.chars().count() > DESCRIPTION_MAX_LENGTH
+            value.is_empty()
+                || value.trim() != value
+                || value.chars().count() > DESCRIPTION_MAX_LENGTH
         }) {
             return Err(ProductTypeError::InvalidStoredDescription);
         }

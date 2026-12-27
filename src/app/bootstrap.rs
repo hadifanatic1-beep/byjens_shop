@@ -36,8 +36,8 @@ use crate::{
     },
     integrations::{
         product_attribute::AttributeCatalogAdapter,
-        product_type_attribute::ProductTypeAttributeCatalogAdapter,
         product_product_type::ProductTypeCatalogAdapter,
+        product_type_attribute::ProductTypeAttributeCatalogAdapter,
     },
     shared::database::{DbPool, create_pool_with_max_size},
 };

@@ -143,9 +143,7 @@ async fn require_admin_for_writes(
         .and_then(|value| value.to_str().ok())
         .and_then(|value| {
             let (scheme, token) = value.split_once(' ')?;
-            scheme
-                .eq_ignore_ascii_case("Bearer")
-                .then(|| token.trim())
+            scheme.eq_ignore_ascii_case("Bearer").then(|| token.trim())
         })
         .or_else(|| {
             request

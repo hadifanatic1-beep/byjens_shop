@@ -32,7 +32,7 @@ pub enum ProductTypeCodeError {
 }
 
 impl From<CodeNormalizationError> for ProductTypeCodeError {
-    fn from(error: CodeError) -> Self {
+    fn from(error: CodeNormalizationError) -> Self {
         match error {
             CodeNormalizationError::Empty => Self::Empty,
             CodeNormalizationError::TooLong => Self::TooLong,
