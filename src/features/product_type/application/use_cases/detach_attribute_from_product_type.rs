@@ -63,7 +63,7 @@ impl DetachAttributeFromProductType {
             .detach_attribute(
                 command.product_type_id,
                 command.attribute_id,
-                self.variant_guard.as_ref(),
+                Arc::clone(&self.variant_guard),
             )
             .await?;
 

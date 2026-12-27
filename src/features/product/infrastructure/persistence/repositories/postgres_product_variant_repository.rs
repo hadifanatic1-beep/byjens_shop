@@ -59,7 +59,7 @@ impl ProductVariantRepository for PostgresProductVariantRepository {
     async fn insert(
         &self,
         variant: ProductVariant,
-        guard: &(dyn ProductTypeCatalog + '_),
+        guard: std::sync::Arc<dyn ProductTypeCatalog>,
     ) -> Result<(), ProductVariantRepositoryError> {
         let mut conn = self.pool.get().await.map_err(map_pool_error)?;
 

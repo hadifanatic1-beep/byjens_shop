@@ -1,4 +1,5 @@
 use chrono::Utc;
+use std::sync::Arc;
 use uuid::Uuid;
 
 use byjens_shop::{
@@ -405,11 +406,11 @@ async fn should_not_change_memberships_when_product_type_attributes_change() {
 
     // The product type's links evolve: detach one, attach another.
     product_type_repository
-        .detach_attribute(product_type_id, first_attribute.id(), &*guard)
+        .detach_attribute(product_type_id, first_attribute.id(), Arc::clone(&guard)
         .await
         .expect("Failed to detach attribute");
     product_type_repository
-        .attach_attribute(product_type_id, second_attribute.id(), false, false, &*guard)
+        .attach_attribute(product_type_id, second_attribute.id(), false, false, Arc::clone(&guard)
         .await
         .expect("Failed to attach attribute");
 

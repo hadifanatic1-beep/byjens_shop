@@ -98,7 +98,7 @@ impl AttachAttributeToProductType {
                 command.attribute_id,
                 command.is_required,
                 command.is_variant_axis,
-                self.variant_guard.as_ref(),
+                Arc::clone(&self.variant_guard),
             )
             .await?;
 

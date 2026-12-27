@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use chrono::{DateTime, Utc};
 
 use crate::{
@@ -78,7 +80,7 @@ pub trait ProductTypeRepository: Send + Sync {
         attribute_id: AttributeId,
         is_required: bool,
         is_variant_axis: bool,
-        guard: &(dyn ProductVariantCatalog + '_),
+        guard: Arc<dyn ProductVariantCatalog>,
     ) -> Result<(), ProductTypeRepositoryError>;
 
     /// Detaches an attribute link under the product type row lock;
@@ -88,7 +90,7 @@ pub trait ProductTypeRepository: Send + Sync {
         &self,
         product_type_id: ProductTypeId,
         attribute_id: AttributeId,
-        guard: &(dyn ProductVariantCatalog + '_),
+        guard: Arc<dyn ProductVariantCatalog>,
     ) -> Result<(), ProductTypeRepositoryError>;
 
     async fn list_attribute_links(

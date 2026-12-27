@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use async_trait::async_trait;
 use thiserror::Error;
 
@@ -48,7 +50,7 @@ pub trait ProductVariantRepository: Send + Sync {
     async fn insert(
         &self,
         variant: ProductVariant,
-        guard: &(dyn ProductTypeCatalog + '_),
+        guard: Arc<dyn ProductTypeCatalog>,
     ) -> Result<(), ProductVariantRepositoryError>;
 
     async fn update(
