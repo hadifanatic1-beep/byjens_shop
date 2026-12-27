@@ -23,6 +23,8 @@ pub async fn create_product(
         .await?
         .ok_or_else(|| ApiError::not_found("PRODUCT_NOT_FOUND", "Product was not found"))?;
 
+    let product = super::variant_enrichment::attach_product_variants(&state, product).await?;
+
     let response = ApiResponse::new(ProductResponse::from(product))
         .with_message("Product created successfully")
         .with_code("PRODUCT_CREATED");

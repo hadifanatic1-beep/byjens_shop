@@ -1,10 +1,12 @@
 use crate::{
     features::product::{
         application::{
-            CreateProductError, DeleteProductError, GetProductByIdError, GetProductBySlugError,
+            AttributeValueRejection, CreateProductError, CreateProductVariantError,
+            DeleteProductError, DeleteProductVariantError, GetProductByIdError,
+            GetProductBySlugError, GetProductVariantError, ListProductVariantsError,
             ListProductsError, ProductAttributeValueValidationError,
             RemoveProductAttributeValueError, SetProductAttributeValueError,
-            UpdateProductDetailsError,
+            UpdateProductDetailsError, UpdateProductVariantError,
         },
         domain::ProductError,
     },
@@ -313,5 +315,193 @@ impl From<RemoveProductAttributeValueError> for ApiError {
                 Self::internal_server_error().with_internal_detail(source.to_string())
             }
         }
+    }
+}
+
+const VARIANT_NOT_FOUND_DETAIL: &str = "Product variant was not found";
+
+impl From<CreateProductVariantError> for ApiError {
+    fn from(error: CreateProductVariantError) -> Self {
+        match error {
+            CreateProductVariantError::ProductNotFound => {
+                Self::not_found("PRODUCT_NOT_FOUND", PRODUCT_NOT_FOUND_DETAIL)
+            }
+
+            CreateProductVariantError::ProductTypeNotFound => Self::unprocessable_entity(
+                "PRODUCT_TYPE_NOT_FOUND",
+                "Product type was not found",
+            ),
+
+            CreateProductVariantError::ProductTypeNotActive => Self::unprocessable_entity(
+                "PRODUCT_TYPE_NOT_ACTIVE",
+                "Product type is not active",
+            ),
+
+            CreateProductVariantError::ProductTypeHasNoVariantAxes => {
+                Self::unprocessable_entity(
+                    "PRODUCT_TYPE_HAS_NO_VARIANT_AXES",
+                    "Product type has no variant axes",
+                )
+            }
+
+            CreateProductVariantError::AttributeNotAxis => Self::unprocessable_entity(
+                "VARIANT_ATTRIBUTE_NOT_AXIS",
+                "Variant combination contains an attribute that is not a variant axis",
+            ),
+
+            CreateProductVariantError::CombinationIncomplete => Self::unprocessable_entity(
+                "VARIANT_COMBINATION_INCOMPLETE",
+                "Variant combination does not cover every variant axis",
+            ),
+
+            CreateProductVariantError::DuplicateAttribute => Self::unprocessable_entity(
+                "VARIANT_DUPLICATE_ATTRIBUTE",
+                "Variant combination contains the same attribute more than once",
+            ),
+
+            CreateProductVariantError::ProductHasAxisValues => Self::unprocessable_entity(
+                "PRODUCT_HAS_AXIS_VALUES",
+                "Product still has product-level values for variant axis attributes",
+            ),
+
+            CreateProductVariantError::VariantAxesChanged => Self::unprocessable_entity(
+                "VARIANT_AXES_CHANGED",
+                "Variant axes changed while the variant was being created",
+            ),
+
+            CreateProductVariantError::CombinationAlreadyExists => Self::conflict(
+                "VARIANT_COMBINATION_ALREADY_EXISTS",
+                "A variant with this combination already exists for the product",
+            ),
+
+            CreateProductVariantError::SkuAlreadyExists => Self::conflict(
+                "VARIANT_SKU_ALREADY_EXISTS",
+                "A variant with this SKU already exists",
+            ),
+
+            CreateProductVariantError::InvalidOption(source) => source.into(),
+
+            CreateProductVariantError::Domain(source) => source.into(),
+
+            CreateProductVariantError::AttributeCatalogUnavailable(source) => {
+                Self::internal_server_error().with_internal_detail(source.to_string())
+            }
+
+            CreateProductVariantError::ProductTypeCatalogUnavailable(source) => {
+                Self::internal_server_error().with_internal_detail(source.to_string())
+            }
+
+            CreateProductVariantError::UnexpectedProductLoad(source) => {
+                Self::internal_server_error().with_internal_detail(source.to_string())
+            }
+
+            CreateProductVariantError::Repository(source) => {
+                Self::internal_server_error().with_internal_detail(source.to_string())
+            }
+        }
+    }
+}
+
+impl From<AttributeValueRejection> for ApiError {
+    fn from(error: AttributeValueRejection) -> Self {
+        match error {
+            AttributeValueRejection::AttributeNotFound => {
+                Self::unprocessable_entity("ATTRIBUTE_NOT_FOUND", "Attribute was not found")
+            }
+
+            AttributeValueRejection::AttributeNotActive => {
+                Self::unprocessable_entity("ATTRIBUTE_NOT_ACTIVE", "Attribute is not active")
+            }
+
+            AttributeValueRejection::AttributeOptionNotFound => Self::unprocessable_entity(
+                "ATTRIBUTE_OPTION_NOT_FOUND",
+                "Attribute option was not found for this attribute",
+            ),
+
+            AttributeValueRejection::AttributeOptionNotActive => Self::unprocessable_entity(
+                "ATTRIBUTE_OPTION_NOT_ACTIVE",
+                "Attribute option is not active",
+            ),
+
+            AttributeValueRejection::OptionsNotSupported => Self::unprocessable_entity(
+                "ATTRIBUTE_OPTIONS_NOT_SUPPORTED",
+                "Attribute does not support options",
+            ),
+
+            AttributeValueRejection::MultiSelectNotSupported => Self::unprocessable_entity(
+                "ATTRIBUTE_MULTI_SELECT_NOT_SUPPORTED",
+                "Multi-select attributes are not operationally supported",
+            ),
+
+            AttributeValueRejection::OptionRequired => Self::unprocessable_entity(
+                "ATTRIBUTE_OPTION_REQUIRED",
+                "Attribute requires an option value",
+            ),
+
+            AttributeValueRejection::InvalidValue => Self::unprocessable_entity(
+                "ATTRIBUTE_OPTION_NOT_FOUND",
+                "Attribute option was not found for this attribute",
+            ),
+        }
+    }
+}
+
+impl From<UpdateProductVariantError> for ApiError {
+    fn from(error: UpdateProductVariantError) -> Self {
+        match error {
+            UpdateProductVariantError::VariantNotFound => {
+                Self::not_found("VARIANT_NOT_FOUND", VARIANT_NOT_FOUND_DETAIL)
+            }
+
+            UpdateProductVariantError::ConcurrentModification => Self::conflict(
+                "VARIANT_CONCURRENTLY_MODIFIED",
+                "Product variant was modified concurrently, please retry",
+            ),
+
+            UpdateProductVariantError::SkuAlreadyExists => Self::conflict(
+                "VARIANT_SKU_ALREADY_EXISTS",
+                "A variant with this SKU already exists",
+            ),
+
+            UpdateProductVariantError::Domain(source) => source.into(),
+
+            UpdateProductVariantError::Repository(source) => {
+                Self::internal_server_error().with_internal_detail(source.to_string())
+            }
+        }
+    }
+}
+
+impl From<DeleteProductVariantError> for ApiError {
+    fn from(error: DeleteProductVariantError) -> Self {
+        match error {
+            DeleteProductVariantError::VariantNotFound => {
+                Self::not_found("VARIANT_NOT_FOUND", VARIANT_NOT_FOUND_DETAIL)
+            }
+
+            DeleteProductVariantError::Repository(source) => {
+                Self::internal_server_error().with_internal_detail(source.to_string())
+            }
+        }
+    }
+}
+
+impl From<GetProductVariantError> for ApiError {
+    fn from(error: GetProductVariantError) -> Self {
+        match error {
+            GetProductVariantError::VariantNotFound => {
+                Self::not_found("VARIANT_NOT_FOUND", VARIANT_NOT_FOUND_DETAIL)
+            }
+
+            GetProductVariantError::Repository(source) => {
+                Self::internal_server_error().with_internal_detail(source.to_string())
+            }
+        }
+    }
+}
+
+impl From<ListProductVariantsError> for ApiError {
+    fn from(error: ListProductVariantsError) -> Self {
+        Self::internal_server_error().with_internal_detail(error.to_string())
     }
 }
