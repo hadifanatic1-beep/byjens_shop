@@ -18,11 +18,11 @@ use crate::{
             },
             models::{
                 NewProductAttributeValueRow, NewProductImageRow, NewProductRow,
-                ProductAttributeValueRow, ProductImageRow, ProductRow,
+                ProductAttributeValueRow, ProductCategoryRow, ProductImageRow, ProductRow,
             },
         },
     },
-    schema::{product_attribute_values, product_images, products},
+    schema::{product_attribute_values, product_categories, product_images, products},
     shared::{database::DbPool, pagination::PaginatedResult},
 };
 
@@ -58,6 +58,22 @@ impl ProductRepository for PostgresProductRepository {
             .map(|(index, image)| NewProductImageRow::for_product(product_id, image, index))
             .collect();
 
+        // Membership timestamps are staggered by position so the
+        // stored order matches the assigned order deterministically.
+        let new_categories: Vec<_> = product
+            .category_ids()
+            .iter()
+            .enumerate()
+            .map(|(index, category_id)| {
+                (
+                    product_categories::product_id.eq(product_id),
+                    product_categories::category_id.eq(category_id.value()),
+                    product_categories::created_at
+                        .eq(product.created_at() + chrono::Duration::milliseconds(index as i64)),
+                )
+            })
+            .collect();
+
         let result = conn
             .transaction::<_, TransactionError, _>(async |conn| {
                 diesel::insert_into(products::table)
@@ -75,6 +91,13 @@ impl ProductRepository for PostgresProductRepository {
                 if !new_attribute_values.is_empty() {
                     diesel::insert_into(product_attribute_values::table)
                         .values(&new_attribute_values)
+                        .execute(conn)
+                        .await?;
+                }
+
+                if !new_categories.is_empty() {
+                    diesel::insert_into(product_categories::table)
+                        .values(&new_categories)
                         .execute(conn)
                         .await?;
                 }
@@ -168,7 +191,6 @@ impl ProductRepository for PostgresProductRepository {
                     products::title_en.eq(product.title_en().as_str()),
                     products::slug.eq(product.slug().as_str()),
                     products::description.eq(product.description()),
-                    products::category_id.eq(product.category_id().map(|id| id.value())),
                     products::price_minor.eq(product.price_minor()),
                     products::currency.eq(product.currency()),
                     products::stock_quantity.eq(product.stock_quantity()),
@@ -235,6 +257,37 @@ impl ProductRepository for PostgresProductRepository {
                         .await?;
                 }
 
+                // Category memberships are replaced wholesale (and
+                // atomically with the rest of the update): delete the
+                // old set, then insert the new one. A nonexistent
+                // category id fails the FK and rolls everything back.
+                diesel::delete(
+                    product_categories::table.filter(product_categories::product_id.eq(product_id)),
+                )
+                .execute(conn)
+                .await?;
+
+                let new_categories: Vec<_> = product
+                    .category_ids()
+                    .iter()
+                    .enumerate()
+                    .map(|(index, category_id)| {
+                        (
+                            product_categories::product_id.eq(product_id),
+                            product_categories::category_id.eq(category_id.value()),
+                            product_categories::created_at
+                                .eq(now + chrono::Duration::milliseconds(index as i64)),
+                        )
+                    })
+                    .collect();
+
+                if !new_categories.is_empty() {
+                    diesel::insert_into(product_categories::table)
+                        .values(&new_categories)
+                        .execute(conn)
+                        .await?;
+                }
+
                 let updated_product = load_product(conn, updated).await?;
 
                 Ok(updated_product)
@@ -247,8 +300,9 @@ impl ProductRepository for PostgresProductRepository {
     async fn delete(&self, id: ProductId) -> Result<(), ProductRepositoryError> {
         let mut conn = self.pool.get().await.map_err(map_pool_error)?;
 
-        // Product attribute values are removed by the ON DELETE CASCADE
-        // foreign key, so a single statement is enough here.
+        // Product attribute values and category memberships are removed
+        // by ON DELETE CASCADE foreign keys, so a single statement is
+        // enough here.
         let affected = diesel::delete(products::table.find(id.value()))
             .execute(&mut conn)
             .await
@@ -302,6 +356,24 @@ impl ProductRepository for PostgresProductRepository {
                         .await?
                 };
 
+                let category_rows = if product_ids.is_empty() {
+                    Vec::new()
+                } else {
+                    product_categories::table
+                        .filter(product_categories::product_id.eq_any(product_ids.clone()))
+                        .order((
+                            product_categories::product_id.asc(),
+                            product_categories::created_at.asc(),
+                            product_categories::category_id.asc(),
+                        ))
+                        .select((
+                            product_categories::product_id,
+                            product_categories::category_id,
+                        ))
+                        .load::<ProductCategoryRow>(conn)
+                        .await?
+                };
+
                 let image_rows = if product_ids.is_empty() {
                     Vec::new()
                 } else {
@@ -316,7 +388,8 @@ impl ProductRepository for PostgresProductRepository {
                         .await?
                 };
 
-                let items = map_product_rows(rows, attribute_value_rows, image_rows)?;
+                let items =
+                    map_product_rows(rows, category_rows, attribute_value_rows, image_rows)?;
 
                 Ok(PaginatedResult {
                     items,
@@ -355,14 +428,40 @@ async fn load_product(
 
     let images = map_product_image_rows(image_rows)?;
 
-    map_product_row(row, attribute_values, images)
+    let category_rows = product_categories::table
+        .filter(product_categories::product_id.eq(row.id))
+        .order((
+            product_categories::created_at.asc(),
+            product_categories::category_id.asc(),
+        ))
+        .select((
+            product_categories::product_id,
+            product_categories::category_id,
+        ))
+        .load::<ProductCategoryRow>(conn)
+        .await
+        .map_err(map_diesel_error)?;
+
+    let categories = category_rows
+        .into_iter()
+        .map(|row| crate::shared::kernel::CategoryId::from_uuid(row.category_id))
+        .collect();
+
+    map_product_row(row, categories, attribute_values, images)
 }
 
 fn filtered_query<'a>(filter: &'a ProductListFilter) -> products::BoxedQuery<'a, Pg> {
     let mut query = products::table.into_boxed::<Pg>();
 
     if let Some(category_id) = filter.category_id {
-        query = query.filter(products::category_id.eq(category_id.value()));
+        // Exact membership only: the product must have a junction
+        // row for this category. Parent/child categories never match
+        // implicitly.
+        query = query.filter(diesel::dsl::exists(
+            product_categories::table
+                .filter(product_categories::product_id.eq(products::id))
+                .filter(product_categories::category_id.eq(category_id.value())),
+        ));
     }
 
     if let Some(search) = filter

@@ -1,6 +1,7 @@
 mod common;
 
 mod product_repository {
+    mod categories;
     mod create;
     mod delete;
     mod find_by_id;

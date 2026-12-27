@@ -7,7 +7,7 @@ feature modules with clean architecture layers
 - `category` — hierarchical categories (tree, children, subtree, move, reorder)
 - `attribute` — product attributes and their options (draft/active/archived lifecycle)
 - `product_type` — product types grouping the attributes a product may carry
-- `product` — products with attribute values, category, price, stock, and images
+- `product` — products with attribute values, categories, price, stock, and images
 
 ## Running
 
@@ -216,10 +216,10 @@ support multiple option IDs.
 | Method   | Path                                        | Description |
 | -------- | ------------------------------------------- | ----------- |
 | `POST`   | `/products`                                 | Create a product (optionally with attribute values) |
-| `GET`    | `/products?page=1&per_page=20&category_id={uuid}&search=phone` | Paginated list, optionally filtered by category and case-insensitive title/slug search |
+| `GET`    | `/products?page=1&per_page=20&category_id={uuid}&search=phone` | Paginated list, optionally filtered by exact category membership and case-insensitive title/slug search |
 | `GET`    | `/products/{id}`                            | Get a product by id |
 | `GET`    | `/products/slug/{slug}`                     | Get a product by slug |
-| `PATCH`  | `/products/{id}`                            | Update details, category, price, stock, or images |
+| `PATCH`  | `/products/{id}`                            | Update details, categories, price, stock, or images |
 | `DELETE` | `/products/{id}`                            | Delete a product (attribute values and images cascade) |
 | `PUT`    | `/products/{id}/attributes/{attribute_id}`  | Set an attribute value (option or free-form) |
 | `DELETE` | `/products/{id}/attributes/{attribute_id}`  | Remove an attribute value |
@@ -236,7 +236,7 @@ curl -X POST http://127.0.0.1:3000/products \
     "slug": "smartphone",
     "description": "A smartphone",
     "product_type_id": "<product-type-id>",
-    "category_id": "<category-id>",
+    "category_ids": ["<category-id>"],
     "price_minor": 12990000,
     "currency": "IRR",
     "stock_quantity": 25,
@@ -259,11 +259,16 @@ Commerce fields:
   that type's linked attributes (`422
   ATTRIBUTE_NOT_ALLOWED_FOR_PRODUCT_TYPE` otherwise) — see
   Product types below.
-- `category_id` — optional; must reference an existing category
-  (`422 PRODUCT_CATEGORY_NOT_FOUND` otherwise; deleting a category sets
-  products back to uncategorized via `ON DELETE SET NULL`). In a
-  `PATCH`, omitted leaves it unchanged, `null` clears it, and a UUID
-  assigns it.
+- `category_ids` — categories the product belongs to (many-to-many via
+  `product_categories`; duplicates are ignored). Every id must reference
+  an existing category (`422 PRODUCT_CATEGORY_NOT_FOUND` otherwise).
+  Membership is **exact**: a product in a child category is not a member
+  of its parent (and vice versa), neither for responses nor for the
+  `?category_id=` list filter. Deleting a category removes only its
+  memberships; the products survive. In a `PATCH`, omitting `categories`
+  leaves memberships unchanged, `[]` clears them all, and a list replaces
+  them atomically. Product responses carry `category_ids` (array) instead
+  of the former single `category_id`.
 - `price_minor` — amount in the currency's smallest unit (e.g. rial for
   IRR); must not be negative. `currency` is a three-letter code,
   normalized to uppercase (default `IRR`).
@@ -410,7 +415,7 @@ Successful responses (except `/health` and `/ready`) use the envelope
 Not implemented yet (deliberately, pending product decisions):
 
 - Customer accounts, carts, orders, and payment-provider integration
-  (the commerce fields above — category, price, stock — are the first
+  (the commerce fields above — categories, price, stock — are the first
   building blocks for them).
 - Full `multi_select` attribute support in the Product aggregate.
 - Category-tree caching if catalog sizes make the recursive query +

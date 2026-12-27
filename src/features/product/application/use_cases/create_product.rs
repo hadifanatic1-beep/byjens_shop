@@ -76,7 +76,7 @@ impl CreateProduct {
             Utc::now(),
         )?;
 
-        product.change_category(command.category_id);
+        product.set_categories(command.category_ids);
         product.change_price(command.price_minor, command.currency)?;
         product.change_stock_quantity(command.stock_quantity)?;
 
@@ -86,6 +86,19 @@ impl CreateProduct {
             .map(|input| ProductImage::new(input.url, input.alt_text))
             .collect::<Result<Vec<_>, _>>()?;
         product.set_images(images)?;
+
+        // Fail fast on missing required attributes (a product-type
+        // policy) before spending cross-feature validation calls on
+        // values that would be rejected anyway.
+        let provided_attribute_ids: HashSet<AttributeId> = command
+            .attribute_values
+            .iter()
+            .map(|input| input.attribute_id)
+            .collect();
+
+        if !required_product_level_ids.is_subset(&provided_attribute_ids) {
+            return Err(CreateProductError::RequiredAttributesMissing);
+        }
 
         let attribute_values = build_product_attribute_values(
             self.attribute_catalog.as_ref(),
@@ -121,7 +134,7 @@ pub struct CreateProductCommand {
     pub slug: String,
     pub description: Option<String>,
     pub product_type_id: ProductTypeId,
-    pub category_id: Option<CategoryId>,
+    pub category_ids: Vec<CategoryId>,
     pub price_minor: i64,
     pub currency: String,
     pub stock_quantity: i64,
@@ -213,7 +226,7 @@ mod tests {
             slug: "smartphone".to_owned(),
             description: None,
             product_type_id: ProductTypeId::new(),
-            category_id: None,
+            category_ids: Vec::new(),
             price_minor: 0,
             currency: "IRR".to_owned(),
             stock_quantity: 0,
