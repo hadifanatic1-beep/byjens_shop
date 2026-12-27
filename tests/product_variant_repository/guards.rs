@@ -174,6 +174,8 @@ async fn should_reject_first_variant_when_product_has_axis_values() {
 
     // Removing the product-level axis value (still Simple) unblocks
     // the first variant.
+    let product_id = product.id();
+
     let mut product = product.clone();
     product
         .remove_attribute_value(color.id())
@@ -185,7 +187,7 @@ async fn should_reject_first_variant_when_product_has_axis_values() {
         .await
         .expect("remove axis value in Simple mode");
 
-    let variant = VariantWorld::variant(product.id(), vec![(color.id(), options[1])], None, 100, 1)
+    let variant = VariantWorld::variant(product_id, vec![(color.id(), options[1])], None, 100, 1)
         .expect("variant");
 
     repository
@@ -548,7 +550,7 @@ async fn should_reject_option_from_another_attribute_at_database_level() {
         .await
         .expect("Failed to connect to test database");
 
-    let mut world = VariantWorld::new(pool);
+    let mut world = VariantWorld::new(pool.clone());
     let (color, _color_options) = world.create_select_attribute().await.expect("color");
     let (_size, size_options) = world.create_select_attribute().await.expect("size");
     let product_type = world
