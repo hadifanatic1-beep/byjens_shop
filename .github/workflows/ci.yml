@@ -88,19 +88,19 @@ jobs:
           set +e
           cargo test --lib > /tmp/out.log 2>&1
           code=$?
-          if [ $code -ne 0 ]; then python3 .github/emit_error.py /tmp/out.log; fi
+          if [ $code -ne 0 ]; then grep -E "FAILED|failures:|panicked|test result:|error\[|^error|left:|right:" /tmp/out.log > /tmp/fail.log || true; [ -s /tmp/fail.log ] || tail -60 /tmp/out.log > /tmp/fail.log; python3 .github/emit_error.py /tmp/fail.log; fi
           exit $code
       - name: Doc tests
         run: |
           set +e
           cargo test --doc > /tmp/out.log 2>&1
           code=$?
-          if [ $code -ne 0 ]; then python3 .github/emit_error.py /tmp/out.log; fi
+          if [ $code -ne 0 ]; then grep -E "FAILED|failures:|panicked|test result:|error\[|^error|left:|right:" /tmp/out.log > /tmp/fail.log || true; [ -s /tmp/fail.log ] || tail -60 /tmp/out.log > /tmp/fail.log; python3 .github/emit_error.py /tmp/fail.log; fi
           exit $code
       - name: Integration tests
         run: |
           set +e
           cargo test --tests -- --test-threads=1 > /tmp/out.log 2>&1
           code=$?
-          if [ $code -ne 0 ]; then python3 .github/emit_error.py /tmp/out.log; fi
+          if [ $code -ne 0 ]; then grep -E "FAILED|failures:|panicked|test result:|error\[|^error|left:|right:" /tmp/out.log > /tmp/fail.log || true; [ -s /tmp/fail.log ] || tail -60 /tmp/out.log > /tmp/fail.log; python3 .github/emit_error.py /tmp/fail.log; fi
           exit $code

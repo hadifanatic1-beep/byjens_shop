@@ -341,7 +341,7 @@ mod tests {
         let use_case = RemoveProductAttributeValue::new(
             Arc::new(repository),
             Arc::new(MockAttributeCatalog::new()),
-            Arc::new(MockProductTypeCatalog::new()),
+            Arc::new(product_type_catalog_with_link(attribute_id, false)),
         );
 
         let result = use_case
