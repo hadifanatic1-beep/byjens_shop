@@ -48,7 +48,7 @@ pub trait ProductVariantRepository: Send + Sync {
     async fn insert(
         &self,
         variant: ProductVariant,
-        guard: &dyn ProductTypeCatalog,
+        guard: &(dyn ProductTypeCatalog + '_),
     ) -> Result<(), ProductVariantRepositoryError>;
 
     async fn update(

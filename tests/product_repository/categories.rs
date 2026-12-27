@@ -178,7 +178,7 @@ async fn should_remove_one_membership_without_affecting_others() {
     product.set_categories(vec![first.id()]);
 
     let updated = product_repository
-        .update(product)
+        .update(product, &[])
         .await
         .expect("Failed to update product memberships");
     assert_eq!(updated.category_ids(), [first.id()]);
@@ -231,7 +231,7 @@ async fn should_replace_memberships_atomically_and_reject_unknown_category() {
     product.set_categories(vec![second.id(), third.id()]);
 
     let updated = product_repository
-        .update(product)
+        .update(product, &[])
         .await
         .expect("Failed to replace memberships");
     assert_eq!(updated.category_ids(), [second.id(), third.id()]);
@@ -245,7 +245,7 @@ async fn should_replace_memberships_atomically_and_reject_unknown_category() {
         .expect("Product should exist");
     product.set_categories(vec![second.id(), CategoryId::new()]);
 
-    let result = product_repository.update(product).await;
+    let result = product_repository.update(product, &[]).await;
     assert!(matches!(
         result,
         Err(ProductRepositoryError::CategoryNotFound)
