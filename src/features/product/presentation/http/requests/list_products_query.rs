@@ -16,7 +16,8 @@ pub struct ListProductsQuery {
     #[garde(skip)]
     pub per_page: Option<u32>,
 
-    /// Only products assigned to this category.
+    /// Only products assigned to exactly this category (membership
+    /// is not inherited from parent categories).
     #[garde(skip)]
     pub category_id: Option<Uuid>,
 

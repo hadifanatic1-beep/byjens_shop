@@ -13,7 +13,6 @@ pub struct ProductRow {
     pub description: Option<String>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
-    pub category_id: Option<Uuid>,
     pub price_minor: i64,
     pub currency: String,
     pub stock_quantity: i64,

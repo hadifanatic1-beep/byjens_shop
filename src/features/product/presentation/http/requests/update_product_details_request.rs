@@ -31,10 +31,11 @@ impl From<(Uuid, UpdateProductDetailsRequest)> for UpdateProductDetailsCommand {
             title_en: request.title_en.into_option(),
             slug: request.slug.into_option(),
             description: FieldPatch::from(request.description),
-            category: match request.category_id {
-                NullableField::Missing => FieldPatch::Unchanged,
-                NullableField::Null => FieldPatch::Clear,
-                NullableField::Value(id) => FieldPatch::Set(Some(CategoryId::from_uuid(id))),
+            categories: match request.categories {
+                OptionalField::Missing => FieldPatch::Unchanged,
+                OptionalField::Value(ids) => FieldPatch::Set(
+                    ids.into_iter().map(CategoryId::from_uuid).collect(),
+                ),
             },
             price_minor: request.price_minor.into_option(),
             currency: request.currency.into_option(),
@@ -67,8 +68,11 @@ pub struct UpdateProductDetailsRequest {
     #[garde(custom(validate_product_description))]
     pub description: NullableField<String>,
 
+    /// Category memberships to replace with. Omitted = unchanged;
+    /// an empty list clears all memberships. Membership is exact:
+    /// no parent/child inheritance.
     #[garde(skip)]
-    pub category_id: NullableField<Uuid>,
+    pub categories: OptionalField<Vec<Uuid>>,
 
     #[garde(custom(validate_product_price_minor))]
     pub price_minor: OptionalField<i64>,

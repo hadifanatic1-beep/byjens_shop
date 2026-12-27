@@ -14,7 +14,7 @@ pub struct ProductResponse {
     pub title_en: String,
     pub slug: String,
     pub description: Option<String>,
-    pub category_id: Option<Uuid>,
+    pub category_ids: Vec<Uuid>,
     pub product_type_id: Uuid,
     pub price_minor: i64,
     pub currency: String,
@@ -33,7 +33,11 @@ impl From<ProductDetails> for ProductResponse {
             title_en: product.title_en.as_str().to_owned(),
             slug: product.slug.as_str().to_owned(),
             description: product.description.clone(),
-            category_id: product.category_id.map(|id| id.value()),
+            category_ids: product
+                .category_ids
+                .iter()
+                .map(|id| id.value())
+                .collect(),
             product_type_id: product.product_type_id.value(),
             price_minor: product.price_minor,
             currency: product.currency.clone(),

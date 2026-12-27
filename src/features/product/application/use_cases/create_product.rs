@@ -76,7 +76,7 @@ impl CreateProduct {
             Utc::now(),
         )?;
 
-        product.change_category(command.category_id);
+        product.set_categories(command.category_ids);
         product.change_price(command.price_minor, command.currency)?;
         product.change_stock_quantity(command.stock_quantity)?;
 
@@ -125,7 +125,7 @@ pub struct CreateProductCommand {
     pub slug: String,
     pub description: Option<String>,
     pub product_type_id: ProductTypeId,
-    pub category_id: Option<CategoryId>,
+    pub category_ids: Vec<CategoryId>,
     pub price_minor: i64,
     pub currency: String,
     pub stock_quantity: i64,
@@ -217,7 +217,7 @@ mod tests {
             slug: "smartphone".to_owned(),
             description: None,
             product_type_id: ProductTypeId::new(),
-            category_id: None,
+            category_ids: Vec::new(),
             price_minor: 0,
             currency: "IRR".to_owned(),
             stock_quantity: 0,

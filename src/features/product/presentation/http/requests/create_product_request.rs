@@ -37,7 +37,11 @@ impl From<CreateProductRequest> for CreateProductCommand {
             slug: request.slug,
             description,
             product_type_id: ProductTypeId::from_uuid(request.product_type_id),
-            category_id: request.category_id.map(CategoryId::from_uuid),
+            category_ids: request
+                .category_ids
+                .into_iter()
+                .map(CategoryId::from_uuid)
+                .collect(),
             price_minor: request.price_minor,
             currency: request.currency,
             stock_quantity: request.stock_quantity,
@@ -82,7 +86,7 @@ pub struct CreateProductRequest {
 
     #[serde(default)]
     #[garde(skip)]
-    pub category_id: Option<Uuid>,
+    pub category_ids: Vec<Uuid>,
 
     #[serde(default)]
     #[garde(custom(validate_product_price_minor))]
@@ -113,7 +117,7 @@ mod tests {
             description: NullableField::Missing,
             product_type_id: Uuid::new_v4(),
             attribute_values: Vec::new(),
-            category_id: None,
+            category_ids: Vec::new(),
             price_minor: 0,
             currency: default_currency(),
             stock_quantity: 0,
