@@ -1,4 +1,10 @@
-name: Sync Development with Main
+name: Mirror Main into Development
+
+# `development` is a pure mirror of `main`: every merge into `main`
+# resets `development` to the new `main` tip (force-with-lease, so no
+# merge commits are created and the mirror stays linear). Nothing is
+# ever merged out of `development`; Arena work branches PR directly
+# into `main` (see auto-pr.yml).
 
 on:
   pull_request:
@@ -27,10 +33,10 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-      - name: Merge main into development
+      - name: Reset development to main
         run: |
-          git fetch origin main development
-          git merge --no-edit origin/main
+          git fetch origin main
+          git reset --hard origin/main
 
       - name: Push development
-        run: git push origin development
+        run: git push --force-with-lease origin development
