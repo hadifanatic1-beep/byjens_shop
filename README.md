@@ -138,10 +138,24 @@ Cross-feature rules:
 | `PATCH`  | `/categories/{id}/sort`           | Reorder among siblings |
 | `GET`    | `/categories/{id}/children`       | Direct children |
 | `GET`    | `/categories/{id}/subtree`        | Node plus all descendants |
+| `GET`    | `/categories/{id}/attributes`     | Filter attributes of the category's product type |
 
 Categories carry `created_at`/`updated_at` like the other aggregates;
 descriptions are trimmed, blank becomes `null`, and the 2000-character
 limit is enforced in the domain and by a database `CHECK` constraint.
+
+A category may carry an optional `product_type_id` (in the create body, or
+via PATCH where `null` clears it). It must reference an existing product
+type (`422 PRODUCT_TYPE_NOT_FOUND`) and is purely informational: it
+declares which attributes products in the category are expected to carry,
+without overriding each product's own `product_type_id`. Deleting that
+product type resets the column to `null`.
+
+`GET /categories/{id}/attributes` returns the attribute definitions linked
+to the category's product type — `code`, titles (`title_fa`/`title_en`),
+`data_type`, `unit`, and for select attributes their options — for building
+filter UIs. A category without a product type returns an empty list.
+Filtering products by attribute values is not implemented yet.
 
 ## Attributes
 
