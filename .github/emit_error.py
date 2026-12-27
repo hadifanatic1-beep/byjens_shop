@@ -26,7 +26,7 @@ for line in lines:
 if chunk:
     chunks.append(chunk)
 
-for part in chunks[:9]:
+for part in chunks[:45]:
     print(f"::error::{esc(chr(10).join(part))}")
-if len(chunks) > 9:
-    print(f"::error::{esc(f'... truncated: {len(chunks) - 9} more chunks ({len(lines)} lines total) ...')}")
+if len(chunks) > 45:
+    print(f"::error::{esc(f'... truncated: {len(chunks) - 45} more chunks ({len(lines)} lines total) ...')}")

@@ -144,8 +144,8 @@ mod tests {
             ProductAttributeValueDetails,
             ports::{
                 AttributeCatalogDetails, AttributeCatalogError, AttributeCatalogOptionDetails,
-                AttributeValueRejection, ProductRepositoryError, ProductTypeSnapshot,
-                ProductTypeAttributeLink, ProductTypeStatus, ValidatedAttributeValue,
+                AttributeValueRejection, ProductRepositoryError, ProductTypeAttributeLink,
+                ProductTypeSnapshot, ProductTypeStatus, ValidatedAttributeValue,
             },
         },
         domain::{Product, ProductAttributeValue},

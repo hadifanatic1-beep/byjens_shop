@@ -50,14 +50,16 @@ impl ListProductTypeAttributes {
             .await?
             .ok_or(ListProductTypeAttributesError::ProductTypeNotFound)?;
 
-        let links = self.repository.list_attribute_links(product_type_id).await?;
+        let links = self
+            .repository
+            .list_attribute_links(product_type_id)
+            .await?;
 
         if links.is_empty() {
             return Ok(Vec::new());
         }
 
-        let attribute_ids: Vec<AttributeId> =
-            links.iter().map(|link| link.attribute_id).collect();
+        let attribute_ids: Vec<AttributeId> = links.iter().map(|link| link.attribute_id).collect();
 
         let details = self
             .attribute_catalog
@@ -69,16 +71,18 @@ impl ListProductTypeAttributes {
             .into_iter()
             .filter_map(|link| {
                 let attribute_id = link.attribute_id;
-                details.get(&attribute_id).map(|details| ProductTypeAttributeDetails {
-                    attribute_id,
-                    code: details.code.clone(),
-                    title_fa: details.title_fa.clone(),
-                    title_en: details.title_en.clone(),
-                    data_type: details.data_type.clone(),
-                    unit: details.unit.clone(),
-                    is_required: link.is_required,
-                    is_variant_axis: link.is_variant_axis,
-                })
+                details
+                    .get(&attribute_id)
+                    .map(|details| ProductTypeAttributeDetails {
+                        attribute_id,
+                        code: details.code.clone(),
+                        title_fa: details.title_fa.clone(),
+                        title_en: details.title_en.clone(),
+                        data_type: details.data_type.clone(),
+                        unit: details.unit.clone(),
+                        is_required: link.is_required,
+                        is_variant_axis: link.is_variant_axis,
+                    })
             })
             .collect())
     }

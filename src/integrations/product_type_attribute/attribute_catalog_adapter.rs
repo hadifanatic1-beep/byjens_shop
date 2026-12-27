@@ -50,16 +50,16 @@ impl AttributeCatalog for ProductTypeAttributeCatalogAdapter {
             .await
             .map_err(Self::map_error)?;
 
-        Ok(snapshots.get(&attribute_id).map(|snapshot| {
-            AttributeCatalogSnapshot {
+        Ok(snapshots
+            .get(&attribute_id)
+            .map(|snapshot| AttributeCatalogSnapshot {
                 status: match snapshot.status {
                     DomainAttributeStatus::Draft => AttributeCatalogStatus::Draft,
                     DomainAttributeStatus::Active => AttributeCatalogStatus::Active,
                     DomainAttributeStatus::Archived => AttributeCatalogStatus::Archived,
                 },
                 data_type: snapshot.data_type.as_str().to_owned(),
-            }
-        }))
+            }))
     }
 
     async fn attribute_details(

@@ -4,8 +4,7 @@ use uuid::Uuid;
 use crate::{
     features::product_type::{
         application::AttachAttributeToProductTypeCommand,
-        presentation::http::requests::AttachAttributeToProductTypeRequest,
-        state::ProductTypeState,
+        presentation::http::requests::AttachAttributeToProductTypeRequest, state::ProductTypeState,
     },
     shared::{
         http::{error::ApiError, extractors::ApiPath},
