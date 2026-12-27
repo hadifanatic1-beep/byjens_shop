@@ -162,10 +162,7 @@ mod tests {
             .times(1)
             .returning(move |_, _| Ok(Some(stored.clone())));
 
-        repository
-            .expect_update()
-            .times(1)
-            .returning(Ok);
+        repository.expect_update().times(1).returning(Ok);
 
         let use_case = UpdateProductVariant::new(Arc::new(repository));
 

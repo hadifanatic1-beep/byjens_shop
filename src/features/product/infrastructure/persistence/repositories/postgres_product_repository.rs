@@ -61,18 +61,18 @@ impl ProductRepository for PostgresProductRepository {
             .map(|(index, image)| NewProductImageRow::for_product(product_id, image, index))
             .collect();
 
-        // Membership timestamps are staggered by position so the
-        // stored order matches the assigned order deterministically.
+        // Membership rows share the product's creation timestamp;
+        // reads order by (created_at, category_id), so category
+        // order is by id, not insertion order (an explicit
+        // sort_order would be needed to change that).
         let new_categories: Vec<_> = product
             .category_ids()
             .iter()
-            .enumerate()
-            .map(|(index, category_id)| {
+            .map(|category_id| {
                 (
                     product_categories::product_id.eq(product_id),
                     product_categories::category_id.eq(category_id.value()),
-                    product_categories::created_at
-                        .eq(product.created_at() + chrono::Duration::milliseconds(index as i64)),
+                    product_categories::created_at.eq(product.created_at()),
                 )
             })
             .collect();
@@ -323,13 +323,11 @@ impl ProductRepository for PostgresProductRepository {
                 let new_categories: Vec<_> = product
                     .category_ids()
                     .iter()
-                    .enumerate()
-                    .map(|(index, category_id)| {
+                    .map(|category_id| {
                         (
                             product_categories::product_id.eq(product_id),
                             product_categories::category_id.eq(category_id.value()),
-                            product_categories::created_at
-                                .eq(now + chrono::Duration::milliseconds(index as i64)),
+                            product_categories::created_at.eq(now),
                         )
                     })
                     .collect();

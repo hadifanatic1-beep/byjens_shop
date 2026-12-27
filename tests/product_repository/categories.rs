@@ -31,6 +31,19 @@ use crate::common::{
     fixtures::{ProductFixtures, product_variant_guard},
 };
 
+/// Category membership is a set: reads order by
+/// (created_at, category_id), so multi-category assertions
+/// compare unordered.
+fn assert_category_set(actual: &[CategoryId], expected: &[CategoryId]) {
+    let mut actual: Vec<CategoryId> = actual.to_vec();
+    actual.sort_by_key(|id| id.value());
+
+    let mut expected: Vec<CategoryId> = expected.to_vec();
+    expected.sort_by_key(|id| id.value());
+
+    assert_eq!(actual, expected);
+}
+
 async fn create_category(
     repository: &PostgresCategoryRepository,
     parent_id: Option<CategoryId>,
@@ -132,7 +145,7 @@ async fn should_assign_product_to_multiple_categories() {
     )
     .await;
 
-    assert_eq!(product.category_ids(), [first.id(), second.id()]);
+    assert_category_set(product.category_ids(), &[first.id(), second.id()]);
     assert!(product.has_category(first.id()));
     assert!(product.has_category(second.id()));
 
@@ -235,7 +248,7 @@ async fn should_replace_memberships_atomically_and_reject_unknown_category() {
         .update(product, &[])
         .await
         .expect("Failed to replace memberships");
-    assert_eq!(updated.category_ids(), [second.id(), third.id()]);
+    assert_category_set(updated.category_ids(), &[second.id(), third.id()]);
 
     // An update naming a nonexistent category fails as a whole:
     // the previous memberships survive untouched.
@@ -257,7 +270,7 @@ async fn should_replace_memberships_atomically_and_reject_unknown_category() {
         .await
         .expect("Failed to reload product after rejected update")
         .expect("Product should exist");
-    assert_eq!(reloaded.category_ids(), [second.id(), third.id()]);
+    assert_category_set(reloaded.category_ids(), &[second.id(), third.id()]);
 
     cleanup(
         &product_repository,
