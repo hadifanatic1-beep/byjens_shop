@@ -44,3 +44,48 @@ pub fn map_pool_error(
     tracing::error!("Failed to get database connection: {error}");
     ProductRepositoryError::Storage(Box::new(error))
 }
+
+pub fn map_variant_diesel_error(
+    error: DieselError,
+) -> crate::features::product::application::ports::ProductVariantRepositoryError {
+    use crate::features::product::application::ports::ProductVariantRepositoryError;
+
+    match error {
+        DieselError::DatabaseError(DatabaseErrorKind::UniqueViolation, info) => {
+            match info.constraint_name() {
+                Some("uq_product_variants_combination") => {
+                    ProductVariantRepositoryError::DuplicateCombination
+                }
+                Some("uq_product_variants_sku_ci") => ProductVariantRepositoryError::DuplicateSku,
+                _ => {
+                    tracing::error!("Unexpected variant unique constraint violation");
+                    ProductVariantRepositoryError::Storage(
+                        "Unexpected unique constraint violation".into(),
+                    )
+                }
+            }
+        }
+
+        DieselError::DatabaseError(DatabaseErrorKind::ForeignKeyViolation, info) => {
+            match info.constraint_name() {
+                Some("fk_product_variants_product") => ProductVariantRepositoryError::NotFound,
+                _ => {
+                    tracing::error!(
+                        constraint = ?info.constraint_name(),
+                        "Variant foreign key constraint violation"
+                    );
+                    ProductVariantRepositoryError::Storage(
+                        "Foreign key constraint violation".into(),
+                    )
+                }
+            }
+        }
+
+        DieselError::NotFound => ProductVariantRepositoryError::NotFound,
+
+        other => {
+            tracing::error!("Database operation failed: {other}");
+            ProductVariantRepositoryError::Storage(Box::new(other))
+        }
+    }
+}

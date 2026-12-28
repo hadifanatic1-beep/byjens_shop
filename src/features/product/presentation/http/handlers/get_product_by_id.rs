@@ -19,6 +19,8 @@ pub async fn get_product_by_id(
     let product =
         product.ok_or_else(|| ApiError::not_found("PRODUCT_NOT_FOUND", "Product was not found"))?;
 
+    let product = super::variant_enrichment::attach_product_variants(&state, product).await?;
+
     let response = ApiResponse::new(ProductResponse::from(product))
         .with_message("Product found successfully")
         .with_code("PRODUCT_FOUND");

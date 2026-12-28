@@ -48,4 +48,13 @@ pub enum ProductError {
 
     #[error("product has a duplicate image URL")]
     DuplicateImage,
+
+    #[error("variant SKU cannot exceed {max} characters")]
+    VariantSkuTooLong { max: usize },
+
+    #[error("variant combination cannot be empty")]
+    EmptyVariantCombination,
+
+    #[error("variant combination has a duplicate attribute")]
+    DuplicateVariantAttribute,
 }

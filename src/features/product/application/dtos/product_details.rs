@@ -7,7 +7,7 @@ use crate::{
         application::ports::{AttributeCatalog, AttributeCatalogDetails, AttributeCatalogError},
         domain::{
             Product, ProductAttributeValue, ProductId, ProductImage, ProductSlug, ProductTitleEn,
-            ProductTitleFa,
+            ProductTitleFa, ProductVariant,
         },
     },
     shared::kernel::{AttributeId, CategoryId, ProductTypeId},
@@ -73,6 +73,10 @@ pub struct ProductDetails {
     pub stock_quantity: i64,
     pub images: Vec<ProductImage>,
     pub attributes: Vec<ProductAttributeDetails>,
+    /// The product's variants, batch-loaded by the caller (empty
+    /// for Simple products). The mode is derived from this:
+    /// no variants = Simple, any variant = Variable.
+    pub variants: Vec<ProductVariant>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -117,6 +121,7 @@ impl ProductDetails {
             stock_quantity: product.stock_quantity(),
             images: product.images().to_vec(),
             attributes: resolve_attributes(product.attribute_values(), attribute_details),
+            variants: Vec::new(),
             created_at: product.created_at(),
             updated_at: product.updated_at(),
         }

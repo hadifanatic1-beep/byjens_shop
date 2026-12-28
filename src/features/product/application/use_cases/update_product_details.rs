@@ -8,26 +8,33 @@ use crate::{
             ProductDetails, ProductImageInput,
             ports::{
                 AttributeCatalog, AttributeCatalogError, ProductRepository, ProductRepositoryError,
+                ProductTypeCatalog, ProductTypeCatalogError,
             },
         },
         domain::{ProductError, ProductId, ProductImage},
     },
-    shared::{kernel::CategoryId, patch::FieldPatch},
+    shared::{
+        kernel::{AttributeId, CategoryId},
+        patch::FieldPatch,
+    },
 };
 
 pub struct UpdateProductDetails {
     repository: Arc<dyn ProductRepository>,
     attribute_catalog: Arc<dyn AttributeCatalog>,
+    product_type_catalog: Arc<dyn ProductTypeCatalog>,
 }
 
 impl UpdateProductDetails {
     pub fn new(
         repository: Arc<dyn ProductRepository>,
         attribute_catalog: Arc<dyn AttributeCatalog>,
+        product_type_catalog: Arc<dyn ProductTypeCatalog>,
     ) -> Self {
         Self {
             repository,
             attribute_catalog,
+            product_type_catalog,
         }
     }
 
@@ -83,12 +90,29 @@ impl UpdateProductDetails {
             product.set_images(images)?;
         }
 
+        let snapshot = self
+            .product_type_catalog
+            .product_type_snapshot(product.product_type_id())
+            .await
+            .map_err(UpdateProductDetailsError::UnexpectedProductTypeCatalog)?
+            .ok_or(UpdateProductDetailsError::ProductTypeNotFound)?;
+
+        let variant_axis_ids: Vec<AttributeId> = snapshot
+            .attributes
+            .iter()
+            .filter(|link| link.is_variant_axis)
+            .map(|link| link.attribute_id)
+            .collect();
+
         let updated = self
             .repository
-            .update(product)
+            .update(product, &variant_axis_ids)
             .await
             .map_err(|error| match error {
                 ProductRepositoryError::NotFound => UpdateProductDetailsError::ProductNotFound,
+                ProductRepositoryError::ProductIsVariable => {
+                    UpdateProductDetailsError::ProductIsVariable
+                }
                 ProductRepositoryError::DuplicateSlug => UpdateProductDetailsError::DuplicateSlug,
                 ProductRepositoryError::CategoryNotFound => {
                     UpdateProductDetailsError::CategoryNotFound
@@ -131,6 +155,17 @@ pub enum UpdateProductDetailsError {
     #[error("Product category was not found")]
     CategoryNotFound,
 
+    #[error(
+        "Product has variants; product-level price, stock, currency, and axis values are locked"
+    )]
+    ProductIsVariable,
+
+    #[error("Product type was not found")]
+    ProductTypeNotFound,
+
+    #[error("Unexpected error while loading product type")]
+    UnexpectedProductTypeCatalog(#[source] ProductTypeCatalogError),
+
     #[error("Product was modified concurrently")]
     ConcurrentModification,
 
@@ -151,10 +186,20 @@ mod tests {
 
     use super::*;
     use crate::features::product::{
-        application::{MockAttributeCatalog, MockProductRepository, ports::ProductRepositoryError},
+        application::{
+            MockAttributeCatalog, MockProductRepository, MockProductTypeCatalog,
+            ports::{ProductRepositoryError, ProductTypeSnapshot, ProductTypeStatus},
+        },
         domain::Product,
     };
     use crate::shared::kernel::ProductTypeId;
+
+    fn active_snapshot() -> ProductTypeSnapshot {
+        ProductTypeSnapshot {
+            status: ProductTypeStatus::Active,
+            attributes: Vec::new(),
+        }
+    }
 
     fn product() -> Product {
         Product::create(
@@ -197,13 +242,25 @@ mod tests {
             .times(1)
             .returning(move |_| Ok(Some(product.clone())));
 
-        repository.expect_update().times(1).returning(|product| {
-            assert_eq!(product.description(), None);
-            Ok(product)
-        });
+        repository
+            .expect_update()
+            .times(1)
+            .returning(|product, _axis_ids| {
+                assert_eq!(product.description(), None);
+                Ok(product)
+            });
 
-        let use_case =
-            UpdateProductDetails::new(Arc::new(repository), Arc::new(MockAttributeCatalog::new()));
+        let mut product_type_catalog = MockProductTypeCatalog::new();
+        product_type_catalog
+            .expect_product_type_snapshot()
+            .times(0..)
+            .returning(|_| Ok(Some(active_snapshot())));
+
+        let use_case = UpdateProductDetails::new(
+            Arc::new(repository),
+            Arc::new(MockAttributeCatalog::new()),
+            Arc::new(product_type_catalog),
+        );
 
         let mut command = command(product_id);
         command.description = FieldPatch::Clear;
@@ -226,13 +283,25 @@ mod tests {
             .times(1)
             .returning(move |_| Ok(Some(product.clone())));
 
-        repository.expect_update().times(1).returning(|product| {
-            assert_eq!(product.description(), Some("A smartphone"));
-            Ok(product)
-        });
+        repository
+            .expect_update()
+            .times(1)
+            .returning(|product, _axis_ids| {
+                assert_eq!(product.description(), Some("A smartphone"));
+                Ok(product)
+            });
 
-        let use_case =
-            UpdateProductDetails::new(Arc::new(repository), Arc::new(MockAttributeCatalog::new()));
+        let mut product_type_catalog = MockProductTypeCatalog::new();
+        product_type_catalog
+            .expect_product_type_snapshot()
+            .times(0..)
+            .returning(|_| Ok(Some(active_snapshot())));
+
+        let use_case = UpdateProductDetails::new(
+            Arc::new(repository),
+            Arc::new(MockAttributeCatalog::new()),
+            Arc::new(product_type_catalog),
+        );
 
         let result = use_case.execute(command(product_id)).await;
 
@@ -248,8 +317,17 @@ mod tests {
             .times(1)
             .returning(|_| Ok(None));
 
-        let use_case =
-            UpdateProductDetails::new(Arc::new(repository), Arc::new(MockAttributeCatalog::new()));
+        let mut product_type_catalog = MockProductTypeCatalog::new();
+        product_type_catalog
+            .expect_product_type_snapshot()
+            .times(0..)
+            .returning(|_| Ok(Some(active_snapshot())));
+
+        let use_case = UpdateProductDetails::new(
+            Arc::new(repository),
+            Arc::new(MockAttributeCatalog::new()),
+            Arc::new(product_type_catalog),
+        );
 
         let result = use_case.execute(command(ProductId::new())).await;
 
@@ -275,10 +353,19 @@ mod tests {
         repository
             .expect_update()
             .times(1)
-            .returning(|_| Err(ProductRepositoryError::Conflict));
+            .returning(|_, _axis_ids| Err(ProductRepositoryError::Conflict));
 
-        let use_case =
-            UpdateProductDetails::new(Arc::new(repository), Arc::new(MockAttributeCatalog::new()));
+        let mut product_type_catalog = MockProductTypeCatalog::new();
+        product_type_catalog
+            .expect_product_type_snapshot()
+            .times(0..)
+            .returning(|_| Ok(Some(active_snapshot())));
+
+        let use_case = UpdateProductDetails::new(
+            Arc::new(repository),
+            Arc::new(MockAttributeCatalog::new()),
+            Arc::new(product_type_catalog),
+        );
 
         let result = use_case.execute(command(product_id)).await;
 

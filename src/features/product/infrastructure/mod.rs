@@ -1,3 +1,3 @@
 pub mod persistence;
 
-pub use persistence::PostgresProductRepository;
+pub use persistence::{PostgresProductRepository, PostgresProductVariantRepository};

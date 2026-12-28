@@ -25,14 +25,16 @@ use crate::{
             state::CategoryState,
         },
         product::{
-            application::ports::{AttributeCatalog, ProductRepository, ProductTypeCatalog},
-            infrastructure::PostgresProductRepository,
+            application::ports::{
+                AttributeCatalog, ProductRepository, ProductTypeCatalog, ProductVariantRepository,
+            },
+            infrastructure::{PostgresProductRepository, PostgresProductVariantRepository},
             state::ProductState,
         },
         product_type::{
             application::ports::{
                 AttributeCatalog as ProductTypeAttributeCatalog, ProductTypeReadRepository,
-                ProductTypeRepository,
+                ProductTypeRepository, ProductVariantCatalog as ProductTypeVariantCatalog,
             },
             infrastructure::{PostgresProductTypeReadRepository, PostgresProductTypeRepository},
             state::{ProductTypeReaderState, ProductTypeState},
@@ -44,6 +46,7 @@ use crate::{
         product_attribute::AttributeCatalogAdapter,
         product_product_type::ProductTypeCatalogAdapter,
         product_type_attribute::ProductTypeAttributeCatalogAdapter,
+        product_type_product::ProductVariantCatalogAdapter,
     },
     shared::database::{DbPool, create_pool_with_max_size},
 };
@@ -151,6 +154,9 @@ fn build_app(pool: DbPool, config: &Config) -> Router {
     let category_filter_repository: Arc<dyn CategoryFilterRepository> =
         Arc::new(PostgresCategoryFilterRepository::new(pool.clone()));
 
+    let product_variant_repository: Arc<dyn ProductVariantRepository> =
+        Arc::new(PostgresProductVariantRepository::new(pool.clone()));
+
     let product_repository: Arc<dyn ProductRepository> =
         Arc::new(PostgresProductRepository::new(pool));
 
@@ -183,15 +189,26 @@ fn build_app(pool: DbPool, config: &Config) -> Router {
         ProductTypeCatalogAdapter::new(Arc::clone(&product_type_read_repository)),
     );
 
-    let product_state =
-        ProductState::new(product_repository, attribute_catalog, product_type_catalog);
+    let product_state = ProductState::new(
+        product_repository,
+        Arc::clone(&product_variant_repository),
+        attribute_catalog,
+        product_type_catalog,
+    );
 
     let product_type_attribute_catalog: Arc<dyn ProductTypeAttributeCatalog> = Arc::new(
         ProductTypeAttributeCatalogAdapter::new(Arc::clone(&attribute_read_repository)),
     );
 
-    let product_type_state =
-        ProductTypeState::new(product_type_repository, product_type_attribute_catalog);
+    let product_variant_catalog: Arc<dyn ProductTypeVariantCatalog> = Arc::new(
+        ProductVariantCatalogAdapter::new(product_variant_repository),
+    );
+
+    let product_type_state = ProductTypeState::new(
+        product_type_repository,
+        product_type_attribute_catalog,
+        product_variant_catalog,
+    );
     let product_type_reader_state = ProductTypeReaderState::new(product_type_read_repository);
 
     let state = AppState::new(

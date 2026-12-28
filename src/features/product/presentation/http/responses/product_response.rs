@@ -4,7 +4,9 @@ use uuid::Uuid;
 
 use crate::features::product::{
     application::ProductDetails,
-    presentation::responses::{ProductAttributeResponse, ProductImageResponse},
+    presentation::responses::{
+        ProductAttributeResponse, ProductImageResponse, ProductVariantResponse,
+    },
 };
 
 #[derive(Debug, Serialize)]
@@ -21,6 +23,10 @@ pub struct ProductResponse {
     pub stock_quantity: i64,
     pub images: Vec<ProductImageResponse>,
     pub attributes: Vec<ProductAttributeResponse>,
+    /// Derived from the embedded variants: "simple" when the
+    /// product has none, "variable" otherwise.
+    pub mode: String,
+    pub variants: Vec<ProductVariantResponse>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -47,6 +53,16 @@ impl From<ProductDetails> for ProductResponse {
                 .attributes
                 .iter()
                 .map(ProductAttributeResponse::from)
+                .collect(),
+            mode: if product.variants.is_empty() {
+                "simple".to_owned()
+            } else {
+                "variable".to_owned()
+            },
+            variants: product
+                .variants
+                .into_iter()
+                .map(ProductVariantResponse::from)
                 .collect(),
             created_at: product.created_at,
             updated_at: product.updated_at,

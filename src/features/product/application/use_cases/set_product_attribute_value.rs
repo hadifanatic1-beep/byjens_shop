@@ -61,6 +61,13 @@ impl SetProductAttributeValue {
             return Err(SetProductAttributeValueError::ProductTypeNotActive);
         }
 
+        let variant_axis_ids: Vec<AttributeId> = snapshot
+            .attributes
+            .iter()
+            .filter(|link| link.is_variant_axis)
+            .map(|link| link.attribute_id)
+            .collect();
+
         let allowed_attribute_ids: HashSet<AttributeId> = snapshot
             .attributes
             .into_iter()
@@ -80,10 +87,13 @@ impl SetProductAttributeValue {
 
         let updated = self
             .repository
-            .update(product)
+            .update(product, &variant_axis_ids)
             .await
             .map_err(|error| match error {
                 ProductRepositoryError::NotFound => SetProductAttributeValueError::ProductNotFound,
+                ProductRepositoryError::ProductIsVariable => {
+                    SetProductAttributeValueError::ProductIsVariable
+                }
                 ProductRepositoryError::Conflict => {
                     SetProductAttributeValueError::ConcurrentModification
                 }
@@ -116,6 +126,9 @@ pub enum SetProductAttributeValueError {
 
     #[error("Product type is not active")]
     ProductTypeNotActive,
+
+    #[error("Product has variants; its axis values are managed by its variants")]
+    ProductIsVariable,
 
     #[error("Unexpected error while loading product type")]
     UnexpectedProductTypeCatalog(#[source] ProductTypeCatalogError),
@@ -237,7 +250,7 @@ mod tests {
         repository
             .expect_update()
             .times(1)
-            .returning(move |product| {
+            .returning(move |product, _axis_ids| {
                 assert_eq!(product.attribute_values().len(), 1);
                 assert_eq!(product.attribute_values()[0].option_id(), Some(option_id));
                 Ok(product)
@@ -301,7 +314,7 @@ mod tests {
         repository
             .expect_update()
             .times(1)
-            .returning(move |product| {
+            .returning(move |product, _axis_ids| {
                 assert_eq!(product.attribute_values().len(), 1);
                 assert_eq!(product.attribute_values()[0].option_id(), Some(option_id));
                 Ok(product)
@@ -519,7 +532,7 @@ mod tests {
         repository
             .expect_update()
             .times(1)
-            .returning(|_| Err(ProductRepositoryError::Conflict));
+            .returning(|_, _axis_ids| Err(ProductRepositoryError::Conflict));
 
         let use_case = SetProductAttributeValue::new(
             Arc::new(repository),
@@ -567,10 +580,13 @@ mod tests {
             .times(1)
             .returning(|_| Ok(HashMap::new()));
 
-        repository.expect_update().times(1).returning(|product| {
-            assert_eq!(product.attribute_values()[0].value(), Some("true"));
-            Ok(product)
-        });
+        repository
+            .expect_update()
+            .times(1)
+            .returning(|product, _axis_ids| {
+                assert_eq!(product.attribute_values()[0].value(), Some("true"));
+                Ok(product)
+            });
 
         let use_case = SetProductAttributeValue::new(
             Arc::new(repository),
