@@ -29,6 +29,9 @@ pub enum DeleteProductError {
     #[error("Product not found")]
     ProductNotFound,
 
+    #[error("Product has stock and cannot be deleted")]
+    ProductHasStock,
+
     #[error("Unexpected error during product deletion")]
     Unexpected(#[source] ProductRepositoryError),
 }
@@ -37,6 +40,7 @@ impl From<ProductRepositoryError> for DeleteProductError {
     fn from(error: ProductRepositoryError) -> Self {
         match error {
             ProductRepositoryError::NotFound => Self::ProductNotFound,
+            ProductRepositoryError::ProductHasStock => Self::ProductHasStock,
             other => Self::Unexpected(other),
         }
     }

@@ -31,6 +31,9 @@ pub enum ProductRepositoryError {
     )]
     ProductIsVariable,
 
+    #[error("Product has stock and cannot be deleted")]
+    ProductHasStock,
+
     #[error("Invalid product data stored in database: {0}")]
     InvalidStoredData(String),
 
