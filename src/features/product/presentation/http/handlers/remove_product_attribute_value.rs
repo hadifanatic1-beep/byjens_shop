@@ -26,6 +26,8 @@ pub async fn remove_product_attribute_value(
         .execute(command)
         .await?;
 
+    let product = super::variant_enrichment::attach_product_variants(&state, product).await?;
+
     let response = ApiResponse::new(ProductResponse::from(product))
         .with_message("Product attribute value removed successfully")
         .with_code("PRODUCT_ATTRIBUTE_VALUE_REMOVED");

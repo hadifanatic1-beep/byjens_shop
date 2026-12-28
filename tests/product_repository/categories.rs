@@ -1,4 +1,5 @@
 use chrono::Utc;
+use std::sync::Arc;
 use uuid::Uuid;
 
 use byjens_shop::{
@@ -25,7 +26,23 @@ use byjens_shop::{
     shared::{kernel::ProductTypeId, pagination::Pagination},
 };
 
-use crate::common::{database, fixtures::ProductFixtures};
+use crate::common::{
+    database,
+    fixtures::{ProductFixtures, product_variant_guard},
+};
+
+/// Category membership is a set: reads order by
+/// (created_at, category_id), so multi-category assertions
+/// compare unordered.
+fn assert_category_set(actual: &[CategoryId], expected: &[CategoryId]) {
+    let mut actual: Vec<CategoryId> = actual.to_vec();
+    actual.sort_by_key(|id| id.value());
+
+    let mut expected: Vec<CategoryId> = expected.to_vec();
+    expected.sort_by_key(|id| id.value());
+
+    assert_eq!(actual, expected);
+}
 
 async fn create_category(
     repository: &PostgresCategoryRepository,
@@ -128,7 +145,7 @@ async fn should_assign_product_to_multiple_categories() {
     )
     .await;
 
-    assert_eq!(product.category_ids(), [first.id(), second.id()]);
+    assert_category_set(product.category_ids(), &[first.id(), second.id()]);
     assert!(product.has_category(first.id()));
     assert!(product.has_category(second.id()));
 
@@ -175,7 +192,7 @@ async fn should_remove_one_membership_without_affecting_others() {
     product.set_categories(vec![first.id()]);
 
     let updated = product_repository
-        .update(product)
+        .update(product, &[])
         .await
         .expect("Failed to update product memberships");
     assert_eq!(updated.category_ids(), [first.id()]);
@@ -228,10 +245,10 @@ async fn should_replace_memberships_atomically_and_reject_unknown_category() {
     product.set_categories(vec![second.id(), third.id()]);
 
     let updated = product_repository
-        .update(product)
+        .update(product, &[])
         .await
         .expect("Failed to replace memberships");
-    assert_eq!(updated.category_ids(), [second.id(), third.id()]);
+    assert_category_set(updated.category_ids(), &[second.id(), third.id()]);
 
     // An update naming a nonexistent category fails as a whole:
     // the previous memberships survive untouched.
@@ -242,7 +259,7 @@ async fn should_replace_memberships_atomically_and_reject_unknown_category() {
         .expect("Product should exist");
     product.set_categories(vec![second.id(), CategoryId::new()]);
 
-    let result = product_repository.update(product).await;
+    let result = product_repository.update(product, &[]).await;
     assert!(matches!(
         result,
         Err(ProductRepositoryError::CategoryNotFound)
@@ -253,7 +270,7 @@ async fn should_replace_memberships_atomically_and_reject_unknown_category() {
         .await
         .expect("Failed to reload product after rejected update")
         .expect("Product should exist");
-    assert_eq!(reloaded.category_ids(), [second.id(), third.id()]);
+    assert_category_set(reloaded.category_ids(), &[second.id(), third.id()]);
 
     cleanup(
         &product_repository,
@@ -374,6 +391,7 @@ async fn should_not_change_memberships_when_product_type_attributes_change() {
     let pool = database::setup()
         .await
         .expect("Failed to connect to test database");
+    let guard = product_variant_guard(&pool);
 
     let product_repository = PostgresProductRepository::new(pool.clone());
     let category_repository = PostgresCategoryRepository::new(pool.clone());
@@ -401,11 +419,17 @@ async fn should_not_change_memberships_when_product_type_attributes_change() {
 
     // The product type's links evolve: detach one, attach another.
     product_type_repository
-        .detach_attribute(product_type_id, first_attribute.id())
+        .detach_attribute(product_type_id, first_attribute.id(), Arc::clone(&guard))
         .await
         .expect("Failed to detach attribute");
     product_type_repository
-        .attach_attribute(product_type_id, second_attribute.id(), false, false)
+        .attach_attribute(
+            product_type_id,
+            second_attribute.id(),
+            false,
+            false,
+            Arc::clone(&guard),
+        )
         .await
         .expect("Failed to attach attribute");
 

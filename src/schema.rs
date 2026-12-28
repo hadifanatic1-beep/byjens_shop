@@ -134,11 +134,36 @@ diesel::table! {
     }
 }
 
+diesel::table! {
+    product_variants (id) {
+        id -> Uuid,
+        product_id -> Uuid,
+        #[max_length = 64]
+        sku -> Nullable<Varchar>,
+        combination_key -> Text,
+        price_minor -> Int8,
+        stock_quantity -> Int8,
+        created_at -> Timestamptz,
+        updated_at -> Timestamptz,
+    }
+}
+
+diesel::table! {
+    variant_attribute_options (variant_id, attribute_id) {
+        variant_id -> Uuid,
+        attribute_id -> Uuid,
+        option_id -> Uuid,
+    }
+}
+
 diesel::joinable!(attribute_options -> attributes (attribute_id));
 diesel::joinable!(category_attribute_filters -> attributes (attribute_id));
 diesel::joinable!(category_attribute_filters -> categories (category_id));
 diesel::joinable!(product_attribute_values -> attributes (attribute_id));
 diesel::joinable!(product_attribute_values -> products (product_id));
+diesel::joinable!(product_variants -> products (product_id));
+diesel::joinable!(variant_attribute_options -> attributes (attribute_id));
+diesel::joinable!(variant_attribute_options -> product_variants (variant_id));
 diesel::joinable!(product_categories -> categories (category_id));
 diesel::joinable!(product_categories -> products (product_id));
 diesel::joinable!(product_images -> products (product_id));
@@ -153,8 +178,10 @@ diesel::allow_tables_to_appear_in_same_query!(
     category_attribute_filters,
     product_attribute_values,
     product_categories,
+    product_variants,
     product_images,
     product_type_attributes,
     product_types,
     products,
+    variant_attribute_options,
 );

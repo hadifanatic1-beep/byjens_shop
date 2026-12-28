@@ -4,7 +4,9 @@ use thiserror::Error;
 
 use crate::{
     features::product_type::{
-        application::ports::{ProductTypeRepository, ProductTypeRepositoryError},
+        application::ports::{
+            ProductTypeRepository, ProductTypeRepositoryError, ProductVariantCatalog,
+        },
         domain::ProductTypeStatus,
     },
     shared::kernel::{AttributeId, ProductTypeId},
@@ -29,11 +31,18 @@ pub enum DetachAttributeFromProductTypeError {
 
 pub struct DetachAttributeFromProductType {
     repository: Arc<dyn ProductTypeRepository>,
+    variant_guard: Arc<dyn ProductVariantCatalog>,
 }
 
 impl DetachAttributeFromProductType {
-    pub fn new(repository: Arc<dyn ProductTypeRepository>) -> Self {
-        Self { repository }
+    pub fn new(
+        repository: Arc<dyn ProductTypeRepository>,
+        variant_guard: Arc<dyn ProductVariantCatalog>,
+    ) -> Self {
+        Self {
+            repository,
+            variant_guard,
+        }
     }
 
     pub async fn execute(
@@ -51,7 +60,11 @@ impl DetachAttributeFromProductType {
         }
 
         self.repository
-            .detach_attribute(command.product_type_id, command.attribute_id)
+            .detach_attribute(
+                command.product_type_id,
+                command.attribute_id,
+                Arc::clone(&self.variant_guard),
+            )
             .await?;
 
         Ok(())

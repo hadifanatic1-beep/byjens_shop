@@ -6,7 +6,7 @@ use crate::{
     features::product_type::{
         application::ports::{
             AttributeCatalog, AttributeCatalogError, AttributeCatalogStatus, ProductTypeRepository,
-            ProductTypeRepositoryError,
+            ProductTypeRepositoryError, ProductVariantCatalog,
         },
         domain::ProductTypeStatus,
     },
@@ -47,16 +47,19 @@ pub enum AttachAttributeToProductTypeError {
 pub struct AttachAttributeToProductType {
     repository: Arc<dyn ProductTypeRepository>,
     attribute_catalog: Arc<dyn AttributeCatalog>,
+    variant_guard: Arc<dyn ProductVariantCatalog>,
 }
 
 impl AttachAttributeToProductType {
     pub fn new(
         repository: Arc<dyn ProductTypeRepository>,
         attribute_catalog: Arc<dyn AttributeCatalog>,
+        variant_guard: Arc<dyn ProductVariantCatalog>,
     ) -> Self {
         Self {
             repository,
             attribute_catalog,
+            variant_guard,
         }
     }
 
@@ -95,6 +98,7 @@ impl AttachAttributeToProductType {
                 command.attribute_id,
                 command.is_required,
                 command.is_variant_axis,
+                Arc::clone(&self.variant_guard),
             )
             .await?;
 

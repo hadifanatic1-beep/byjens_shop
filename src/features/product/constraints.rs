@@ -15,3 +15,5 @@ pub const PRODUCT_CURRENCY_LENGTH: usize = 3;
 pub const PRODUCT_DEFAULT_CURRENCY: &str = "IRR";
 pub const PRODUCT_IMAGE_URL_MAX_LENGTH: usize = 2000;
 pub const PRODUCT_IMAGE_ALT_MAX_LENGTH: usize = 500;
+
+pub const PRODUCT_VARIANT_SKU_MAX_LENGTH: usize = 64;

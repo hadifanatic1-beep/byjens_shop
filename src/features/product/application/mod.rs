@@ -9,16 +9,24 @@ pub use dtos::{
 pub use ports::{
     AttributeCatalog, AttributeCatalogError, AttributeValueCandidate, AttributeValueRejection,
     ProductRepository, ProductRepositoryError, ProductTypeCatalog, ProductTypeCatalogError,
-    ProductTypeSnapshot, ProductTypeStatus, ValidatedAttributeValue,
+    ProductTypeSnapshot, ProductTypeStatus, ProductVariantRepository,
+    ProductVariantRepositoryError, ValidatedAttributeValue,
 };
 pub use use_cases::{
-    CreateProduct, CreateProductCommand, CreateProductError, DeleteProduct, DeleteProductError,
-    GetProductById, GetProductByIdError, GetProductBySlug, GetProductBySlugError, ListProducts,
+    CreateProduct, CreateProductCommand, CreateProductError, CreateProductVariant,
+    CreateProductVariantCommand, CreateProductVariantError, DeleteProduct, DeleteProductError,
+    DeleteProductVariant, DeleteProductVariantCommand, DeleteProductVariantError, GetProductById,
+    GetProductByIdError, GetProductBySlug, GetProductBySlugError, GetProductVariant,
+    GetProductVariantError, ListProductVariants, ListProductVariantsError, ListProducts,
     ListProductsError, ProductAttributeValueValidationError, RemoveProductAttributeValue,
     RemoveProductAttributeValueCommand, RemoveProductAttributeValueError, SetProductAttributeValue,
     SetProductAttributeValueCommand, SetProductAttributeValueError, UpdateProductDetails,
-    UpdateProductDetailsCommand, UpdateProductDetailsError,
+    UpdateProductDetailsCommand, UpdateProductDetailsError, UpdateProductVariant,
+    UpdateProductVariantCommand, UpdateProductVariantError,
 };
 
 #[cfg(test)]
-pub use ports::{MockAttributeCatalog, MockProductRepository, MockProductTypeCatalog};
+pub use ports::{
+    MockAttributeCatalog, MockProductRepository, MockProductTypeCatalog,
+    MockProductVariantRepository,
+};

@@ -1,3 +1,5 @@
 mod postgres_product_repository;
+mod postgres_product_variant_repository;
 
 pub use postgres_product_repository::PostgresProductRepository;
+pub use postgres_product_variant_repository::PostgresProductVariantRepository;

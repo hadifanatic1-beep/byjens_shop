@@ -1,8 +1,10 @@
+use std::sync::Arc;
+
 use chrono::{DateTime, Utc};
 
 use crate::{
     features::product_type::{
-        application::read_models::ProductTypeAttributeLink,
+        application::{ports::ProductVariantCatalog, read_models::ProductTypeAttributeLink},
         domain::{ProductType, ProductTypeCode, ProductTypeError},
     },
     shared::kernel::{AttributeId, ProductTypeId},
@@ -27,6 +29,12 @@ pub enum ProductTypeRepositoryError {
 
     #[error("Attribute was not found")]
     AttributeNotFound,
+
+    #[error("Product type is archived")]
+    ProductTypeArchived,
+
+    #[error("Product type has variants; its variant axis configuration cannot change")]
+    ProductTypeHasVariants,
 
     #[error(transparent)]
     Domain(#[from] ProductTypeError),
@@ -59,18 +67,27 @@ pub trait ProductTypeRepository: Send + Sync {
         expected_updated_at: DateTime<Utc>,
     ) -> Result<ProductType, ProductTypeRepositoryError>;
 
+    /// Attaches an attribute link inside a transaction that first
+    /// locks the product type row. For axis attachments the
+    /// `guard` is invoked under that lock to reject the change
+    /// while the type has product variants.
     async fn attach_attribute(
         &self,
         product_type_id: ProductTypeId,
         attribute_id: AttributeId,
         is_required: bool,
         is_variant_axis: bool,
+        guard: Arc<dyn ProductVariantCatalog>,
     ) -> Result<(), ProductTypeRepositoryError>;
 
+    /// Detaches an attribute link under the product type row lock;
+    /// for axis links the `guard` is invoked under the lock (see
+    /// `attach_attribute`).
     async fn detach_attribute(
         &self,
         product_type_id: ProductTypeId,
         attribute_id: AttributeId,
+        guard: Arc<dyn ProductVariantCatalog>,
     ) -> Result<(), ProductTypeRepositoryError>;
 
     async fn list_attribute_links(

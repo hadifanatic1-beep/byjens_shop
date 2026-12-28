@@ -46,6 +46,8 @@ impl RemoveProductAttributeValue {
             .map_err(RemoveProductAttributeValueError::Unexpected)?
             .ok_or(RemoveProductAttributeValueError::ProductNotFound)?;
 
+        let mut variant_axis_ids: Vec<AttributeId> = Vec::new();
+
         if product
             .attribute_values()
             .iter()
@@ -56,6 +58,15 @@ impl RemoveProductAttributeValue {
                 .product_type_snapshot(product.product_type_id())
                 .await
                 .map_err(RemoveProductAttributeValueError::UnexpectedProductTypeCatalog)?;
+
+            if let Some(snapshot) = &snapshot {
+                variant_axis_ids = snapshot
+                    .attributes
+                    .iter()
+                    .filter(|link| link.is_variant_axis)
+                    .map(|link| link.attribute_id)
+                    .collect();
+            }
 
             let is_required_product_level = snapshot.is_some_and(|snapshot| {
                 snapshot.attributes.iter().any(|link| {
@@ -81,11 +92,14 @@ impl RemoveProductAttributeValue {
 
         let updated = self
             .repository
-            .update(product)
+            .update(product, &variant_axis_ids)
             .await
             .map_err(|error| match error {
                 ProductRepositoryError::NotFound => {
                     RemoveProductAttributeValueError::ProductNotFound
+                }
+                ProductRepositoryError::ProductIsVariable => {
+                    RemoveProductAttributeValueError::ProductIsVariable
                 }
                 ProductRepositoryError::Conflict => {
                     RemoveProductAttributeValueError::ConcurrentModification
@@ -120,6 +134,9 @@ pub enum RemoveProductAttributeValueError {
 
     #[error("Required attributes cannot be removed from a product")]
     RequiredAttributeCannotBeRemoved,
+
+    #[error("Product has variants; its axis values are managed by its variants")]
+    ProductIsVariable,
 
     #[error("Unexpected error while removing product attribute value")]
     Unexpected(#[source] ProductRepositoryError),
@@ -205,10 +222,13 @@ mod tests {
             .times(1)
             .returning(move |_| Ok(Some(product.clone())));
 
-        repository.expect_update().times(1).returning(|product| {
-            assert!(product.attribute_values().is_empty());
-            Ok(product)
-        });
+        repository
+            .expect_update()
+            .times(1)
+            .returning(|product, _axis_ids| {
+                assert!(product.attribute_values().is_empty());
+                Ok(product)
+            });
 
         let use_case = RemoveProductAttributeValue::new(
             Arc::new(repository),
@@ -336,7 +356,7 @@ mod tests {
         repository
             .expect_update()
             .times(1)
-            .returning(|_| Err(ProductRepositoryError::Conflict));
+            .returning(|_, _axis_ids| Err(ProductRepositoryError::Conflict));
 
         let use_case = RemoveProductAttributeValue::new(
             Arc::new(repository),

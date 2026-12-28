@@ -61,7 +61,7 @@ async fn should_update_product_details_and_replace_attribute_values() {
     ));
 
     let result = product_repository
-        .update(updated)
+        .update(updated, &[])
         .await
         .expect("Failed to update product");
 
@@ -176,7 +176,7 @@ async fn should_return_not_found_when_updating_nonexistent_product() {
     )
     .expect("Invalid product");
 
-    let result = product_repository.update(product).await;
+    let result = product_repository.update(product, &[]).await;
 
     assert!(matches!(result, Err(ProductRepositoryError::NotFound)));
 }
@@ -207,11 +207,11 @@ async fn should_return_conflict_when_product_was_modified_since_it_was_loaded() 
         .expect("Invalid English title");
 
     product_repository
-        .update(first)
+        .update(first, &[])
         .await
         .expect("First update should succeed");
 
-    let result = product_repository.update(stale).await;
+    let result = product_repository.update(stale, &[]).await;
 
     assert!(matches!(result, Err(ProductRepositoryError::Conflict)));
 
