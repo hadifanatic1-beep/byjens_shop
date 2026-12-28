@@ -94,11 +94,11 @@ impl ProductVariantRepository for PostgresProductVariantRepository {
                         "Product type row disappeared during variant creation".into(),
                     ))?;
 
-                let _ = products::table
+                let (_, stored_stock_quantity) = products::table
                     .find(product_id.value())
                     .for_update()
-                    .select(products::id)
-                    .first::<Uuid>(conn)
+                    .select((products::id, products::stock_quantity))
+                    .first::<(Uuid, i64)>(conn)
                     .await
                     .optional()?
                     .ok_or(ProductVariantRepositoryError::NotFound)?;
@@ -147,6 +147,24 @@ impl ProductVariantRepository for PostgresProductVariantRepository {
 
                 if stored_axis_values > 0 {
                     return Err(ProductVariantRepositoryError::ProductHasAxisValues.into());
+                }
+
+                // First-variant stock guard: becoming Variable must
+                // not strand positive product-level stock, which
+                // variant-level operations would silently ignore.
+                // The count is re-read under the product lock (all
+                // variant creation/deletion serializes on it), and
+                // stock is never transferred automatically.
+                if stored_stock_quantity > 0 {
+                    let existing_variants = product_variants::table
+                        .filter(product_variants::product_id.eq(product_id.value()))
+                        .count()
+                        .get_result::<i64>(conn)
+                        .await?;
+
+                    if existing_variants == 0 {
+                        return Err(ProductVariantRepositoryError::ProductHasStock.into());
+                    }
                 }
 
                 diesel::insert_into(product_variants::table)

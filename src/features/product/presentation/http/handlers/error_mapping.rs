@@ -158,6 +158,11 @@ impl From<DeleteProductError> for ApiError {
                 Self::not_found("PRODUCT_NOT_FOUND", PRODUCT_NOT_FOUND_DETAIL)
             }
 
+            DeleteProductError::ProductHasStock => Self::unprocessable_entity(
+                "PRODUCT_HAS_STOCK",
+                "Product has stock; reduce its stock to zero before deleting it",
+            ),
+
             DeleteProductError::Unexpected(source) => {
                 Self::internal_server_error().with_internal_detail(source.to_string())
             }
@@ -358,6 +363,11 @@ impl From<CreateProductVariantError> for ApiError {
             CreateProductVariantError::ProductHasAxisValues => Self::unprocessable_entity(
                 "PRODUCT_HAS_AXIS_VALUES",
                 "Product still has product-level values for variant axis attributes",
+            ),
+
+            CreateProductVariantError::ProductHasStock => Self::unprocessable_entity(
+                "PRODUCT_HAS_STOCK",
+                "Product has stock; reduce its stock to zero before creating the first variant",
             ),
 
             CreateProductVariantError::VariantAxesChanged => Self::unprocessable_entity(
