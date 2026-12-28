@@ -3,6 +3,7 @@ use std::{error::Error, sync::Arc};
 use byjens_shop::{
     features::{
         attribute::{
+            application::ports::AttributeRepository,
             domain::{
                 Attribute, AttributeCode, AttributeDataType, AttributeId, AttributeOptionCode,
                 AttributeOptionId, AttributeOptionTitleEn, AttributeOptionTitleFa,
@@ -13,7 +14,7 @@ use byjens_shop::{
         product::{
             application::ports::{
                 ProductRepository, ProductRepositoryError, ProductTypeCatalog,
-                ProductVariantRepository,
+                ProductVariantRepository, ProductVariantRepositoryError,
             },
             domain::{
                 Product, ProductAttributeValue, ProductId, ProductVariant, ProductVariantId,
@@ -188,7 +189,10 @@ impl StockWorld {
         Ok((attribute, option_ids))
     }
 
-    async fn create_product_type_with_axis(&mut self, axis_attribute_id: AttributeId) -> TestResult<ProductTypeId> {
+    async fn create_product_type_with_axis(
+        &mut self,
+        axis_attribute_id: AttributeId,
+    ) -> TestResult<ProductTypeId> {
         let unique_id = Uuid::new_v4().simple().to_string();
         let now = Utc::now();
 
@@ -203,7 +207,9 @@ impl StockWorld {
 
         product_type.activate(now)?;
 
-        self.product_type_repository.insert(product_type.clone()).await?;
+        self.product_type_repository
+            .insert(product_type.clone())
+            .await?;
         self.created_product_type_ids.push(product_type.id());
 
         self.product_type_repository
@@ -219,7 +225,11 @@ impl StockWorld {
         Ok(product_type.id())
     }
 
-    async fn create_product(&mut self, product_type_id: ProductTypeId, stock_quantity: i64) -> TestResult<Product> {
+    async fn create_product(
+        &mut self,
+        product_type_id: ProductTypeId,
+        stock_quantity: i64,
+    ) -> TestResult<Product> {
         let unique_id = Uuid::new_v4().simple().to_string();
 
         let mut product = Product::create(
@@ -310,12 +320,20 @@ impl StockWorld {
 
 #[tokio::test]
 async fn should_reject_delete_of_simple_product_with_positive_stock() {
-    let pool = database::setup().await.expect("Failed to connect to test database");
+    let pool = database::setup()
+        .await
+        .expect("Failed to connect to test database");
 
     let mut world = StockWorld::new(pool);
     let (color, _) = world.create_select_attribute().await.expect("attribute");
-    let product_type_id = world.create_product_type_with_axis(color.id()).await.expect("product type");
-    let product = world.create_product(product_type_id, 5).await.expect("product");
+    let product_type_id = world
+        .create_product_type_with_axis(color.id())
+        .await
+        .expect("product type");
+    let product = world
+        .create_product(product_type_id, 5)
+        .await
+        .expect("product");
 
     let result = world.product_repository.delete(product.id()).await;
 
@@ -338,17 +356,34 @@ async fn should_reject_delete_of_simple_product_with_positive_stock() {
 
 #[tokio::test]
 async fn should_delete_simple_product_with_zero_stock() {
-    let pool = database::setup().await.expect("Failed to connect to test database");
+    let pool = database::setup()
+        .await
+        .expect("Failed to connect to test database");
 
     let mut world = StockWorld::new(pool);
     let (color, _) = world.create_select_attribute().await.expect("attribute");
-    let product_type_id = world.create_product_type_with_axis(color.id()).await.expect("product type");
-    let product = world.create_product(product_type_id, 0).await.expect("product");
+    let product_type_id = world
+        .create_product_type_with_axis(color.id())
+        .await
+        .expect("product type");
+    let product = world
+        .create_product(product_type_id, 0)
+        .await
+        .expect("product");
 
-    world.product_repository.delete(product.id()).await.expect("delete zero-stock product");
+    world
+        .product_repository
+        .delete(product.id())
+        .await
+        .expect("delete zero-stock product");
 
     assert!(
-        world.product_repository.find_by_id(product.id()).await.expect("reload product").is_none(),
+        world
+            .product_repository
+            .find_by_id(product.id())
+            .await
+            .expect("reload product")
+            .is_none(),
         "product should not exist after deletion"
     );
 
@@ -357,13 +392,24 @@ async fn should_delete_simple_product_with_zero_stock() {
 
 #[tokio::test]
 async fn should_reject_delete_of_variable_product_with_positive_variant_stock() {
-    let pool = database::setup().await.expect("Failed to connect to test database");
+    let pool = database::setup()
+        .await
+        .expect("Failed to connect to test database");
 
     let mut world = StockWorld::new(pool);
     let (color, options) = world.create_select_attribute().await.expect("attribute");
-    let product_type_id = world.create_product_type_with_axis(color.id()).await.expect("product type");
-    let product = world.create_product(product_type_id, 0).await.expect("product");
-    let variant = world.add_variant(product.id(), color.id(), options[0], 3).await.expect("variant");
+    let product_type_id = world
+        .create_product_type_with_axis(color.id())
+        .await
+        .expect("product type");
+    let product = world
+        .create_product(product_type_id, 0)
+        .await
+        .expect("product");
+    let variant = world
+        .add_variant(product.id(), color.id(), options[0], 3)
+        .await
+        .expect("variant");
 
     let result = world.product_repository.delete(product.id()).await;
 
@@ -373,7 +419,12 @@ async fn should_reject_delete_of_variable_product_with_positive_variant_stock() 
     );
 
     assert!(
-        world.product_repository.find_by_id(product.id()).await.expect("reload product").is_some(),
+        world
+            .product_repository
+            .find_by_id(product.id())
+            .await
+            .expect("reload product")
+            .is_some(),
         "rejected deletion must leave the product untouched"
     );
 
@@ -391,20 +442,43 @@ async fn should_reject_delete_of_variable_product_with_positive_variant_stock() 
 
 #[tokio::test]
 async fn should_delete_variable_product_when_all_variant_stock_is_zero() {
-    let pool = database::setup().await.expect("Failed to connect to test database");
+    let pool = database::setup()
+        .await
+        .expect("Failed to connect to test database");
 
     let mut world = StockWorld::new(pool);
     let (color, options) = world.create_select_attribute().await.expect("attribute");
-    let product_type_id = world.create_product_type_with_axis(color.id()).await.expect("product type");
-    let product = world.create_product(product_type_id, 0).await.expect("product");
+    let product_type_id = world
+        .create_product_type_with_axis(color.id())
+        .await
+        .expect("product type");
+    let product = world
+        .create_product(product_type_id, 0)
+        .await
+        .expect("product");
 
-    let first = world.add_variant(product.id(), color.id(), options[0], 0).await.expect("first variant");
-    let second = world.add_variant(product.id(), color.id(), options[1], 0).await.expect("second variant");
+    let first = world
+        .add_variant(product.id(), color.id(), options[0], 0)
+        .await
+        .expect("first variant");
+    let second = world
+        .add_variant(product.id(), color.id(), options[1], 0)
+        .await
+        .expect("second variant");
 
-    world.product_repository.delete(product.id()).await.expect("delete product with zero-stock variants");
+    world
+        .product_repository
+        .delete(product.id())
+        .await
+        .expect("delete product with zero-stock variants");
 
     assert!(
-        world.product_repository.find_by_id(product.id()).await.expect("reload product").is_none(),
+        world
+            .product_repository
+            .find_by_id(product.id())
+            .await
+            .expect("reload product")
+            .is_none(),
         "product should not exist after deletion"
     );
 
@@ -414,7 +488,10 @@ async fn should_delete_variable_product_when_all_variant_stock_is_zero() {
         .await
         .expect("list variants after cascade");
 
-    assert!(variants.is_empty(), "cascade should remove both variants, got {variants:?}");
+    assert!(
+        variants.is_empty(),
+        "cascade should remove both variants, got {variants:?}"
+    );
     assert_ne!(first.id(), second.id());
 
     world.cleanup().await.expect("cleanup");
@@ -422,15 +499,29 @@ async fn should_delete_variable_product_when_all_variant_stock_is_zero() {
 
 #[tokio::test]
 async fn should_reject_delete_of_variable_product_with_mixed_variant_stock() {
-    let pool = database::setup().await.expect("Failed to connect to test database");
+    let pool = database::setup()
+        .await
+        .expect("Failed to connect to test database");
 
     let mut world = StockWorld::new(pool);
     let (color, options) = world.create_select_attribute().await.expect("attribute");
-    let product_type_id = world.create_product_type_with_axis(color.id()).await.expect("product type");
-    let product = world.create_product(product_type_id, 0).await.expect("product");
+    let product_type_id = world
+        .create_product_type_with_axis(color.id())
+        .await
+        .expect("product type");
+    let product = world
+        .create_product(product_type_id, 0)
+        .await
+        .expect("product");
 
-    let zero = world.add_variant(product.id(), color.id(), options[0], 0).await.expect("zero variant");
-    let stocked = world.add_variant(product.id(), color.id(), options[1], 2).await.expect("stocked variant");
+    let zero = world
+        .add_variant(product.id(), color.id(), options[0], 0)
+        .await
+        .expect("zero variant");
+    let stocked = world
+        .add_variant(product.id(), color.id(), options[1], 2)
+        .await
+        .expect("stocked variant");
 
     let result = world.product_repository.delete(product.id()).await;
 
@@ -445,7 +536,11 @@ async fn should_reject_delete_of_variable_product_with_mixed_variant_stock() {
         .await
         .expect("reload variants");
 
-    assert_eq!(variants.len(), 2, "rejected deletion must leave both variants untouched");
+    assert_eq!(
+        variants.len(),
+        2,
+        "rejected deletion must leave both variants untouched"
+    );
 
     let zero_stored = world
         .variant_repository()
@@ -473,12 +568,20 @@ async fn should_reject_delete_of_variable_product_with_mixed_variant_stock() {
 /// gone. The stock invariant is never bypassed.
 #[tokio::test]
 async fn concurrent_simple_stock_increase_vs_product_delete() {
-    let pool = database::setup().await.expect("Failed to connect to test database");
+    let pool = database::setup()
+        .await
+        .expect("Failed to connect to test database");
 
     let mut world = StockWorld::new(pool);
     let (color, _) = world.create_select_attribute().await.expect("attribute");
-    let product_type_id = world.create_product_type_with_axis(color.id()).await.expect("product type");
-    let product = world.create_product(product_type_id, 0).await.expect("product");
+    let product_type_id = world
+        .create_product_type_with_axis(color.id())
+        .await
+        .expect("product type");
+    let product = world
+        .create_product(product_type_id, 0)
+        .await
+        .expect("product");
 
     let mut increased = product.clone();
     increased.change_stock_quantity(5).expect("valid stock");
@@ -491,7 +594,11 @@ async fn concurrent_simple_stock_increase_vs_product_delete() {
         delete_repo.delete(product.id()),
     );
 
-    let stored = world.product_repository.find_by_id(product.id()).await.expect("reload product");
+    let stored = world
+        .product_repository
+        .find_by_id(product.id())
+        .await
+        .expect("reload product");
 
     match (update_result, delete_result) {
         (Ok(_), Err(ProductRepositoryError::ProductHasStock)) => {
@@ -516,13 +623,24 @@ async fn concurrent_simple_stock_increase_vs_product_delete() {
 /// finds the product gone.
 #[tokio::test]
 async fn concurrent_variant_stock_increase_vs_product_delete() {
-    let pool = database::setup().await.expect("Failed to connect to test database");
+    let pool = database::setup()
+        .await
+        .expect("Failed to connect to test database");
 
     let mut world = StockWorld::new(pool);
     let (color, options) = world.create_select_attribute().await.expect("attribute");
-    let product_type_id = world.create_product_type_with_axis(color.id()).await.expect("product type");
-    let product = world.create_product(product_type_id, 0).await.expect("product");
-    let variant = world.add_variant(product.id(), color.id(), options[0], 0).await.expect("variant");
+    let product_type_id = world
+        .create_product_type_with_axis(color.id())
+        .await
+        .expect("product type");
+    let product = world
+        .create_product(product_type_id, 0)
+        .await
+        .expect("product");
+    let variant = world
+        .add_variant(product.id(), color.id(), options[0], 0)
+        .await
+        .expect("variant");
 
     let mut increased = variant.clone();
     increased.change_stock_quantity(5).expect("valid stock");
@@ -530,7 +648,10 @@ async fn concurrent_variant_stock_increase_vs_product_delete() {
     let variant_repo = world.variant_repository();
     let delete_repo = world.product_repository.clone();
 
-    let (update_result, delete_result) = tokio::join!(variant_repo.update(increased), delete_repo.delete(product.id()));
+    let (update_result, delete_result) = tokio::join!(
+        variant_repo.update(increased),
+        delete_repo.delete(product.id())
+    );
 
     match (update_result, delete_result) {
         (Ok(_), Err(ProductRepositoryError::ProductHasStock)) => {
@@ -541,10 +662,24 @@ async fn concurrent_variant_stock_increase_vs_product_delete() {
                 .expect("reload variant")
                 .expect("update-first: variant must exist");
             assert_eq!(stored.stock_quantity(), 5);
-            assert!(world.product_repository.find_by_id(product.id()).await.expect("reload product").is_some());
+            assert!(
+                world
+                    .product_repository
+                    .find_by_id(product.id())
+                    .await
+                    .expect("reload product")
+                    .is_some()
+            );
         }
         (Err(ProductVariantRepositoryError::NotFound), Ok(())) => {
-            assert!(world.product_repository.find_by_id(product.id()).await.expect("reload product").is_none());
+            assert!(
+                world
+                    .product_repository
+                    .find_by_id(product.id())
+                    .await
+                    .expect("reload product")
+                    .is_none()
+            );
         }
         (update, delete) => {
             panic!("illegal serialization: update={update:?} delete={delete:?}")
@@ -560,12 +695,20 @@ async fn concurrent_variant_stock_increase_vs_product_delete() {
 /// after the zeroing update committed.
 #[tokio::test]
 async fn concurrent_stock_decrease_to_zero_vs_product_delete() {
-    let pool = database::setup().await.expect("Failed to connect to test database");
+    let pool = database::setup()
+        .await
+        .expect("Failed to connect to test database");
 
     let mut world = StockWorld::new(pool);
     let (color, _) = world.create_select_attribute().await.expect("attribute");
-    let product_type_id = world.create_product_type_with_axis(color.id()).await.expect("product type");
-    let product = world.create_product(product_type_id, 5).await.expect("product");
+    let product_type_id = world
+        .create_product_type_with_axis(color.id())
+        .await
+        .expect("product type");
+    let product = world
+        .create_product(product_type_id, 5)
+        .await
+        .expect("product");
 
     let mut zeroed = product.clone();
     zeroed.change_stock_quantity(0).expect("valid stock");
@@ -573,15 +716,25 @@ async fn concurrent_stock_decrease_to_zero_vs_product_delete() {
     let update_repo = world.product_repository.clone();
     let delete_repo = world.product_repository.clone();
 
-    let (update_result, delete_result) = tokio::join!(update_repo.update(zeroed, &[]), delete_repo.delete(product.id()));
+    let (update_result, delete_result) = tokio::join!(
+        update_repo.update(zeroed, &[]),
+        delete_repo.delete(product.id())
+    );
 
     update_result.expect("zeroing update must succeed in either serialization");
 
-    let stored = world.product_repository.find_by_id(product.id()).await.expect("reload product");
+    let stored = world
+        .product_repository
+        .find_by_id(product.id())
+        .await
+        .expect("reload product");
 
     match delete_result {
         Ok(()) => {
-            assert!(stored.is_none(), "delete after zeroing: product must be gone");
+            assert!(
+                stored.is_none(),
+                "delete after zeroing: product must be gone"
+            );
         }
         Err(ProductRepositoryError::ProductHasStock) => {
             let stored = stored.expect("delete rejected: product must exist");
@@ -600,12 +753,20 @@ async fn concurrent_stock_decrease_to_zero_vs_product_delete() {
 /// finds the product gone). No orphan variant can remain.
 #[tokio::test]
 async fn concurrent_variant_creation_vs_product_delete() {
-    let pool = database::setup().await.expect("Failed to connect to test database");
+    let pool = database::setup()
+        .await
+        .expect("Failed to connect to test database");
 
     let mut world = StockWorld::new(pool);
     let (color, options) = world.create_select_attribute().await.expect("attribute");
-    let product_type_id = world.create_product_type_with_axis(color.id()).await.expect("product type");
-    let product = world.create_product(product_type_id, 0).await.expect("product");
+    let product_type_id = world
+        .create_product_type_with_axis(color.id())
+        .await
+        .expect("product type");
+    let product = world
+        .create_product(product_type_id, 0)
+        .await
+        .expect("product");
 
     let variant = ProductVariant::create(
         ProductVariantId::new(),
@@ -636,12 +797,18 @@ async fn concurrent_variant_creation_vs_product_delete() {
     // NotFound. No other outcome is legal.
     delete_result.expect("zero-stock product deletion must succeed in either serialization");
     assert!(
-        insert_result.is_ok() || matches!(insert_result, Err(ProductVariantRepositoryError::NotFound)),
+        insert_result.is_ok()
+            || matches!(insert_result, Err(ProductVariantRepositoryError::NotFound)),
         "creation must succeed-and-cascade or fail NotFound, got {insert_result:?}"
     );
 
     assert!(
-        world.product_repository.find_by_id(product.id()).await.expect("reload product").is_none(),
+        world
+            .product_repository
+            .find_by_id(product.id())
+            .await
+            .expect("reload product")
+            .is_none(),
         "product must be gone in either serialization"
     );
 
@@ -651,13 +818,18 @@ async fn concurrent_variant_creation_vs_product_delete() {
         .await
         .expect("list variants after race");
 
-    assert!(remaining.is_empty(), "no orphan variant may remain, got {remaining:?}");
-    assert!(world
-        .variant_repository()
-        .find_by_id(product.id(), variant.id())
-        .await
-        .expect("reload variant")
-        .is_none());
+    assert!(
+        remaining.is_empty(),
+        "no orphan variant may remain, got {remaining:?}"
+    );
+    assert!(
+        world
+            .variant_repository()
+            .find_by_id(product.id(), variant.id())
+            .await
+            .expect("reload variant")
+            .is_none()
+    );
 
     world.cleanup().await.expect("cleanup");
 }
