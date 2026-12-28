@@ -196,20 +196,52 @@ impl ProductVariantRepository for PostgresProductVariantRepository {
         let mut conn = self.pool.get().await.map_err(map_pool_error)?;
 
         let variant_id = variant.id();
+        let product_id = variant.product_id();
         let now = Utc::now();
 
         let result = conn
             .transaction::<_, TransactionError, _>(async |conn| {
-                // Optimistic locking on the variant row, mirroring
-                // the product/product-type aggregates. The
-                // combination is immutable and never written here.
-                let updated_at =
-                    std::cmp::max(now, variant.updated_at() + Duration::microseconds(1));
+                // Lock order (Phase D protocol): product row first,
+                // then the variant row. This serializes stock/price
+                // updates against variant deletion (which takes the
+                // same locks in the same order), so a stock update
+                // can never slip between deletion's stock check and
+                // its DELETE. The variant state is re-read under
+                // the locks; the optimistic updated_at comparison
+                // below still guards against stale copies.
+                let _ = products::table
+                    .find(product_id.value())
+                    .for_update()
+                    .select(products::id)
+                    .first::<Uuid>(conn)
+                    .await
+                    .optional()?
+                    .ok_or(ProductVariantRepositoryError::NotFound)?;
+
+                let stored = product_variants::table
+                    .find(variant_id.value())
+                    .filter(product_variants::product_id.eq(product_id.value()))
+                    .for_update()
+                    .select(ProductVariantRow::as_select())
+                    .first::<ProductVariantRow>(conn)
+                    .await
+                    .optional()?
+                    .ok_or(ProductVariantRepositoryError::NotFound)?;
+
+                // Compare at PostgreSQL's microsecond precision:
+                // an aggregate that was not reloaded from the
+                // database may carry nanosecond timestamps.
+                if stored.updated_at.timestamp_micros() != variant.updated_at().timestamp_micros() {
+                    return Err(ProductVariantRepositoryError::Conflict.into());
+                }
+
+                let updated_at = std::cmp::max(now, stored.updated_at + Duration::microseconds(1));
 
                 let affected = diesel::update(
                     product_variants::table
                         .find(variant_id.value())
-                        .filter(product_variants::updated_at.eq(variant.updated_at())),
+                        .filter(product_variants::product_id.eq(product_id.value()))
+                        .filter(product_variants::updated_at.eq(stored.updated_at)),
                 )
                 .set((
                     product_variants::sku.eq(variant.sku()),
@@ -221,20 +253,7 @@ impl ProductVariantRepository for PostgresProductVariantRepository {
                 .await?;
 
                 if affected == 0 {
-                    let stored_product_id = product_variants::table
-                        .find(variant_id.value())
-                        .select(product_variants::product_id)
-                        .first::<Uuid>(conn)
-                        .await
-                        .optional()?;
-
-                    return Err(match stored_product_id {
-                        Some(stored) if stored == variant.product_id().value() => {
-                            ProductVariantRepositoryError::Conflict
-                        }
-                        _ => ProductVariantRepositoryError::NotFound,
-                    }
-                    .into());
+                    return Err(ProductVariantRepositoryError::Conflict.into());
                 }
 
                 load_variant(conn, variant_id.value()).await
@@ -253,9 +272,15 @@ impl ProductVariantRepository for PostgresProductVariantRepository {
 
         let result = conn
             .transaction::<_, TransactionError, _>(async |conn| {
-                // The product row lock serializes deletion (incl.
-                // the last-variant Simple transition) against
-                // product updates and first-variant creation.
+                // Lock order (Phase D protocol): product row first,
+                // then the variant row — the same order variant
+                // updates take. The stock check happens here, inside
+                // the transaction and after both locks, re-reading
+                // the current stock: a concurrent stock update
+                // either committed before this read (and is seen) or
+                // waits for the product lock (and then finds the
+                // variant gone). Deleting the last variant returns
+                // the product to Simple; no stock is transferred.
                 let _ = products::table
                     .find(product_id.value())
                     .for_update()
@@ -265,17 +290,27 @@ impl ProductVariantRepository for PostgresProductVariantRepository {
                     .optional()?
                     .ok_or(ProductVariantRepositoryError::NotFound)?;
 
-                let affected = diesel::delete(
+                let stock_quantity = product_variants::table
+                    .find(variant_id.value())
+                    .filter(product_variants::product_id.eq(product_id.value()))
+                    .for_update()
+                    .select(product_variants::stock_quantity)
+                    .first::<i64>(conn)
+                    .await
+                    .optional()?
+                    .ok_or(ProductVariantRepositoryError::NotFound)?;
+
+                if stock_quantity > 0 {
+                    return Err(ProductVariantRepositoryError::VariantHasStock.into());
+                }
+
+                diesel::delete(
                     product_variants::table
                         .find(variant_id.value())
                         .filter(product_variants::product_id.eq(product_id.value())),
                 )
                 .execute(conn)
                 .await?;
-
-                if affected == 0 {
-                    return Err(ProductVariantRepositoryError::NotFound.into());
-                }
 
                 Ok(())
             })

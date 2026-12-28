@@ -17,6 +17,9 @@ pub enum DeleteProductVariantError {
     #[error("Product variant not found")]
     VariantNotFound,
 
+    #[error("Variant has stock and cannot be deleted")]
+    VariantHasStock,
+
     #[error("Unexpected error while deleting the product variant")]
     Repository(#[source] ProductVariantRepositoryError),
 }
@@ -46,6 +49,9 @@ impl DeleteProductVariant {
             .map_err(|error| match error {
                 ProductVariantRepositoryError::NotFound => {
                     DeleteProductVariantError::VariantNotFound
+                }
+                ProductVariantRepositoryError::VariantHasStock => {
+                    DeleteProductVariantError::VariantHasStock
                 }
                 other => DeleteProductVariantError::Repository(other),
             })
