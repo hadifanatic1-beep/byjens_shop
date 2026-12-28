@@ -525,9 +525,11 @@ async fn should_allow_variant_update_and_delete_for_archived_type() {
         .await
         .expect("archive type");
 
-    // Updates stay allowed for an Archived type.
+    // Updates stay allowed for an Archived type. Stock is zeroed
+    // first so the delete below satisfies the stock policy.
     let mut updated = variant.clone();
     updated.change_price(777).expect("valid price");
+    updated.change_stock_quantity(0).expect("valid stock");
 
     repository
         .update(updated)

@@ -23,6 +23,9 @@ pub enum ProductVariantRepositoryError {
     #[error("A variant with this SKU already exists")]
     DuplicateSku,
 
+    #[error("Variant has stock and cannot be deleted")]
+    VariantHasStock,
+
     #[error("Product type is not active")]
     ProductTypeNotActive,
 
