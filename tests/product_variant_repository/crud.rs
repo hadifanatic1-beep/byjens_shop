@@ -520,3 +520,105 @@ async fn should_cascade_variants_on_product_delete() {
 
     world.cleanup().await.expect("cleanup");
 }
+
+#[tokio::test]
+async fn should_reject_delete_when_variant_has_positive_stock() {
+    let pool = database::setup()
+        .await
+        .expect("Failed to connect to test database");
+
+    let mut world = VariantWorld::new(pool);
+    let (color, options) = world.create_select_attribute().await.expect("attribute");
+    let product_type = world
+        .create_product_type(&[color.id()], &[], true)
+        .await
+        .expect("product type");
+    let product = world
+        .create_product(product_type.id(), None)
+        .await
+        .expect("product");
+
+    let repository = world.variant_repository();
+
+    let variant = VariantWorld::variant(product.id(), vec![(color.id(), options[0])], None, 100, 3)
+        .expect("variant");
+
+    repository
+        .insert(variant.clone(), Arc::clone(&world.type_catalog))
+        .await
+        .expect("insert variant");
+
+    let result = repository.delete(product.id(), variant.id()).await;
+
+    assert!(
+        matches!(result, Err(ProductVariantRepositoryError::VariantHasStock)),
+        "expected VariantHasStock, got {result:?}"
+    );
+
+    // The variant is untouched by the rejected deletion.
+    let stored = repository
+        .find_by_id(product.id(), variant.id())
+        .await
+        .expect("find variant")
+        .expect("variant should still exist");
+
+    assert_eq!(stored.stock_quantity(), 3);
+
+    world.cleanup().await.expect("cleanup");
+}
+
+#[tokio::test]
+async fn should_allow_delete_after_stock_is_zeroed() {
+    let pool = database::setup()
+        .await
+        .expect("Failed to connect to test database");
+
+    let mut world = VariantWorld::new(pool);
+    let (color, options) = world.create_select_attribute().await.expect("attribute");
+    let product_type = world
+        .create_product_type(&[color.id()], &[], true)
+        .await
+        .expect("product type");
+    let product = world
+        .create_product(product_type.id(), None)
+        .await
+        .expect("product");
+
+    let repository = world.variant_repository();
+
+    let variant = VariantWorld::variant(product.id(), vec![(color.id(), options[0])], None, 100, 3)
+        .expect("variant");
+
+    repository
+        .insert(variant.clone(), Arc::clone(&world.type_catalog))
+        .await
+        .expect("insert variant");
+
+    // Zero the stock through the normal update path, then delete.
+    let mut zeroed = variant.clone();
+    zeroed.change_stock_quantity(0).expect("valid stock");
+
+    repository.update(zeroed).await.expect("zero the stock");
+
+    repository
+        .delete(product.id(), variant.id())
+        .await
+        .expect("delete with zero stock");
+
+    assert!(
+        repository
+            .find_by_id(product.id(), variant.id())
+            .await
+            .expect("find after delete")
+            .is_none()
+    );
+    assert!(
+        !repository
+            .has_variants(product.id())
+            .await
+            .expect("has variants after delete"),
+        "deleting the last (zero-stock) variant returns the product to Simple"
+    );
+
+    world.cleanup().await.expect("cleanup");
+}

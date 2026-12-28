@@ -300,7 +300,9 @@ async fn concurrent_last_delete_vs_price_update() {
     let original_price = product.price_minor();
 
     let variant_repo = world.variant_repository();
-    let variant = VariantWorld::variant(product.id(), vec![(color.id(), options[0])], None, 100, 1)
+    // Zero stock: deletion is allowed under the stock policy, so
+    // this race is purely delete-vs-price-update serialization.
+    let variant = VariantWorld::variant(product.id(), vec![(color.id(), options[0])], None, 100, 0)
         .expect("variant");
     let variant_id = variant.id();
 
@@ -595,7 +597,7 @@ async fn concurrent_delete_and_create_another_variant() {
 
     let repository = world.variant_repository();
     let existing =
-        VariantWorld::variant(product.id(), vec![(color.id(), options[0])], None, 100, 1)
+        VariantWorld::variant(product.id(), vec![(color.id(), options[0])], None, 100, 0)
             .expect("existing variant");
 
     repository
@@ -688,6 +690,238 @@ async fn concurrent_attach_axis_vs_first_create() {
             ),
             "create after attach must fail VariantAxesChanged, got {create_result:?}"
         );
+    }
+
+    world.cleanup().await.expect("cleanup");
+}
+
+/// Stock increase (0 -> 5) racing deletion: exactly one legal
+/// serialization. Update-first means deletion sees stock 5 under
+/// the locks and is rejected; delete-first means the update then
+/// finds the variant gone. The stock invariant is never bypassed.
+#[tokio::test]
+async fn concurrent_stock_increase_vs_delete() {
+    let pool = database::setup()
+        .await
+        .expect("Failed to connect to test database");
+
+    let mut world = VariantWorld::new(pool);
+    let (color, options) = world.create_select_attribute().await.expect("attribute");
+    let product_type = world
+        .create_product_type(&[color.id()], &[], true)
+        .await
+        .expect("product type");
+    let product = world
+        .create_product(product_type.id(), None)
+        .await
+        .expect("product");
+
+    let repository = world.variant_repository();
+
+    let variant = VariantWorld::variant(product.id(), vec![(color.id(), options[0])], None, 100, 0)
+        .expect("variant");
+
+    repository
+        .insert(variant.clone(), Arc::clone(&world.type_catalog))
+        .await
+        .expect("insert variant");
+
+    let mut increased = variant.clone();
+    increased.change_stock_quantity(5).expect("valid stock");
+
+    let update_repo = world.variant_repository();
+    let delete_repo = world.variant_repository();
+
+    let (update_result, delete_result) = tokio::join!(
+        update_repo.update(increased),
+        delete_repo.delete(product.id(), variant.id()),
+    );
+
+    let stored = repository
+        .find_by_id(product.id(), variant.id())
+        .await
+        .expect("find variant after race");
+
+    match (update_result, delete_result) {
+        (Ok(_), Err(ProductVariantRepositoryError::VariantHasStock)) => {
+            let stored = stored.expect("update-first: variant must exist");
+            assert_eq!(stored.stock_quantity(), 5);
+        }
+        (Err(ProductVariantRepositoryError::NotFound), Ok(())) => {
+            assert!(stored.is_none(), "delete-first: variant must be gone");
+        }
+        (update, delete) => {
+            panic!("illegal serialization: update={update:?} delete={delete:?} stored={stored:?}")
+        }
+    }
+
+    world.cleanup().await.expect("cleanup");
+}
+
+/// Stock decrease to zero (5 -> 0) racing deletion: the update
+/// always lands (deletion can only reject, never commit first
+/// while stock is positive); deletion succeeds only if it locks
+/// after the zeroing update committed.
+#[tokio::test]
+async fn concurrent_stock_decrease_to_zero_vs_delete() {
+    let pool = database::setup()
+        .await
+        .expect("Failed to connect to test database");
+
+    let mut world = VariantWorld::new(pool);
+    let (color, options) = world.create_select_attribute().await.expect("attribute");
+    let product_type = world
+        .create_product_type(&[color.id()], &[], true)
+        .await
+        .expect("product type");
+    let product = world
+        .create_product(product_type.id(), None)
+        .await
+        .expect("product");
+
+    let repository = world.variant_repository();
+
+    let variant = VariantWorld::variant(product.id(), vec![(color.id(), options[0])], None, 100, 5)
+        .expect("variant");
+
+    repository
+        .insert(variant.clone(), Arc::clone(&world.type_catalog))
+        .await
+        .expect("insert variant");
+
+    let mut zeroed = variant.clone();
+    zeroed.change_stock_quantity(0).expect("valid stock");
+
+    let update_repo = world.variant_repository();
+    let delete_repo = world.variant_repository();
+
+    let (update_result, delete_result) = tokio::join!(
+        update_repo.update(zeroed),
+        delete_repo.delete(product.id(), variant.id()),
+    );
+
+    update_result.expect("zeroing update must succeed in either serialization");
+
+    let stored = repository
+        .find_by_id(product.id(), variant.id())
+        .await
+        .expect("find variant after race");
+
+    match delete_result {
+        Ok(()) => {
+            assert!(
+                stored.is_none(),
+                "delete after zeroing: variant must be gone"
+            );
+        }
+        Err(ProductVariantRepositoryError::VariantHasStock) => {
+            let stored = stored.expect("delete rejected: variant must exist");
+            assert_eq!(stored.stock_quantity(), 0, "zeroing update must be visible");
+        }
+        Err(error) => panic!("unexpected delete error: {error:?}"),
+    }
+
+    world.cleanup().await.expect("cleanup");
+}
+
+/// Two stock updates (to 0 and to 9) racing each other and a
+/// deletion, all from the same loaded version: exactly one update
+/// wins (the loser conflicts or finds the variant deleted), and
+/// deletion succeeds only when the zeroing update won and
+/// committed first. No update is lost silently and the stock
+/// invariant holds in every serialization.
+#[tokio::test]
+async fn concurrent_stock_updates_and_delete_preserve_invariant() {
+    let pool = database::setup()
+        .await
+        .expect("Failed to connect to test database");
+
+    let mut world = VariantWorld::new(pool);
+    let (color, options) = world.create_select_attribute().await.expect("attribute");
+    let product_type = world
+        .create_product_type(&[color.id()], &[], true)
+        .await
+        .expect("product type");
+    let product = world
+        .create_product(product_type.id(), None)
+        .await
+        .expect("product");
+
+    let repository = world.variant_repository();
+
+    let variant = VariantWorld::variant(product.id(), vec![(color.id(), options[0])], None, 100, 5)
+        .expect("variant");
+
+    repository
+        .insert(variant.clone(), Arc::clone(&world.type_catalog))
+        .await
+        .expect("insert variant");
+
+    let mut zeroed = variant.clone();
+    zeroed.change_stock_quantity(0).expect("valid stock");
+
+    let mut increased = variant.clone();
+    increased.change_stock_quantity(9).expect("valid stock");
+
+    let zero_repo = world.variant_repository();
+    let increase_repo = world.variant_repository();
+    let delete_repo = world.variant_repository();
+
+    let (zero_result, increase_result, delete_result) = tokio::join!(
+        zero_repo.update(zeroed),
+        increase_repo.update(increased),
+        delete_repo.delete(product.id(), variant.id()),
+    );
+
+    // Exactly one of the two stock updates wins.
+    let zero_won = zero_result.is_ok();
+    let increase_won = increase_result.is_ok();
+    assert!(
+        zero_won ^ increase_won,
+        "exactly one stock update must win (zero={zero_result:?} increase={increase_result:?})"
+    );
+
+    // The loser either conflicts (variant still there, version moved)
+    // or finds it deleted (only possible when the zeroing update won
+    // and deletion committed before the loser locked).
+    let loser = if zero_won {
+        &increase_result
+    } else {
+        &zero_result
+    };
+    assert!(
+        matches!(
+            loser,
+            Err(ProductVariantRepositoryError::Conflict)
+                | Err(ProductVariantRepositoryError::NotFound)
+        ),
+        "losing update must conflict or find the variant deleted, got {loser:?}"
+    );
+
+    let winner_stock = if zero_won { 0 } else { 9 };
+
+    let stored = repository
+        .find_by_id(product.id(), variant.id())
+        .await
+        .expect("find variant after race");
+
+    match delete_result {
+        Ok(()) => {
+            assert!(stored.is_none(), "successful delete: variant must be gone");
+            assert!(
+                zero_won,
+                "delete may only succeed after the zeroing update won"
+            );
+        }
+        Err(ProductVariantRepositoryError::VariantHasStock) => {
+            let stored = stored.expect("rejected delete: variant must exist");
+            assert_eq!(
+                stored.stock_quantity(),
+                winner_stock,
+                "stored stock must equal the winning update"
+            );
+        }
+        Err(error) => panic!("unexpected delete error: {error:?}"),
     }
 
     world.cleanup().await.expect("cleanup");

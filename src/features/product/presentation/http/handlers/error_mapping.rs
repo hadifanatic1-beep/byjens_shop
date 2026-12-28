@@ -475,6 +475,11 @@ impl From<DeleteProductVariantError> for ApiError {
                 Self::not_found("VARIANT_NOT_FOUND", VARIANT_NOT_FOUND_DETAIL)
             }
 
+            DeleteProductVariantError::VariantHasStock => Self::unprocessable_entity(
+                "VARIANT_HAS_STOCK",
+                "Variant has stock; reduce its stock to zero before deleting it",
+            ),
+
             DeleteProductVariantError::Repository(source) => {
                 Self::internal_server_error().with_internal_detail(source.to_string())
             }
