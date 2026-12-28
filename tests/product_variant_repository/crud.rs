@@ -503,6 +503,14 @@ async fn should_cascade_variants_on_product_delete() {
         .await
         .expect("insert variant");
 
+    // Zero the variant stock first: product deletion is guarded
+    // against positive stock, and the cascade below is what this
+    // test exercises.
+    let mut zeroed = variant.clone();
+    zeroed.change_stock_quantity(0).expect("valid stock");
+
+    repository.update(zeroed).await.expect("zero variant stock");
+
     world
         .product_repository
         .delete(product.id())
