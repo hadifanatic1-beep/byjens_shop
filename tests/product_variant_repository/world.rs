@@ -264,11 +264,19 @@ impl VariantWorld {
     }
 
     pub async fn cleanup(self) -> TestResult<()> {
-        for product_id in &self.created_product_ids {
-            let _ = self.product_repository.delete(*product_id).await;
-        }
-
+        // Raw deletes bypass the product stock guard on purpose:
+        // cleanup must remove fixtures regardless of the stock a
+        // test deliberately left behind. The CASCADE foreign keys
+        // remove variants, their options, attribute values,
+        // category links, and images.
         let mut connection = self.pool.get().await?;
+
+        for product_id in &self.created_product_ids {
+            sql_query("DELETE FROM products WHERE id = $1")
+                .bind::<sql_types::Uuid, _>(product_id.value())
+                .execute(&mut connection)
+                .await?;
+        }
 
         for product_type_id in &self.created_product_type_ids {
             sql_query("DELETE FROM product_types WHERE id = $1")

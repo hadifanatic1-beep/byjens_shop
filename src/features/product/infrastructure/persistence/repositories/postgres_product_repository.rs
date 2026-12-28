@@ -351,19 +351,52 @@ impl ProductRepository for PostgresProductRepository {
     async fn delete(&self, id: ProductId) -> Result<(), ProductRepositoryError> {
         let mut conn = self.pool.get().await.map_err(map_pool_error)?;
 
-        // Product attribute values and category memberships are removed
-        // by ON DELETE CASCADE foreign keys, so a single statement is
-        // enough here.
-        let affected = diesel::delete(products::table.find(id.value()))
-            .execute(&mut conn)
-            .await
-            .map_err(map_diesel_error)?;
+        let result = conn
+            .transaction::<_, TransactionError, _>(async |conn| {
+                // Stock guard under the established lock order:
+                // product row first, then variant rows — the same
+                // order variant updates/deletes take. Current stock
+                // is re-read under the locks, so a concurrent stock
+                // update either committed before this read (and is
+                // seen) or waits for the product lock. The product
+                // row is deleted (cascading variants, attribute
+                // values, category memberships, and images) only
+                // when every stock is zero.
+                let stored_stock_quantity = products::table
+                    .find(id.value())
+                    .for_update()
+                    .select(products::stock_quantity)
+                    .first::<i64>(conn)
+                    .await
+                    .optional()?
+                    .ok_or(ProductRepositoryError::NotFound)?;
 
-        if affected == 0 {
-            return Err(ProductRepositoryError::NotFound);
-        }
+                let variant_stock_quantities = product_variants::table
+                    .filter(product_variants::product_id.eq(id.value()))
+                    .for_update()
+                    .select(product_variants::stock_quantity)
+                    .load::<i64>(conn)
+                    .await?;
 
-        Ok(())
+                // Defensive: reject on product-level stock even for
+                // a Variable product (legacy rows may carry stranded
+                // product stock), or on any positive variant stock.
+                let has_stock = stored_stock_quantity > 0
+                    || variant_stock_quantities.iter().any(|stock| *stock > 0);
+
+                if has_stock {
+                    return Err(ProductRepositoryError::ProductHasStock.into());
+                }
+
+                diesel::delete(products::table.find(id.value()))
+                    .execute(conn)
+                    .await?;
+
+                Ok(())
+            })
+            .await;
+
+        result.map_err(map_transaction_error)
     }
 
     async fn list(

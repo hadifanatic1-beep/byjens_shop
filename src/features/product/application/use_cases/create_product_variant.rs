@@ -51,6 +51,9 @@ pub enum CreateProductVariantError {
     #[error("Product still has product-level values for variant axis attributes")]
     ProductHasAxisValues,
 
+    #[error("Product has stock; reduce its stock to zero before creating the first variant")]
+    ProductHasStock,
+
     #[error("Variant axes changed while the variant was being created")]
     VariantAxesChanged,
 
@@ -228,6 +231,9 @@ impl CreateProductVariant {
                 }
                 ProductVariantRepositoryError::ProductHasAxisValues => {
                     CreateProductVariantError::ProductHasAxisValues
+                }
+                ProductVariantRepositoryError::ProductHasStock => {
+                    CreateProductVariantError::ProductHasStock
                 }
                 ProductVariantRepositoryError::VariantAxesChanged => {
                     CreateProductVariantError::VariantAxesChanged
