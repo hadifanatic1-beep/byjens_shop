@@ -833,3 +833,67 @@ async fn concurrent_variant_creation_vs_product_delete() {
 
     world.cleanup().await.expect("cleanup");
 }
+
+#[tokio::test]
+async fn should_reject_delete_of_variable_product_with_positive_product_level_stock() {
+    let pool = database::setup()
+        .await
+        .expect("Failed to connect to test database");
+
+    let mut world = StockWorld::new(pool);
+    let (color, options) = world.create_select_attribute().await.expect("attribute");
+    let product_type_id = world
+        .create_product_type_with_axis(color.id())
+        .await
+        .expect("product type");
+    let product = world
+        .create_product(product_type_id, 0)
+        .await
+        .expect("product");
+    let variant = world
+        .add_variant(product.id(), color.id(), options[0], 0)
+        .await
+        .expect("variant");
+
+    // Simulate a legacy row stranded before the first-variant stock
+    // guard existed: a Variable product still carrying positive
+    // product-level stock. Deletion must reject defensively instead
+    // of silently discarding that stock via the cascade.
+    {
+        let mut connection = world.pool.get().await.expect("connection");
+
+        sql_query("UPDATE products SET stock_quantity = 5 WHERE id = $1")
+            .bind::<sql_types::Uuid, _>(product.id().value())
+            .execute(&mut connection)
+            .await
+            .expect("set legacy product stock");
+    }
+
+    let result = world.product_repository.delete(product.id()).await;
+
+    assert!(
+        matches!(result, Err(ProductRepositoryError::ProductHasStock)),
+        "expected ProductHasStock, got {result:?}"
+    );
+
+    assert!(
+        world
+            .product_repository
+            .find_by_id(product.id())
+            .await
+            .expect("reload product")
+            .is_some(),
+        "rejected deletion must leave the product untouched"
+    );
+
+    let stored_variant = world
+        .variant_repository()
+        .find_by_id(product.id(), variant.id())
+        .await
+        .expect("reload variant")
+        .expect("variant should still exist");
+
+    assert_eq!(stored_variant.stock_quantity(), 0);
+
+    world.cleanup().await.expect("cleanup");
+}

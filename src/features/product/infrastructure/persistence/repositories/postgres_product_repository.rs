@@ -378,11 +378,11 @@ impl ProductRepository for PostgresProductRepository {
                     .load::<i64>(conn)
                     .await?;
 
-                let has_stock = if variant_stock_quantities.is_empty() {
-                    stored_stock_quantity > 0
-                } else {
-                    variant_stock_quantities.iter().any(|stock| *stock > 0)
-                };
+                // Defensive: reject on product-level stock even for
+                // a Variable product (legacy rows may carry stranded
+                // product stock), or on any positive variant stock.
+                let has_stock = stored_stock_quantity > 0
+                    || variant_stock_quantities.iter().any(|stock| *stock > 0);
 
                 if has_stock {
                     return Err(ProductRepositoryError::ProductHasStock.into());

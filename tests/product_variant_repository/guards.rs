@@ -599,3 +599,117 @@ async fn should_reject_option_from_another_attribute_at_database_level() {
 
     world.cleanup().await.expect("cleanup");
 }
+
+#[tokio::test]
+async fn should_reject_first_variant_when_product_has_positive_stock() {
+    let pool = database::setup()
+        .await
+        .expect("Failed to connect to test database");
+
+    let mut world = VariantWorld::new(pool);
+    let (color, options) = world.create_select_attribute().await.expect("attribute");
+    let product_type = world
+        .create_product_type(&[color.id()], &[], true)
+        .await
+        .expect("product type");
+    let product = world
+        .create_product(product_type.id(), None)
+        .await
+        .expect("product");
+
+    let mut stocked = product.clone();
+    stocked.change_stock_quantity(5).expect("valid stock");
+
+    world
+        .product_repository
+        .update(stocked, &[])
+        .await
+        .expect("set product stock");
+
+    let repository = world.variant_repository();
+    let variant = VariantWorld::variant(product.id(), vec![(color.id(), options[0])], None, 100, 0)
+        .expect("variant");
+
+    let result = repository
+        .insert(variant, Arc::clone(&world.type_catalog))
+        .await;
+
+    assert!(
+        matches!(result, Err(ProductVariantRepositoryError::ProductHasStock)),
+        "expected ProductHasStock, got {result:?}"
+    );
+
+    assert!(
+        !repository
+            .has_variants(product.id())
+            .await
+            .expect("has variants after rejected insert"),
+        "rejected first variant must leave the product Simple"
+    );
+
+    let stored = world
+        .product_repository
+        .find_by_id(product.id())
+        .await
+        .expect("reload product")
+        .expect("product should still exist");
+
+    assert_eq!(stored.stock_quantity(), 5);
+
+    world.cleanup().await.expect("cleanup");
+}
+
+#[tokio::test]
+async fn should_allow_first_variant_when_product_stock_is_zero() {
+    let pool = database::setup()
+        .await
+        .expect("Failed to connect to test database");
+
+    let mut world = VariantWorld::new(pool);
+    let (color, options) = world.create_select_attribute().await.expect("attribute");
+    let product_type = world
+        .create_product_type(&[color.id()], &[], true)
+        .await
+        .expect("product type");
+    let product = world
+        .create_product(product_type.id(), None)
+        .await
+        .expect("product");
+
+    let mut stocked = product.clone();
+    stocked.change_stock_quantity(5).expect("valid stock");
+
+    let stocked = world
+        .product_repository
+        .update(stocked, &[])
+        .await
+        .expect("set product stock");
+
+    let mut zeroed = stocked;
+    zeroed.change_stock_quantity(0).expect("valid stock");
+
+    world
+        .product_repository
+        .update(zeroed, &[])
+        .await
+        .expect("zero product stock");
+
+    let repository = world.variant_repository();
+    let variant = VariantWorld::variant(product.id(), vec![(color.id(), options[0])], None, 100, 0)
+        .expect("variant");
+
+    repository
+        .insert(variant, Arc::clone(&world.type_catalog))
+        .await
+        .expect("first variant allowed at zero product stock");
+
+    assert!(
+        repository
+            .has_variants(product.id())
+            .await
+            .expect("has variants after insert"),
+        "product should be Variable after the first variant"
+    );
+
+    world.cleanup().await.expect("cleanup");
+}

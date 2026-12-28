@@ -365,6 +365,11 @@ impl From<CreateProductVariantError> for ApiError {
                 "Product still has product-level values for variant axis attributes",
             ),
 
+            CreateProductVariantError::ProductHasStock => Self::unprocessable_entity(
+                "PRODUCT_HAS_STOCK",
+                "Product has stock; reduce its stock to zero before creating the first variant",
+            ),
+
             CreateProductVariantError::VariantAxesChanged => Self::unprocessable_entity(
                 "VARIANT_AXES_CHANGED",
                 "Variant axes changed while the variant was being created",

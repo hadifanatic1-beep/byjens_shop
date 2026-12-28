@@ -26,6 +26,9 @@ pub enum ProductVariantRepositoryError {
     #[error("Variant has stock and cannot be deleted")]
     VariantHasStock,
 
+    #[error("Product has stock and cannot become variable")]
+    ProductHasStock,
+
     #[error("Product type is not active")]
     ProductTypeNotActive,
 
