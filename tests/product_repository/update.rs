@@ -225,10 +225,11 @@ async fn should_return_conflict_when_product_was_modified_since_it_was_loaded() 
         .change_title_en("First Update")
         .expect("Invalid English title");
 
-    product_repository
+    let (_, has_variants) = product_repository
         .update(first, &[])
         .await
         .expect("First update should succeed");
+    assert!(!has_variants, "fixture product has no variants");
 
     let result = product_repository.update(stale, &[]).await;
 

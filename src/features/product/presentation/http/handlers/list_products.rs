@@ -23,10 +23,7 @@ pub async fn list_products(
         search: query.search,
     };
 
-    let mut result = state.list_products.execute(filter).await?;
-
-    result.items =
-        super::variant_enrichment::attach_variants_to_products(&state, result.items).await?;
+    let result = state.list_products.execute(filter).await?;
 
     let response = ApiResponse::new(ProductListResponse::from(result))
         .with_message("Products retrieved successfully")

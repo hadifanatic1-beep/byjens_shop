@@ -6,7 +6,7 @@ use thiserror::Error;
 
 use crate::features::product::{
     application::{
-        dtos::{ProductAttributeValueInput, ProductImageInput},
+        dtos::{ProductAttributeValueInput, ProductDetails, ProductImageInput},
         ports::{
             AttributeCatalog, ProductRepository, ProductRepositoryError, ProductTypeCatalog,
             ProductTypeCatalogError,
@@ -38,10 +38,18 @@ impl CreateProduct {
         }
     }
 
+    /// Creates the product and returns its details. The insert
+    /// commits before enrichment runs, so enrichment is
+    /// best-effort: on catalog failure the committed product is
+    /// returned with attribute display details omitted rather
+    /// than failing a committed write. The mode needs no such
+    /// degradation decision: a freshly created product cannot
+    /// have variants yet, so Simple is authoritative here and
+    /// no variant load is attempted for the response.
     pub async fn execute(
         &self,
         command: CreateProductCommand,
-    ) -> Result<ProductId, CreateProductError> {
+    ) -> Result<ProductDetails, CreateProductError> {
         let snapshot = self
             .product_type_catalog
             .product_type_snapshot(command.product_type_id)
@@ -120,11 +128,12 @@ impl CreateProduct {
             product.add_attribute_value(value)?;
         }
 
-        let id = product.id();
+        self.repository.insert(product.clone()).await?;
 
-        self.repository.insert(product).await?;
-
-        Ok(id)
+        Ok(
+            ProductDetails::from_product_degraded(product, self.attribute_catalog.as_ref())
+                .await,
+        )
     }
 }
 
@@ -207,7 +216,7 @@ mod tests {
     use super::*;
     use crate::{
         features::product::application::{
-            MockAttributeCatalog, MockProductRepository, MockProductTypeCatalog,
+            MockAttributeCatalog, MockProductRepository, MockProductTypeCatalog, ProductMode,
             ports::{
                 AttributeCatalogError, AttributeValueRejection, ProductRepositoryError,
                 ProductTypeAttributeLink, ProductTypeSnapshot, ProductTypeStatus,
@@ -293,6 +302,11 @@ mod tests {
                 ))])
             });
 
+        attribute_catalog
+            .expect_attribute_details()
+            .times(1)
+            .returning(|_| Ok(Default::default()));
+
         repository.expect_insert().times(1).returning(|product| {
             assert_eq!(product.attribute_values().len(), 1);
             assert_eq!(
@@ -316,6 +330,61 @@ mod tests {
             .await;
 
         assert!(result.is_ok());
+    }
+
+    #[tokio::test]
+    async fn should_succeed_with_degraded_details_when_catalog_fails_after_insert() {
+        // The insert commits, then the catalog fails while
+        // resolving display details for the response. Creation
+        // must still succeed with the committed product, degraded
+        // attribute details, and an authoritative Simple mode (a
+        // new product cannot have variants yet).
+        let attribute_id = AttributeId::new();
+
+        let mut repository = MockProductRepository::new();
+        let mut attribute_catalog = MockAttributeCatalog::new();
+
+        attribute_catalog
+            .expect_validate_attribute_values()
+            .times(1)
+            .returning(|_| {
+                Ok(vec![Ok(ValidatedAttributeValue::FreeValue(
+                    "18 months warranty".to_owned(),
+                ))])
+            });
+
+        attribute_catalog
+            .expect_attribute_details()
+            .times(1)
+            .returning(|_| {
+                Err(AttributeCatalogError::Storage(
+                    "catalog unavailable".into(),
+                ))
+            });
+
+        repository.expect_insert().times(1).returning(|product| {
+            assert_eq!(product.attribute_values().len(), 1);
+            Ok(())
+        });
+
+        let use_case = CreateProduct::new(
+            Arc::new(repository),
+            Arc::new(attribute_catalog),
+            Arc::new(active_product_type_catalog(vec![attribute_id])),
+        );
+
+        let details = use_case
+            .execute(command(vec![ProductAttributeValueInput::with_value(
+                attribute_id,
+                "18 months warranty",
+            )]))
+            .await
+            .expect("committed insert must not fail on enrichment");
+
+        assert_eq!(details.title_en.as_str(), "Smartphone");
+        assert_eq!(details.mode, ProductMode::Simple);
+        assert!(details.attributes.is_empty());
+        assert!(details.variants.is_empty());
     }
 
     #[tokio::test]
@@ -373,6 +442,11 @@ mod tests {
                     Ok(ValidatedAttributeValue::OptionValue(option_id)),
                 ])
             });
+
+        attribute_catalog
+            .expect_attribute_details()
+            .times(1)
+            .returning(|_| Ok(Default::default()));
 
         repository
             .expect_insert()

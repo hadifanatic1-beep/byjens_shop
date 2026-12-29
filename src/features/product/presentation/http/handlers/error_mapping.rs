@@ -69,6 +69,10 @@ impl From<GetProductByIdError> for ApiError {
                 Self::internal_server_error().with_internal_detail(source.to_string())
             }
 
+            GetProductByIdError::VariantsUnavailable(source) => {
+                Self::internal_server_error().with_internal_detail(source.to_string())
+            }
+
             GetProductByIdError::Unexpected(source) => {
                 Self::internal_server_error().with_internal_detail(source.to_string())
             }
@@ -83,6 +87,10 @@ impl From<GetProductBySlugError> for ApiError {
                 Self::internal_server_error().with_internal_detail(source.to_string())
             }
 
+            GetProductBySlugError::VariantsUnavailable(source) => {
+                Self::internal_server_error().with_internal_detail(source.to_string())
+            }
+
             GetProductBySlugError::Unexpected(source) => {
                 Self::internal_server_error().with_internal_detail(source.to_string())
             }
@@ -94,6 +102,10 @@ impl From<ListProductsError> for ApiError {
     fn from(error: ListProductsError) -> Self {
         match error {
             ListProductsError::AttributeDetailsUnavailable(source) => {
+                Self::internal_server_error().with_internal_detail(source.to_string())
+            }
+
+            ListProductsError::VariantsUnavailable(source) => {
                 Self::internal_server_error().with_internal_detail(source.to_string())
             }
 
@@ -140,13 +152,10 @@ impl From<UpdateProductDetailsError> for ApiError {
 
             UpdateProductDetailsError::Domain(source) => source.into(),
 
-            UpdateProductDetailsError::AttributeDetailsUnavailable(source) => {
-                Self::internal_server_error().with_internal_detail(source.to_string())
-            }
-
             UpdateProductDetailsError::Unexpected(source) => {
                 Self::internal_server_error().with_internal_detail(source.to_string())
             }
+
         }
     }
 }
@@ -266,13 +275,10 @@ impl From<SetProductAttributeValueError> for ApiError {
 
             SetProductAttributeValueError::AttributeValue(source) => source.into(),
 
-            SetProductAttributeValueError::AttributeDetailsUnavailable(source) => {
-                Self::internal_server_error().with_internal_detail(source.to_string())
-            }
-
             SetProductAttributeValueError::Unexpected(source) => {
                 Self::internal_server_error().with_internal_detail(source.to_string())
             }
+
         }
     }
 }
@@ -301,10 +307,6 @@ impl From<RemoveProductAttributeValueError> for ApiError {
 
             RemoveProductAttributeValueError::Domain(source) => source.into(),
 
-            RemoveProductAttributeValueError::AttributeDetailsUnavailable(source) => {
-                Self::internal_server_error().with_internal_detail(source.to_string())
-            }
-
             RemoveProductAttributeValueError::RequiredAttributeCannotBeRemoved => {
                 Self::unprocessable_entity(
                     "PRODUCT_REQUIRED_ATTRIBUTE_CANNOT_BE_REMOVED",
@@ -319,6 +321,7 @@ impl From<RemoveProductAttributeValueError> for ApiError {
             RemoveProductAttributeValueError::Unexpected(source) => {
                 Self::internal_server_error().with_internal_detail(source.to_string())
             }
+
         }
     }
 }
@@ -445,8 +448,8 @@ impl From<AttributeValueRejection> for ApiError {
             ),
 
             AttributeValueRejection::InvalidValue => Self::unprocessable_entity(
-                "ATTRIBUTE_OPTION_NOT_FOUND",
-                "Attribute option was not found for this attribute",
+                "ATTRIBUTE_VALUE_INVALID",
+                "Invalid attribute value for this attribute",
             ),
         }
     }
@@ -507,6 +510,10 @@ impl From<GetProductVariantError> for ApiError {
             GetProductVariantError::Repository(source) => {
                 Self::internal_server_error().with_internal_detail(source.to_string())
             }
+
+            GetProductVariantError::AttributeDetailsUnavailable(source) => {
+                Self::internal_server_error().with_internal_detail(source.to_string())
+            }
         }
     }
 }
@@ -514,5 +521,54 @@ impl From<GetProductVariantError> for ApiError {
 impl From<ListProductVariantsError> for ApiError {
     fn from(error: ListProductVariantsError) -> Self {
         Self::internal_server_error().with_internal_detail(error.to_string())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use axum::{http::StatusCode, response::IntoResponse};
+
+    use super::*;
+
+    async fn assert_problem(error: ApiError, status: StatusCode, code: &str) {
+        let response = error.into_response();
+        assert_eq!(response.status(), status);
+
+        let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .expect("error body reads");
+        let body: serde_json::Value = serde_json::from_slice(&bytes).expect("error body is JSON");
+
+        assert_eq!(body["code"], code);
+    }
+
+    #[tokio::test]
+    async fn catalog_invalid_value_maps_to_attribute_value_invalid() {
+        assert_problem(
+            AttributeValueRejection::InvalidValue.into(),
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "ATTRIBUTE_VALUE_INVALID",
+        )
+        .await;
+    }
+
+    #[tokio::test]
+    async fn product_attribute_invalid_value_maps_to_attribute_value_invalid() {
+        assert_problem(
+            ProductAttributeValueValidationError::InvalidValue.into(),
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "ATTRIBUTE_VALUE_INVALID",
+        )
+        .await;
+    }
+
+    #[tokio::test]
+    async fn missing_option_still_maps_to_attribute_option_not_found() {
+        assert_problem(
+            AttributeValueRejection::AttributeOptionNotFound.into(),
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "ATTRIBUTE_OPTION_NOT_FOUND",
+        )
+        .await;
     }
 }

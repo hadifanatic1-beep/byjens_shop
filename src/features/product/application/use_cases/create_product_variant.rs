@@ -5,10 +5,14 @@ use thiserror::Error;
 
 use crate::{
     features::product::{
-        application::ports::{
-            AttributeCatalog, AttributeCatalogError, AttributeValueCandidate,
-            AttributeValueRejection, ProductRepository, ProductRepositoryError, ProductTypeCatalog,
-            ProductTypeCatalogError, ProductVariantRepository, ProductVariantRepositoryError,
+        application::{
+            ProductVariantDetails, enrich_product_variants_degraded,
+            ports::{
+                AttributeCatalog, AttributeCatalogError, AttributeValueCandidate,
+                AttributeValueRejection, ProductRepository, ProductRepositoryError,
+                ProductTypeCatalog, ProductTypeCatalogError, ProductVariantRepository,
+                ProductVariantRepositoryError,
+            },
         },
         domain::{
             ProductError, ProductId, ProductVariant, ProductVariantId, VariantAttributeOption,
@@ -107,7 +111,7 @@ impl CreateProductVariant {
     pub async fn execute(
         &self,
         command: CreateProductVariantCommand,
-    ) -> Result<ProductVariant, CreateProductVariantError> {
+    ) -> Result<ProductVariantDetails, CreateProductVariantError> {
         let product = self
             .product_repository
             .find_by_id(command.product_id)
@@ -269,7 +273,17 @@ impl CreateProductVariant {
                 other => CreateProductVariantError::Repository(other),
             })?;
 
-        Ok(variant)
+        // The variant has committed; enriching the response is
+        // best-effort and must not fail a committed write.
+        let mut details = enrich_product_variants_degraded(
+            self.attribute_catalog.as_ref(),
+            vec![variant],
+        )
+        .await;
+
+        Ok(details
+            .pop()
+            .expect("one variant in, one enriched variant out"))
     }
 }
 
@@ -410,17 +424,80 @@ mod tests {
             .times(1)
             .returning(|_| Ok(()));
 
+        fixture
+            .attribute_catalog
+            .expect_attribute_details()
+            .times(1)
+            .returning(|_| Ok(Default::default()));
+
         let variant = fixture
             .use_case()
             .execute(command(product_id, vec![(axis, option)]))
             .await
             .expect("variant created");
 
-        assert_eq!(variant.product_id(), product_id);
-        assert_eq!(variant.sku(), Some("SKU-1"));
-        assert_eq!(variant.combination().len(), 1);
-        assert_eq!(variant.combination()[0].attribute_id, axis);
-        assert_eq!(variant.combination()[0].option_id, option);
+        assert_eq!(variant.product_id, product_id);
+        assert_eq!(variant.sku.as_deref(), Some("SKU-1"));
+        assert_eq!(variant.options.len(), 1);
+        assert_eq!(variant.options[0].attribute_id, axis);
+        assert_eq!(variant.options[0].option_id, option);
+    }
+
+    #[tokio::test]
+    async fn should_succeed_with_degraded_details_when_catalog_fails_after_insert() {
+        let mut fixture = fixture();
+        let axis = AttributeId::new();
+        let option = AttributeOptionId::new();
+        let product_id = fixture.product.id();
+
+        fixture.expect_product();
+        fixture.expect_snapshot(snapshot(ProductTypeStatus::Active, &[axis]));
+
+        fixture
+            .variant_repository
+            .expect_has_variants()
+            .times(1)
+            .returning(|_| Ok(false));
+
+        fixture
+            .attribute_catalog
+            .expect_validate_attribute_values()
+            .times(1)
+            .returning(move |_| Ok(vec![Ok(ValidatedAttributeValue::OptionValue(option))]));
+
+        fixture
+            .variant_repository
+            .expect_insert()
+            .times(1)
+            .returning(|_| Ok(()));
+
+        // The insert commits, then the catalog fails while
+        // enriching the response: creation must still succeed.
+        fixture
+            .attribute_catalog
+            .expect_attribute_details()
+            .times(1)
+            .returning(|_| {
+                Err(AttributeCatalogError::Storage(
+                    "catalog unavailable".into(),
+                ))
+            });
+
+        let variant = fixture
+            .use_case()
+            .execute(command(product_id, vec![(axis, option)]))
+            .await
+            .expect("committed insert must not fail on enrichment");
+
+        assert_eq!(variant.product_id, product_id);
+        assert_eq!(variant.sku.as_deref(), Some("SKU-1"));
+        assert_eq!(variant.options.len(), 1);
+        assert_eq!(variant.options[0].attribute_id, axis);
+        assert_eq!(variant.options[0].option_id, option);
+        assert!(
+            variant.options[0].attribute.is_none() && variant.options[0].option.is_none(),
+            "nested display details are omitted in the degraded response"
+        );
     }
 
     #[tokio::test]

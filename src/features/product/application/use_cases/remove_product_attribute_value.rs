@@ -5,10 +5,10 @@ use thiserror::Error;
 use crate::{
     features::product::{
         application::{
-            ProductDetails,
+            ProductDetails, attach_enriched_variants_degraded,
             ports::{
-                AttributeCatalog, AttributeCatalogError, ProductRepository, ProductRepositoryError,
-                ProductTypeCatalog, ProductTypeCatalogError,
+                AttributeCatalog, ProductRepository, ProductRepositoryError, ProductTypeCatalog,
+                ProductTypeCatalogError, ProductVariantRepository,
             },
         },
         domain::{ProductError, ProductId},
@@ -18,6 +18,7 @@ use crate::{
 
 pub struct RemoveProductAttributeValue {
     repository: Arc<dyn ProductRepository>,
+    variant_repository: Arc<dyn ProductVariantRepository>,
     attribute_catalog: Arc<dyn AttributeCatalog>,
     product_type_catalog: Arc<dyn ProductTypeCatalog>,
 }
@@ -25,11 +26,13 @@ pub struct RemoveProductAttributeValue {
 impl RemoveProductAttributeValue {
     pub fn new(
         repository: Arc<dyn ProductRepository>,
+        variant_repository: Arc<dyn ProductVariantRepository>,
         attribute_catalog: Arc<dyn AttributeCatalog>,
         product_type_catalog: Arc<dyn ProductTypeCatalog>,
     ) -> Self {
         Self {
             repository,
+            variant_repository,
             attribute_catalog,
             product_type_catalog,
         }
@@ -90,7 +93,13 @@ impl RemoveProductAttributeValue {
                 other => RemoveProductAttributeValueError::Domain(other),
             })?;
 
-        let updated = self
+        // `has_variants` comes back from the update transaction:
+        // it was read on the transaction's connection after the
+        // product row lock was taken (the lock variant
+        // creation/deletion serialize on), so it is authoritative
+        // at this commit's linearization point even if loading
+        // variants for the response then fails after commit.
+        let (updated, has_variants) = self
             .repository
             .update(product, &variant_axis_ids)
             .await
@@ -107,9 +116,18 @@ impl RemoveProductAttributeValue {
                 other => RemoveProductAttributeValueError::Unexpected(other),
             })?;
 
-        ProductDetails::from_product(updated, self.attribute_catalog.as_ref())
-            .await
-            .map_err(RemoveProductAttributeValueError::AttributeDetailsUnavailable)
+        // The write has committed; enriching the response is
+        // best-effort and must not fail a committed write.
+        let mut details =
+            ProductDetails::from_product_degraded(updated, self.attribute_catalog.as_ref()).await;
+        attach_enriched_variants_degraded(
+            &mut details,
+            self.variant_repository.as_ref(),
+            self.attribute_catalog.as_ref(),
+            has_variants,
+        )
+        .await;
+        Ok(details)
     }
 }
 
@@ -143,9 +161,6 @@ pub enum RemoveProductAttributeValueError {
 
     #[error("Unexpected error while loading product type")]
     UnexpectedProductTypeCatalog(#[source] ProductTypeCatalogError),
-
-    #[error("Failed to load attribute details")]
-    AttributeDetailsUnavailable(#[source] AttributeCatalogError),
 }
 
 #[cfg(test)]
@@ -157,9 +172,10 @@ mod tests {
     use crate::features::product::{
         application::{
             MockAttributeCatalog, MockProductRepository, MockProductTypeCatalog,
+            MockProductVariantRepository, ProductMode,
             ports::{
-                ProductRepositoryError, ProductTypeAttributeLink, ProductTypeSnapshot,
-                ProductTypeStatus,
+                AttributeCatalogError, ProductRepositoryError, ProductTypeAttributeLink,
+                ProductTypeSnapshot, ProductTypeStatus, ProductVariantRepositoryError,
             },
         },
         domain::{Product, ProductAttributeValue},
@@ -208,6 +224,18 @@ mod tests {
         catalog
     }
 
+    /// Variant repository stub for mutation tests: the use case
+    /// attaches variants to its response after committing, so
+    /// success paths load them once; error paths never load.
+    fn variant_repository_without_variants() -> MockProductVariantRepository {
+        let mut repository = MockProductVariantRepository::new();
+        repository
+            .expect_list_by_product()
+            .times(0..)
+            .returning(|_| Ok(Vec::new()));
+        repository
+    }
+
     #[tokio::test]
     async fn should_remove_existing_attribute_value() {
         let attribute_id = AttributeId::new();
@@ -227,11 +255,12 @@ mod tests {
             .times(1)
             .returning(|product, _axis_ids| {
                 assert!(product.attribute_values().is_empty());
-                Ok(product)
+                Ok((product, false))
             });
 
         let use_case = RemoveProductAttributeValue::new(
             Arc::new(repository),
+            Arc::new(variant_repository_without_variants()),
             Arc::new(MockAttributeCatalog::new()),
             Arc::new(product_type_catalog_with_link(attribute_id, false)),
         );
@@ -245,6 +274,94 @@ mod tests {
 
         let product = result.expect("Attribute value should be removed");
         assert!(product.attributes.is_empty());
+    }
+
+    #[tokio::test]
+    async fn should_succeed_with_variable_mode_when_enrichment_fails_after_commit() {
+        // The product is Variable (existence reported by the
+        // update transaction under the product row lock) and
+        // keeps a second attribute value after the
+        // removal, so response enrichment really runs. Both the
+        // catalog and the variant load fail after commit: the
+        // removal must still succeed with degraded nested data,
+        // and mode must stay Variable — never falsely Simple.
+        let attribute_id = AttributeId::new();
+        let other_attribute_id = AttributeId::new();
+
+        let mut product = product_with_value(attribute_id);
+        product
+            .add_attribute_value(
+                ProductAttributeValue::with_value(other_attribute_id, "16").unwrap(),
+            )
+            .unwrap();
+        let product_id = product.id();
+
+        let mut repository = MockProductRepository::new();
+
+        repository
+            .expect_find_by_id()
+            .with(eq(product_id))
+            .times(1)
+            .returning(move |_| Ok(Some(product.clone())));
+
+        repository
+            .expect_update()
+            .times(1)
+            .returning(move |product, _axis_ids| {
+                assert_eq!(product.attribute_values().len(), 1);
+                assert_eq!(
+                    product.attribute_values()[0].attribute_id(),
+                    other_attribute_id
+                );
+                Ok((product, true))
+            });
+
+        let mut attribute_catalog = MockAttributeCatalog::new();
+        attribute_catalog
+            .expect_attribute_details()
+            .times(1)
+            .returning(|_| {
+                Err(AttributeCatalogError::Storage(
+                    "catalog unavailable".into(),
+                ))
+            });
+
+        let mut variant_repository = MockProductVariantRepository::new();
+        variant_repository
+            .expect_list_by_product()
+            .with(eq(product_id))
+            .times(1)
+            .returning(|_| {
+                Err(ProductVariantRepositoryError::Storage(
+                    "variant load failed".into(),
+                ))
+            });
+
+        let use_case = RemoveProductAttributeValue::new(
+            Arc::new(repository),
+            Arc::new(variant_repository),
+            Arc::new(attribute_catalog),
+            Arc::new(product_type_catalog_with_link(attribute_id, false)),
+        );
+
+        let result = use_case
+            .execute(RemoveProductAttributeValueCommand {
+                product_id,
+                attribute_id,
+            })
+            .await;
+
+        let details = result.expect("committed removal must not fail on enrichment");
+        assert_eq!(details.id, product_id);
+        assert_eq!(details.mode, ProductMode::Variable);
+        assert!(
+            details.attributes.is_empty(),
+            "remaining value's display details degrade after commit"
+        );
+        assert!(
+            details.variants.is_empty(),
+            "embedded variants degrade after commit, mode stays truthful"
+        );
     }
 
     #[tokio::test]
@@ -263,6 +380,7 @@ mod tests {
 
         let use_case = RemoveProductAttributeValue::new(
             Arc::new(repository),
+            Arc::new(variant_repository_without_variants()),
             Arc::new(MockAttributeCatalog::new()),
             Arc::new(product_type_catalog_with_link(attribute_id, true)),
         );
@@ -291,6 +409,7 @@ mod tests {
 
         let use_case = RemoveProductAttributeValue::new(
             Arc::new(repository),
+            Arc::new(variant_repository_without_variants()),
             Arc::new(MockAttributeCatalog::new()),
             Arc::new(MockProductTypeCatalog::new()),
         );
@@ -322,6 +441,7 @@ mod tests {
 
         let use_case = RemoveProductAttributeValue::new(
             Arc::new(repository),
+            Arc::new(variant_repository_without_variants()),
             Arc::new(MockAttributeCatalog::new()),
             Arc::new(MockProductTypeCatalog::new()),
         );
@@ -360,6 +480,7 @@ mod tests {
 
         let use_case = RemoveProductAttributeValue::new(
             Arc::new(repository),
+            Arc::new(variant_repository_without_variants()),
             Arc::new(MockAttributeCatalog::new()),
             Arc::new(product_type_catalog_with_link(attribute_id, false)),
         );

@@ -47,7 +47,7 @@ use crate::{
         product_product_type::ProductTypeCatalogAdapter,
         product_type_attribute::ProductTypeAttributeCatalogAdapter,
     },
-    shared::database::{DbPool, create_pool_with_max_size},
+    shared::database::{DbPool, DbPoolSettings, create_pool_with_settings},
 };
 
 /// Database migrations embedded in the binary and applied on startup,
@@ -77,8 +77,20 @@ pub async fn run() -> Result<()> {
         .await
         .context("Database migration task failed")??;
 
-    let pool = create_pool_with_max_size(&config.database_url, config.db_pool_max_size)
-        .map_err(|err| anyhow::anyhow!("Failed to create database connection pool: {err:?}"))?;
+    let pool_settings = DbPoolSettings::from_secs(
+        config.db_statement_timeout_secs,
+        config.db_lock_timeout_secs,
+        config.db_idle_in_transaction_timeout_secs,
+        config.db_pool_wait_timeout_secs,
+        config.db_pool_create_timeout_secs,
+        config.db_pool_recycle_timeout_secs,
+    );
+    let pool = create_pool_with_settings(
+        &config.database_url,
+        config.db_pool_max_size,
+        &pool_settings,
+    )
+    .map_err(|err| anyhow::anyhow!("Failed to create database connection pool: {err:?}"))?;
 
     let app = build_app(pool, &config);
 
@@ -208,7 +220,8 @@ fn build_app(pool: DbPool, config: &Config) -> Router {
 
     let product_type_state =
         ProductTypeState::new(product_type_repository, product_type_attribute_catalog);
-    let product_type_reader_state = ProductTypeReaderState::new(product_type_read_repository);
+
+    let product_type_reader_state = ProductTypeReaderState::new(product_type_reader_repository);
 
     let state = AppState::new(
         category_state,
