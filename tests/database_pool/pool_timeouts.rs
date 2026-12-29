@@ -16,7 +16,7 @@
 
 use std::time::{Duration, Instant};
 
-use diesel::{result::DatabaseErrorInformation as _, sql_query, sql_types};
+use diesel::{sql_query, sql_types};
 use diesel_async::{AsyncPgConnection, RunQueryDsl};
 
 use byjens_shop::shared::database::{

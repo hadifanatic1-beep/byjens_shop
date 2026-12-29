@@ -350,10 +350,12 @@ mod tests {
             settings.pool_recycle_timeout,
             Some(Duration::from_secs(DEFAULT_POOL_RECYCLE_TIMEOUT_SECS))
         );
-        assert!(
-            DEFAULT_LOCK_TIMEOUT_SECS <= DEFAULT_POOL_WAIT_TIMEOUT_SECS
-                && DEFAULT_POOL_WAIT_TIMEOUT_SECS < DEFAULT_STATEMENT_TIMEOUT_SECS
-        );
+        const {
+            assert!(
+                DEFAULT_LOCK_TIMEOUT_SECS <= DEFAULT_POOL_WAIT_TIMEOUT_SECS
+                    && DEFAULT_POOL_WAIT_TIMEOUT_SECS < DEFAULT_STATEMENT_TIMEOUT_SECS
+            );
+        }
     }
 
     #[test]
