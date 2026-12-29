@@ -22,7 +22,6 @@ use byjens_shop::{
     },
     shared::kernel::ProductTypeId,
 };
-use std::sync::Arc;
 
 use crate::common::{
     database,
@@ -218,7 +217,6 @@ async fn should_not_change_filters_when_product_type_attributes_change() {
 
 #[tokio::test]
 async fn replace_filters_waits_on_category_row_lock() {
-    use diesel_async::AsyncConnection;
 
     let pool = database::setup()
         .await
@@ -240,7 +238,7 @@ async fn replace_filters_waits_on_category_row_lock() {
     // acquired before the replacement task starts), then commit
     // atomically once the blocker releases.
     let mut blocker = pool.get().await.expect("blocker connection");
-    blocker.begin_transaction().await.expect("blocker begins");
+    sql_query("BEGIN").execute(&mut blocker).await.expect("blocker begins");
     sql_query("SELECT id FROM categories WHERE id = $1 FOR UPDATE")
         .bind::<sql_types::Uuid, _>(category.id().value())
         .execute(&mut blocker)
@@ -262,7 +260,7 @@ async fn replace_filters_waits_on_category_row_lock() {
         "replace_filters must wait on the category row lock"
     );
 
-    blocker.commit_transaction().await.expect("blocker commits");
+    sql_query("COMMIT").execute(&mut blocker).await.expect("blocker commits");
 
     replace_handle
         .await

@@ -1,4 +1,3 @@
-use std::sync::Arc;
 
 use diesel::{sql_query, sql_types};
 use diesel_async::RunQueryDsl;

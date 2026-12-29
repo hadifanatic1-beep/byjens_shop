@@ -305,6 +305,7 @@ async fn product_type_activation_is_blocked_by_draft_axis_attribute() {
 
     // Activating the attribute unblocks activation (§4 policy:
     // axis attributes must be active).
+    let draft_attribute_id = draft_attribute.id();
     draft_attribute
         .activate(Utc::now())
         .expect("attribute activates");
@@ -317,7 +318,7 @@ async fn product_type_activation_is_blocked_by_draft_axis_attribute() {
     assert_eq!(status, StatusCode::NO_CONTENT);
 
     product_type_fixtures.cleanup().await.expect("cleanup");
-    delete_attribute(&pool, draft_attribute.id())
+    delete_attribute(&pool, draft_attribute_id)
         .await
         .expect("cleanup");
 }
@@ -480,6 +481,7 @@ async fn product_creation_rejects_values_for_draft_attributes() {
         .create_attribute()
         .await
         .expect("draft text attribute creates");
+    let draft_attribute_id = draft_attribute.id();
 
     let mut product_type = product_type_fixtures
         .create_product_type()
@@ -488,7 +490,7 @@ async fn product_creation_rejects_values_for_draft_attributes() {
     let product_type_id = product_type.id();
 
     product_type_repository
-        .attach_attribute(product_type_id, draft_attribute.id(), false, false)
+        .attach_attribute(product_type_id, draft_attribute_id, false, false)
         .await
         .expect("draft optional attribute attaches");
 
@@ -506,7 +508,7 @@ async fn product_creation_rejects_values_for_draft_attributes() {
         "slug": format!("http-draft-{unique_id}"),
         "product_type_id": product_type_id.value(),
         "attribute_values": [
-            { "attribute_id": draft_attribute.id().value(), "value": "متن آزمایشی" }
+            { "attribute_id": draft_attribute_id.value(), "value": "متن آزمایشی" }
         ],
         "price_minor": 100,
         "stock_quantity": 0,
@@ -518,7 +520,7 @@ async fn product_creation_rejects_values_for_draft_attributes() {
 
     // Same payload succeeds once the attribute is active.
     let mut stored = attribute_repository
-        .find_by_id(draft_attribute.id())
+        .find_by_id(draft_attribute_id)
         .await
         .expect("attribute loads")
         .expect("attribute exists");

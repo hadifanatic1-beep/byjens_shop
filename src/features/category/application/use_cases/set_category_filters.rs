@@ -74,6 +74,9 @@ impl SetCategoryFilters {
                 if snapshot.status != AttributeCatalogStatus::Active {
                     return Err(SetCategoryFiltersError::AttributeNotActive);
                 }
+                if snapshot.data_type != "select" {
+                    return Err(SetCategoryFiltersError::UnsupportedAttributeType);
+                }
             }
         }
 

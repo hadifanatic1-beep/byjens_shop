@@ -1,5 +1,3 @@
-use std::sync::Arc;
-
 use byjens_shop::features::product::application::ports::{
     ProductRepository, ProductVariantRepository, ProductVariantRepositoryError,
 };

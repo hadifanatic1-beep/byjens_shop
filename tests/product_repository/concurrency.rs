@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use chrono::Utc;
 use diesel::{sql_query, sql_types};
-use diesel_async::{AsyncConnection, RunQueryDsl};
+use diesel_async::RunQueryDsl;
 use uuid::Uuid;
 
 use byjens_shop::features::{
@@ -75,7 +75,7 @@ async fn insert_waits_on_product_type_lock_and_rejects_archived_type() {
     // the transaction (uncommitted until the insert is observed
     // waiting).
     let mut blocker = pool.get().await.expect("blocker connection");
-    blocker.begin_transaction().await.expect("blocker begins");
+    sql_query("BEGIN").execute(&mut blocker).await.expect("blocker begins");
     sql_query("SELECT id FROM product_types WHERE id = $1 FOR UPDATE")
         .bind::<sql_types::Uuid, _>(product_type_id.value())
         .execute(&mut blocker)
@@ -97,7 +97,7 @@ async fn insert_waits_on_product_type_lock_and_rejects_archived_type() {
         "product insert must wait on the product type row lock"
     );
 
-    blocker.commit_transaction().await.expect("blocker commits");
+    sql_query("COMMIT").execute(&mut blocker).await.expect("blocker commits");
 
     let result = insert_handle.await.expect("insert task completes");
     assert!(
@@ -154,7 +154,7 @@ async fn insert_waits_on_attribute_lock_and_rejects_archived_attribute() {
     let product_type_id = existing.product_type_id();
 
     let mut blocker = pool.get().await.expect("blocker connection");
-    blocker.begin_transaction().await.expect("blocker begins");
+    sql_query("BEGIN").execute(&mut blocker).await.expect("blocker begins");
     sql_query("SELECT id FROM attributes WHERE id = $1 FOR UPDATE")
         .bind::<sql_types::Uuid, _>(attribute.id().value())
         .execute(&mut blocker)
@@ -176,7 +176,7 @@ async fn insert_waits_on_attribute_lock_and_rejects_archived_attribute() {
         "product insert must wait on the attribute row lock"
     );
 
-    blocker.commit_transaction().await.expect("blocker commits");
+    sql_query("COMMIT").execute(&mut blocker).await.expect("blocker commits");
 
     let result = insert_handle.await.expect("insert task completes");
     assert!(

@@ -81,7 +81,7 @@ jobs:
             echo
             echo "### cargo clippy --all-targets -- -D warnings (errors/warnings)"
             echo '```'
-            cargo clippy --all-targets -- -D warnings 2>&1 | grep -E "^(error|warning)" | head -n 200
+            cargo clippy --all-targets -- -D warnings 2>&1 | grep -E -A 8 "^(error|warning)" | head -n 300
             echo '```'
             echo
             echo "### cargo test --lib"

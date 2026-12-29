@@ -1,5 +1,4 @@
 use chrono::Utc;
-use std::sync::Arc;
 use uuid::Uuid;
 
 use byjens_shop::{
