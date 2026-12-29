@@ -20,16 +20,26 @@ async fn should_reject_variant_insert_for_draft_product_type() {
         .await
         .expect("Failed to connect to test database");
 
-    let mut world = VariantWorld::new(pool);
+    let mut world = VariantWorld::new(pool.clone());
     let (color, options) = world.create_select_attribute().await.expect("attribute");
+    // Product creation requires an active type (§1), so build the
+    // product under an active type, then move the type back to
+    // draft directly.
     let product_type = world
-        .create_product_type(&[color.id()], &[], false)
+        .create_product_type(&[color.id()], &[], true)
         .await
-        .expect("draft product type");
+        .expect("active product type");
     let product = world
         .create_product(product_type.id(), None)
         .await
         .expect("product");
+
+    let mut connection = pool.get().await.expect("raw connection");
+    sql_query("UPDATE product_types SET status = 'draft' WHERE id = $1")
+        .bind::<sql_types::Uuid, _>(product_type.id().value())
+        .execute(&mut connection)
+        .await
+        .expect("product type moved back to draft");
 
     let repository = world.variant_repository();
     let variant = VariantWorld::variant(product.id(), vec![(color.id(), options[0])], None, 100, 1)
