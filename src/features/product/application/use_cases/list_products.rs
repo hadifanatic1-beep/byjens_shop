@@ -100,7 +100,9 @@ mod tests {
                     MockProductRepository, MockProductVariantRepository,
                 },
             },
-            domain::{Product, ProductVariant, ProductVariantId, VariantAttributeOption},
+            domain::{
+                Product, ProductId, ProductVariant, ProductVariantId, VariantAttributeOption,
+            },
         },
         shared::{
             kernel::{AttributeId, AttributeOptionId, ProductTypeId},
@@ -202,7 +204,7 @@ mod tests {
 
         let result = use_case
             .execute(ProductListFilter {
-                pagination: Pagination::new(1, 20),
+                pagination: Pagination::new(Some(1), Some(20)),
                 category_id: None,
                 search: None,
             })

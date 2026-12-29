@@ -155,7 +155,6 @@ impl From<UpdateProductDetailsError> for ApiError {
             UpdateProductDetailsError::Unexpected(source) => {
                 Self::internal_server_error().with_internal_detail(source.to_string())
             }
-
         }
     }
 }
@@ -278,7 +277,6 @@ impl From<SetProductAttributeValueError> for ApiError {
             SetProductAttributeValueError::Unexpected(source) => {
                 Self::internal_server_error().with_internal_detail(source.to_string())
             }
-
         }
     }
 }
@@ -321,7 +319,6 @@ impl From<RemoveProductAttributeValueError> for ApiError {
             RemoveProductAttributeValueError::Unexpected(source) => {
                 Self::internal_server_error().with_internal_detail(source.to_string())
             }
-
         }
     }
 }

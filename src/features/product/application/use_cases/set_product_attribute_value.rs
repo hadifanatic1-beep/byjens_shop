@@ -369,11 +369,7 @@ mod tests {
         attribute_catalog
             .expect_attribute_details()
             .times(1)
-            .returning(|_| {
-                Err(AttributeCatalogError::Storage(
-                    "catalog unavailable".into(),
-                ))
-            });
+            .returning(|_| Err(AttributeCatalogError::Storage("catalog unavailable".into())));
 
         repository
             .expect_update()
@@ -442,11 +438,7 @@ mod tests {
         attribute_catalog
             .expect_attribute_details()
             .times(1)
-            .returning(|_| {
-                Err(AttributeCatalogError::Storage(
-                    "catalog unavailable".into(),
-                ))
-            });
+            .returning(|_| Err(AttributeCatalogError::Storage("catalog unavailable".into())));
 
         repository
             .expect_update()

@@ -91,18 +91,21 @@ impl Config {
         let db_pool_max_size = parse_env_or("DB_POOL_MAX_SIZE", DEFAULT_POOL_MAX_SIZE)?;
         let db_statement_timeout_secs =
             parse_env_or("DB_STATEMENT_TIMEOUT_SECS", DEFAULT_STATEMENT_TIMEOUT_SECS)?;
-        let db_lock_timeout_secs =
-            parse_env_or("DB_LOCK_TIMEOUT_SECS", DEFAULT_LOCK_TIMEOUT_SECS)?;
+        let db_lock_timeout_secs = parse_env_or("DB_LOCK_TIMEOUT_SECS", DEFAULT_LOCK_TIMEOUT_SECS)?;
         let db_idle_in_transaction_timeout_secs = parse_env_or(
             "DB_IDLE_IN_TRANSACTION_TIMEOUT_SECS",
             DEFAULT_IDLE_IN_TRANSACTION_TIMEOUT_SECS,
         )?;
         let db_pool_wait_timeout_secs =
             parse_env_or("DB_POOL_WAIT_TIMEOUT_SECS", DEFAULT_POOL_WAIT_TIMEOUT_SECS)?;
-        let db_pool_create_timeout_secs =
-            parse_env_or("DB_POOL_CREATE_TIMEOUT_SECS", DEFAULT_POOL_CREATE_TIMEOUT_SECS)?;
-        let db_pool_recycle_timeout_secs =
-            parse_env_or("DB_POOL_RECYCLE_TIMEOUT_SECS", DEFAULT_POOL_RECYCLE_TIMEOUT_SECS)?;
+        let db_pool_create_timeout_secs = parse_env_or(
+            "DB_POOL_CREATE_TIMEOUT_SECS",
+            DEFAULT_POOL_CREATE_TIMEOUT_SECS,
+        )?;
+        let db_pool_recycle_timeout_secs = parse_env_or(
+            "DB_POOL_RECYCLE_TIMEOUT_SECS",
+            DEFAULT_POOL_RECYCLE_TIMEOUT_SECS,
+        )?;
         let request_timeout_secs = parse_env_or("REQUEST_TIMEOUT_SECS", 30u64)?;
 
         let cors_allowed_origins = std::env::var("CORS_ALLOWED_ORIGINS")

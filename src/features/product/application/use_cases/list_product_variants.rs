@@ -143,10 +143,7 @@ mod tests {
 
         let use_case = ListProductVariants::new(Arc::new(variant_repository), Arc::new(catalog));
 
-        let details = use_case
-            .execute(product_id)
-            .await
-            .expect("variants load");
+        let details = use_case.execute(product_id).await.expect("variants load");
 
         assert_eq!(details.len(), 1);
         assert_eq!(

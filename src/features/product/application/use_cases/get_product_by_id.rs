@@ -200,11 +200,7 @@ mod tests {
             "color"
         );
         assert_eq!(
-            option
-                .option
-                .as_ref()
-                .expect("nested option resolved")
-                .code,
+            option.option.as_ref().expect("nested option resolved").code,
             "red"
         );
     }

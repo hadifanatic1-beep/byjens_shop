@@ -183,9 +183,7 @@ mod tests {
         catalog
             .expect_attribute_details()
             .times(1)
-            .returning(|_| {
-                Err(AttributeCatalogError::Storage("catalog down".into()))
-            });
+            .returning(|_| Err(AttributeCatalogError::Storage("catalog down".into())));
 
         let use_case = GetProductVariant::new(Arc::new(variant_repository), Arc::new(catalog));
 

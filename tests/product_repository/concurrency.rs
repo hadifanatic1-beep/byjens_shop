@@ -20,7 +20,9 @@ use byjens_shop::features::{
             Product, ProductAttributeValue, ProductId, ProductVariant, ProductVariantId,
             VariantAttributeOption,
         },
-        infrastructure::persistence::{PostgresProductRepository, PostgresProductVariantRepository},
+        infrastructure::persistence::{
+            PostgresProductRepository, PostgresProductVariantRepository,
+        },
     },
     product_type::{
         application::ports::ProductTypeRepository,
@@ -398,12 +400,8 @@ async fn update_reports_no_variants_when_first_variant_creation_is_queued_behind
     let mut fixtures =
         ProductFixtures::new(&product_repository, &attribute_repository, pool.clone());
 
-    let setup = create_axis_product(
-        &mut fixtures,
-        &product_repository,
-        &product_type_repository,
-    )
-    .await;
+    let setup =
+        create_axis_product(&mut fixtures, &product_repository, &product_type_repository).await;
     let product_id = setup.product.id();
 
     let mut updated = setup.product.clone();
@@ -444,8 +442,7 @@ async fn update_reports_no_variants_when_first_variant_creation_is_queued_behind
     // blocks on the product type lock the update already holds.
     let insert_repository = variant_repository.clone();
     let variant = first_variant(&setup);
-    let insert_handle =
-        tokio::spawn(async move { insert_repository.insert(variant).await });
+    let insert_handle = tokio::spawn(async move { insert_repository.insert(variant).await });
 
     let insert_queued = wait_for_relation_waiter(&pool, "product_types").await;
     if !insert_queued {
@@ -511,12 +508,8 @@ async fn update_reports_variants_when_last_variant_deletion_is_queued_behind_it(
     let mut fixtures =
         ProductFixtures::new(&product_repository, &attribute_repository, pool.clone());
 
-    let setup = create_axis_product(
-        &mut fixtures,
-        &product_repository,
-        &product_type_repository,
-    )
-    .await;
+    let setup =
+        create_axis_product(&mut fixtures, &product_repository, &product_type_repository).await;
     let product_id = setup.product.id();
 
     let variant = first_variant(&setup);

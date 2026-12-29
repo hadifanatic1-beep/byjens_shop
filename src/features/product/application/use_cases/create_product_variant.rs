@@ -275,11 +275,8 @@ impl CreateProductVariant {
 
         // The variant has committed; enriching the response is
         // best-effort and must not fail a committed write.
-        let mut details = enrich_product_variants_degraded(
-            self.attribute_catalog.as_ref(),
-            vec![variant],
-        )
-        .await;
+        let mut details =
+            enrich_product_variants_degraded(self.attribute_catalog.as_ref(), vec![variant]).await;
 
         Ok(details
             .pop()
@@ -477,11 +474,7 @@ mod tests {
             .attribute_catalog
             .expect_attribute_details()
             .times(1)
-            .returning(|_| {
-                Err(AttributeCatalogError::Storage(
-                    "catalog unavailable".into(),
-                ))
-            });
+            .returning(|_| Err(AttributeCatalogError::Storage("catalog unavailable".into())));
 
         let variant = fixture
             .use_case()

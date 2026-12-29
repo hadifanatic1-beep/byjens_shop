@@ -130,10 +130,7 @@ impl CreateProduct {
 
         self.repository.insert(product.clone()).await?;
 
-        Ok(
-            ProductDetails::from_product_degraded(product, self.attribute_catalog.as_ref())
-                .await,
-        )
+        Ok(ProductDetails::from_product_degraded(product, self.attribute_catalog.as_ref()).await)
     }
 }
 
@@ -356,11 +353,7 @@ mod tests {
         attribute_catalog
             .expect_attribute_details()
             .times(1)
-            .returning(|_| {
-                Err(AttributeCatalogError::Storage(
-                    "catalog unavailable".into(),
-                ))
-            });
+            .returning(|_| Err(AttributeCatalogError::Storage("catalog unavailable".into())));
 
         repository.expect_insert().times(1).returning(|product| {
             assert_eq!(product.attribute_values().len(), 1);

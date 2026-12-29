@@ -207,7 +207,10 @@ impl DbPoolSettings {
     fn session_statements(&self) -> Vec<String> {
         let mut statements = Vec::new();
         if let Some(timeout) = self.statement_timeout {
-            statements.push(format!("SET statement_timeout = {}", pg_timeout_ms(timeout)));
+            statements.push(format!(
+                "SET statement_timeout = {}",
+                pg_timeout_ms(timeout)
+            ));
         }
         if let Some(timeout) = self.lock_timeout {
             statements.push(format!("SET lock_timeout = {}", pg_timeout_ms(timeout)));

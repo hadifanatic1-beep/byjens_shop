@@ -336,12 +336,8 @@ async fn lock_timeout_cancels_a_blocked_lock_acquisition() {
             .await
     });
 
-    let queued = wait_for_lock_waiter(
-        &control_pool,
-        blocker_pid.pid,
-        "%pg_advisory_xact_lock%",
-    )
-    .await;
+    let queued =
+        wait_for_lock_waiter(&control_pool, blocker_pid.pid, "%pg_advisory_xact_lock%").await;
     let victim_result = victim.await.expect("victim task finished");
 
     sql_query("ROLLBACK")

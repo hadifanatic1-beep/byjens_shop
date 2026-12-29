@@ -5,9 +5,7 @@ use thiserror::Error;
 use crate::features::product::{
     application::{
         ProductVariantDetails, enrich_product_variants_degraded,
-        ports::{
-            AttributeCatalog, ProductVariantRepository, ProductVariantRepositoryError,
-        },
+        ports::{AttributeCatalog, ProductVariantRepository, ProductVariantRepositoryError},
     },
     domain::{ProductError, ProductId, ProductVariantId},
 };
@@ -85,28 +83,25 @@ impl UpdateProductVariant {
             variant.change_stock_quantity(stock_quantity)?;
         }
 
-        let updated = self
-            .variant_repository
-            .update(variant)
-            .await
-            .map_err(|error| match error {
-                ProductVariantRepositoryError::NotFound => {
-                    UpdateProductVariantError::VariantNotFound
-                }
-                ProductVariantRepositoryError::Conflict => {
-                    UpdateProductVariantError::ConcurrentModification
-                }
-                ProductVariantRepositoryError::DuplicateSku => {
-                    UpdateProductVariantError::SkuAlreadyExists
-                }
-                other => UpdateProductVariantError::Repository(other),
-            })?;
+        let updated =
+            self.variant_repository
+                .update(variant)
+                .await
+                .map_err(|error| match error {
+                    ProductVariantRepositoryError::NotFound => {
+                        UpdateProductVariantError::VariantNotFound
+                    }
+                    ProductVariantRepositoryError::Conflict => {
+                        UpdateProductVariantError::ConcurrentModification
+                    }
+                    ProductVariantRepositoryError::DuplicateSku => {
+                        UpdateProductVariantError::SkuAlreadyExists
+                    }
+                    other => UpdateProductVariantError::Repository(other),
+                })?;
 
-        let mut details = enrich_product_variants_degraded(
-            self.attribute_catalog.as_ref(),
-            vec![updated],
-        )
-        .await;
+        let mut details =
+            enrich_product_variants_degraded(self.attribute_catalog.as_ref(), vec![updated]).await;
 
         Ok(details
             .pop()
@@ -174,10 +169,8 @@ mod tests {
             Ok(variant)
         });
 
-        let use_case = UpdateProductVariant::new(
-            Arc::new(repository),
-            Arc::new(catalog_for_enrichment()),
-        );
+        let use_case =
+            UpdateProductVariant::new(Arc::new(repository), Arc::new(catalog_for_enrichment()));
 
         let updated = use_case
             .execute(UpdateProductVariantCommand {
@@ -209,10 +202,8 @@ mod tests {
 
         repository.expect_update().times(1).returning(Ok);
 
-        let use_case = UpdateProductVariant::new(
-            Arc::new(repository),
-            Arc::new(catalog_for_enrichment()),
-        );
+        let use_case =
+            UpdateProductVariant::new(Arc::new(repository), Arc::new(catalog_for_enrichment()));
 
         let updated = use_case
             .execute(UpdateProductVariantCommand {
@@ -252,9 +243,7 @@ mod tests {
         catalog
             .expect_attribute_details()
             .times(1)
-            .returning(|_| {
-                Err(AttributeCatalogError::Storage("catalog unavailable".into()))
-            });
+            .returning(|_| Err(AttributeCatalogError::Storage("catalog unavailable".into())));
 
         let use_case = UpdateProductVariant::new(Arc::new(repository), Arc::new(catalog));
 
@@ -292,10 +281,8 @@ mod tests {
 
         // No catalog expectation: a missing variant must fail
         // before any enrichment is attempted.
-        let use_case = UpdateProductVariant::new(
-            Arc::new(repository),
-            Arc::new(MockAttributeCatalog::new()),
-        );
+        let use_case =
+            UpdateProductVariant::new(Arc::new(repository), Arc::new(MockAttributeCatalog::new()));
 
         let error = use_case
             .execute(UpdateProductVariantCommand {

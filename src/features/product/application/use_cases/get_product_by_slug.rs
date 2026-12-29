@@ -99,7 +99,9 @@ mod tests {
                     MockProductRepository, MockProductVariantRepository,
                 },
             },
-            domain::{Product, ProductId, ProductVariant, ProductVariantId, VariantAttributeOption},
+            domain::{
+                Product, ProductId, ProductVariant, ProductVariantId, VariantAttributeOption,
+            },
         },
         shared::kernel::{AttributeId, AttributeOptionId, ProductTypeId},
     };
