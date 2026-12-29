@@ -36,7 +36,46 @@ jobs:
           components: clippy
       - uses: Swatinem/rust-cache@v2
       - name: Run clippy
-        run: cargo clippy --locked --all-targets -- -D warnings
+        run: |
+          set +e
+          cargo clippy --locked --all-targets -- -D warnings 2>&1 | tee clippy.log
+          status=${PIPESTATUS[0]}
+          python3 - <<'PYEOF'
+          import re
+          lines = open("clippy.log", errors="replace").read().splitlines()
+          def esc(v):
+              return v.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+          def escp(v):
+              return esc(v).replace(":", "%3A").replace(",", "%2C")
+          blocks = []
+          cur = None
+          for ln in lines:
+              if re.match(r"^(warning|error)(\[|:)", ln) or " panicked at " in ln:
+                  if cur:
+                      blocks.append(cur)
+                  cur = [ln]
+              elif cur is not None and len(cur) < 10 and (ln[:1] in (" ", "\t") or re.match(r"^\d+\s*\|", ln)):
+                  cur.append(ln)
+              elif cur is not None:
+                  blocks.append(cur)
+                  cur = None
+          if cur:
+              blocks.append(cur)
+          emitted = 0
+          for b in blocks:
+              text = "\n".join(b).strip()
+              m = re.search(r"-->\s*([^:\s]+):(\d+):(\d+)", text) or re.search(r"panicked at ([^:\s]+):(\d+):(\d+)", text)
+              title = b[0].strip()[:160]
+              msg = esc(text[:900])
+              if emitted >= 80:
+                  break
+              if m:
+                  print(f"::error file={escp(m.group(1))},line={m.group(2)},col={m.group(3)},title={escp(title)}::{msg}")
+              else:
+                  print(f"::error title={escp(title)}::{msg}")
+              emitted += 1
+          PYEOF
+          exit $status
 
   audit:
     name: Dependency audit
@@ -90,4 +129,43 @@ jobs:
       - name: Doc tests
         run: cargo test --locked --doc
       - name: Integration tests
-        run: cargo test --locked --tests -- --test-threads=1
+        run: |
+          set +e
+          cargo test --locked --tests -- --test-threads=1 2>&1 | tee test.log
+          status=${PIPESTATUS[0]}
+          python3 - <<'PYEOF'
+          import re
+          lines = open("test.log", errors="replace").read().splitlines()
+          def esc(v):
+              return v.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+          def escp(v):
+              return esc(v).replace(":", "%3A").replace(",", "%2C")
+          blocks = []
+          cur = None
+          for ln in lines:
+              if re.match(r"^(warning|error)(\[|:)", ln) or " panicked at " in ln or re.match(r"^test \S+ \.\.\. FAILED$", ln):
+                  if cur:
+                      blocks.append(cur)
+                  cur = [ln]
+              elif cur is not None and len(cur) < 10 and (ln[:1] in (" ", "\t") or re.match(r"^\d+\s*\|", ln)):
+                  cur.append(ln)
+              elif cur is not None:
+                  blocks.append(cur)
+                  cur = None
+          if cur:
+              blocks.append(cur)
+          emitted = 0
+          for b in blocks:
+              text = "\n".join(b).strip()
+              m = re.search(r"-->\s*([^:\s]+):(\d+):(\d+)", text) or re.search(r"panicked at ([^:\s]+):(\d+):(\d+)", text)
+              title = b[0].strip()[:160]
+              msg = esc(text[:900])
+              if emitted >= 80:
+                  break
+              if m:
+                  print(f"::error file={escp(m.group(1))},line={m.group(2)},col={m.group(3)},title={escp(title)}::{msg}")
+              else:
+                  print(f"::error title={escp(title)}::{msg}")
+              emitted += 1
+          PYEOF
+          exit $status
