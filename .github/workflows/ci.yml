@@ -41,6 +41,11 @@ jobs:
   audit:
     name: Dependency audit
     runs-on: ubuntu-latest
+    # audit-check reports through the Checks API, which needs
+    # checks:write on top of the workflow-level contents:read.
+    permissions:
+      contents: read
+      checks: write
     steps:
       - uses: actions/checkout@v6
       # Fails when Cargo.lock contains crates with known RustSec

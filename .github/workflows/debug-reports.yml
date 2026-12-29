@@ -1,0 +1,87 @@
+# TEMPORARY debug workflow: runs the CI checks and posts the
+# failing output as a PR comment (the sandbox used by the agent
+# cannot download Actions logs). Delete this file once CI is green.
+name: Debug Reports (temporary)
+
+on:
+  push:
+    branches:
+      - 'arena/**'
+
+permissions:
+  contents: read
+
+jobs:
+  report:
+    name: CI failure report
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: byjens_shop
+          POSTGRES_PASSWORD: ci-test-password
+          POSTGRES_DB: byjens_shop_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U byjens_shop -d byjens_shop_test"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 12
+    env:
+      DATABASE_URL: postgres://byjens_shop:ci-test-password@localhost:5432/byjens_shop_test
+      TEST_DATABASE_URL: postgres://byjens_shop:ci-test-password@localhost:5432/byjens_shop_test
+    steps:
+      - uses: actions/checkout@v6
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Install libpq (needed by diesel's postgres feature)
+        run: sudo apt-get update && sudo apt-get install -y libpq-dev
+      - name: Install Diesel CLI
+        run: cargo install diesel_cli --locked --no-default-features --features postgres
+      - name: Run migrations
+        run: diesel migration run
+      - name: Collect check output
+        run: |
+          set +e
+          : > /tmp/report.md
+          {
+            echo "## Debug report for ${{ github.sha }}"
+            echo
+            echo "### cargo fmt --all --check (first 400 lines of diff)"
+            echo '```diff'
+            cargo fmt --all --check 2>&1 | head -n 400
+            echo '```'
+            echo
+            echo "### cargo clippy --all-targets -- -D warnings (errors/warnings)"
+            echo '```'
+            cargo clippy --all-targets -- -D warnings 2>&1 | grep -E "^(error|warning)" | head -n 200
+            echo '```'
+            echo
+            echo "### cargo test --lib"
+            echo '```'
+            cargo test --lib 2>&1 | tail -n 120
+            echo '```'
+            echo
+            echo "### cargo test --tests -- --test-threads=1"
+            echo '```'
+            cargo test --tests -- --test-threads=1 2>&1 | tail -n 250
+            echo '```'
+          } >> /tmp/report.md
+          cat /tmp/report.md
+      - name: Post report as PR comment
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          PR=$(gh pr list --head "$GITHUB_REF_NAME" --state open --json number -q '.[0].number')
+          if [ -n "$PR" ]; then
+            gh pr comment "$PR" --body-file /tmp/report.md
+          else
+            echo "No open PR found for $GITHUB_REF_NAME; report printed above."
+          fi
