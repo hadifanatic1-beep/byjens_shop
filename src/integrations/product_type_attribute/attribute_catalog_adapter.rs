@@ -62,6 +62,34 @@ impl AttributeCatalog for ProductTypeAttributeCatalogAdapter {
             }))
     }
 
+    async fn attribute_snapshots(
+        &self,
+        attribute_ids: &[AttributeId],
+    ) -> Result<HashMap<AttributeId, AttributeCatalogSnapshot>, AttributeCatalogError> {
+        let snapshots = self
+            .read_repository
+            .find_validation_snapshots(attribute_ids)
+            .await
+            .map_err(Self::map_error)?;
+
+        Ok(snapshots
+            .into_iter()
+            .map(|(id, snapshot)| {
+                (
+                    id,
+                    AttributeCatalogSnapshot {
+                        status: match snapshot.status {
+                            DomainAttributeStatus::Draft => AttributeCatalogStatus::Draft,
+                            DomainAttributeStatus::Active => AttributeCatalogStatus::Active,
+                            DomainAttributeStatus::Archived => AttributeCatalogStatus::Archived,
+                        },
+                        data_type: snapshot.data_type.as_str().to_owned(),
+                    },
+                )
+            })
+            .collect())
+    }
+
     async fn attribute_details(
         &self,
         attribute_ids: &[AttributeId],

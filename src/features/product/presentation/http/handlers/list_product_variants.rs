@@ -15,6 +15,8 @@ pub async fn list_product_variants(
         .execute(ProductId::from_uuid(product_id))
         .await?;
 
+    let variants = super::variant_enrichment::enrich_variants(&state, variants).await?;
+
     let response = ApiResponse::new(
         variants
             .into_iter()

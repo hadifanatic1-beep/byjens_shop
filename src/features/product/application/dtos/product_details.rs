@@ -7,10 +7,10 @@ use crate::{
         application::ports::{AttributeCatalog, AttributeCatalogDetails, AttributeCatalogError},
         domain::{
             Product, ProductAttributeValue, ProductId, ProductImage, ProductSlug, ProductTitleEn,
-            ProductTitleFa, ProductVariant,
+            ProductTitleFa, ProductVariant, ProductVariantId,
         },
     },
-    shared::kernel::{AttributeId, CategoryId, ProductTypeId},
+    shared::kernel::{AttributeId, AttributeOptionId, CategoryId, ProductTypeId},
 };
 
 /// Display details of the attribute option selected by a stored
@@ -73,10 +73,10 @@ pub struct ProductDetails {
     pub stock_quantity: i64,
     pub images: Vec<ProductImage>,
     pub attributes: Vec<ProductAttributeDetails>,
-    /// The product's variants, batch-loaded by the caller (empty
-    /// for Simple products). The mode is derived from this:
-    /// no variants = Simple, any variant = Variable.
-    pub variants: Vec<ProductVariant>,
+    /// The product's variants, batch-loaded and enriched by the
+    /// caller (empty for Simple products). The mode is derived
+    /// from this: no variants = Simple, any variant = Variable.
+    pub variants: Vec<ProductVariantDetails>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -223,4 +223,135 @@ async fn load_attribute_details(
     }
 
     catalog.attribute_details(&attribute_ids).await
+}
+
+/// Display details of a variant-axis attribute, resolved through
+/// the [`AttributeCatalog`] port like product-level attribute
+/// details. Unlike product-level attributes (presented id-less),
+/// variant options keep their ids: they are the combination's
+/// identity.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct VariantAttributeDetails {
+    pub id: AttributeId,
+    pub code: String,
+    pub title_fa: String,
+    pub title_en: String,
+    pub data_type: String,
+    pub unit: Option<String>,
+}
+
+/// Display details of the attribute option one variant axis
+/// selection picks.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct VariantOptionDetails {
+    pub id: AttributeOptionId,
+    pub code: String,
+    pub title_fa: String,
+    pub title_en: String,
+}
+
+/// One axis selection of a variant, with nested display details.
+/// `attribute`/`option` are `None` only when the referenced row no
+/// longer exists (historical reads are never rewritten); the ids
+/// are always present.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProductVariantOptionDetails {
+    pub attribute_id: AttributeId,
+    pub option_id: AttributeOptionId,
+    pub attribute: Option<VariantAttributeDetails>,
+    pub option: Option<VariantOptionDetails>,
+}
+
+/// A product variant with its combination resolved against the
+/// attribute catalog.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProductVariantDetails {
+    pub id: ProductVariantId,
+    pub product_id: ProductId,
+    pub sku: Option<String>,
+    pub price_minor: i64,
+    pub stock_quantity: i64,
+    pub options: Vec<ProductVariantOptionDetails>,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+}
+
+impl ProductVariantDetails {
+    fn from_variant(
+        variant: &ProductVariant,
+        attribute_details: &HashMap<AttributeId, AttributeCatalogDetails>,
+    ) -> Self {
+        Self {
+            id: variant.id(),
+            product_id: variant.product_id(),
+            sku: variant.sku().map(str::to_owned),
+            price_minor: variant.price_minor(),
+            stock_quantity: variant.stock_quantity(),
+            options: variant
+                .combination()
+                .iter()
+                .map(|option| {
+                    let details = attribute_details.get(&option.attribute_id);
+
+                    ProductVariantOptionDetails {
+                        attribute_id: option.attribute_id,
+                        option_id: option.option_id,
+                        attribute: details.map(|details| VariantAttributeDetails {
+                            id: option.attribute_id,
+                            code: details.code.clone(),
+                            title_fa: details.title_fa.clone(),
+                            title_en: details.title_en.clone(),
+                            data_type: details.data_type.clone(),
+                            unit: details.unit.clone(),
+                        }),
+                        option: details.and_then(|details| {
+                            details
+                                .options
+                                .iter()
+                                .find(|candidate| candidate.id == option.option_id)
+                                .map(|option| VariantOptionDetails {
+                                    id: option.id,
+                                    code: option.code.clone(),
+                                    title_fa: option.title_fa.clone(),
+                                    title_en: option.title_en.clone(),
+                                })
+                        }),
+                    }
+                })
+                .collect(),
+            created_at: variant.created_at(),
+            updated_at: variant.updated_at(),
+        }
+    }
+}
+
+/// Enriches variants with nested attribute/option details in one
+/// deduplicated catalog batch call (no call at all when the
+/// variants reference no attributes).
+pub async fn enrich_product_variants(
+    catalog: &dyn AttributeCatalog,
+    variants: Vec<ProductVariant>,
+) -> Result<Vec<ProductVariantDetails>, AttributeCatalogError> {
+    let attribute_ids: Vec<AttributeId> = variants
+        .iter()
+        .flat_map(|variant| {
+            variant
+                .combination()
+                .iter()
+                .map(|option| option.attribute_id)
+        })
+        .collect::<HashSet<_>>()
+        .into_iter()
+        .collect();
+
+    let attribute_details = if attribute_ids.is_empty() {
+        HashMap::new()
+    } else {
+        catalog.attribute_details(&attribute_ids).await?
+    };
+
+    Ok(variants
+        .iter()
+        .map(|variant| ProductVariantDetails::from_variant(variant, &attribute_details))
+        .collect())
 }

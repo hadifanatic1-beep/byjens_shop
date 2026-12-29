@@ -1,5 +1,3 @@
-use std::sync::Arc;
-
 use byjens_shop::features::product::application::ports::{
     ProductRepository, ProductVariantRepository, ProductVariantRepositoryError,
 };
@@ -34,7 +32,7 @@ async fn should_insert_find_and_list_variant() {
     .expect("variant");
 
     repository
-        .insert(variant.clone(), Arc::clone(&world.type_catalog))
+        .insert(variant.clone())
         .await
         .expect("insert variant");
 
@@ -122,7 +120,7 @@ async fn should_reject_duplicate_combination_regardless_of_option_order() {
     .expect("first variant");
 
     repository
-        .insert(first, Arc::clone(&world.type_catalog))
+        .insert(first)
         .await
         .expect("insert first variant");
 
@@ -136,9 +134,7 @@ async fn should_reject_duplicate_combination_regardless_of_option_order() {
     )
     .expect("shuffled variant");
 
-    let result = repository
-        .insert(shuffled, Arc::clone(&world.type_catalog))
-        .await;
+    let result = repository.insert(shuffled).await;
 
     assert!(
         matches!(
@@ -184,7 +180,7 @@ async fn should_reject_case_insensitive_duplicate_sku_and_keep_winner_casing() {
     .expect("winner variant");
 
     repository
-        .insert(winner.clone(), Arc::clone(&world.type_catalog))
+        .insert(winner.clone())
         .await
         .expect("insert winner");
 
@@ -197,9 +193,7 @@ async fn should_reject_case_insensitive_duplicate_sku_and_keep_winner_casing() {
     )
     .expect("colliding variant");
 
-    let result = repository
-        .insert(colliding, Arc::clone(&world.type_catalog))
-        .await;
+    let result = repository.insert(colliding).await;
 
     assert!(
         matches!(result, Err(ProductVariantRepositoryError::DuplicateSku)),
@@ -246,7 +240,7 @@ async fn should_normalize_sku_trim_and_empty_to_none() {
     .expect("padded variant");
 
     repository
-        .insert(padded.clone(), Arc::clone(&world.type_catalog))
+        .insert(padded.clone())
         .await
         .expect("insert padded");
 
@@ -260,7 +254,7 @@ async fn should_normalize_sku_trim_and_empty_to_none() {
     .expect("blank variant");
 
     repository
-        .insert(blank.clone(), Arc::clone(&world.type_catalog))
+        .insert(blank.clone())
         .await
         .expect("insert blank");
 
@@ -310,7 +304,7 @@ async fn should_update_variant_with_optimistic_locking() {
     .expect("variant");
 
     repository
-        .insert(variant.clone(), Arc::clone(&world.type_catalog))
+        .insert(variant.clone())
         .await
         .expect("insert variant");
 
@@ -382,12 +376,9 @@ async fn should_reject_sku_collision_on_update() {
     )
     .expect("second variant");
 
+    repository.insert(first).await.expect("insert first");
     repository
-        .insert(first, Arc::clone(&world.type_catalog))
-        .await
-        .expect("insert first");
-    repository
-        .insert(second.clone(), Arc::clone(&world.type_catalog))
+        .insert(second.clone())
         .await
         .expect("insert second");
 
@@ -429,7 +420,7 @@ async fn should_delete_variant_and_return_product_to_simple() {
         .expect("variant");
 
     repository
-        .insert(variant.clone(), Arc::clone(&world.type_catalog))
+        .insert(variant.clone())
         .await
         .expect("insert variant");
 
@@ -499,7 +490,7 @@ async fn should_cascade_variants_on_product_delete() {
         .expect("variant");
 
     repository
-        .insert(variant.clone(), Arc::clone(&world.type_catalog))
+        .insert(variant.clone())
         .await
         .expect("insert variant");
 
@@ -552,7 +543,7 @@ async fn should_reject_delete_when_variant_has_positive_stock() {
         .expect("variant");
 
     repository
-        .insert(variant.clone(), Arc::clone(&world.type_catalog))
+        .insert(variant.clone())
         .await
         .expect("insert variant");
 
@@ -598,7 +589,7 @@ async fn should_allow_delete_after_stock_is_zeroed() {
         .expect("variant");
 
     repository
-        .insert(variant.clone(), Arc::clone(&world.type_catalog))
+        .insert(variant.clone())
         .await
         .expect("insert variant");
 

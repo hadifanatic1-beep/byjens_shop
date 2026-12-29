@@ -1,5 +1,3 @@
-use std::sync::Arc;
-
 use chrono::Utc;
 
 use byjens_shop::features::{
@@ -36,17 +34,14 @@ async fn concurrent_first_creates_both_succeed() {
 
     let first_repo = world.variant_repository();
     let second_repo = world.variant_repository();
-    let catalog = Arc::clone(&world.type_catalog);
 
     let first = VariantWorld::variant(product.id(), vec![(color.id(), options[0])], None, 100, 1)
         .expect("first variant");
     let second = VariantWorld::variant(product.id(), vec![(color.id(), options[1])], None, 200, 2)
         .expect("second variant");
 
-    let (first_result, second_result) = tokio::join!(
-        first_repo.insert(first, Arc::clone(&catalog)),
-        second_repo.insert(second, Arc::clone(&catalog)),
-    );
+    let (first_result, second_result) =
+        tokio::join!(first_repo.insert(first), second_repo.insert(second),);
 
     first_result.expect("first concurrent create should succeed");
     second_result.expect("second concurrent create should succeed");
@@ -81,17 +76,14 @@ async fn concurrent_same_combination_exactly_one_wins() {
 
     let first_repo = world.variant_repository();
     let second_repo = world.variant_repository();
-    let catalog = Arc::clone(&world.type_catalog);
 
     let first = VariantWorld::variant(product.id(), vec![(color.id(), options[0])], None, 100, 1)
         .expect("first variant");
     let second = VariantWorld::variant(product.id(), vec![(color.id(), options[0])], None, 200, 2)
         .expect("second variant");
 
-    let (first_result, second_result) = tokio::join!(
-        first_repo.insert(first, Arc::clone(&catalog)),
-        second_repo.insert(second, Arc::clone(&catalog)),
-    );
+    let (first_result, second_result) =
+        tokio::join!(first_repo.insert(first), second_repo.insert(second),);
 
     let successes = [first_result.is_ok(), second_result.is_ok()]
         .iter()
@@ -144,24 +136,22 @@ async fn concurrent_create_vs_archive() {
 
     let variant_repo = world.variant_repository();
     let type_repo = world.product_type_repository.clone();
-    let catalog = Arc::clone(&world.type_catalog);
     let type_id = product_type.id();
 
     let variant = VariantWorld::variant(product.id(), vec![(color.id(), options[0])], None, 100, 1)
         .expect("variant");
     let variant_id = variant.id();
 
-    let (create_result, archive_result) =
-        tokio::join!(variant_repo.insert(variant, catalog), async move {
-            let mut loaded = type_repo
-                .find_by_id(type_id)
-                .await
-                .expect("load type for archive");
-            let loaded = loaded.as_mut().expect("type should exist");
-            let expected = loaded.updated_at();
-            loaded.archive(Utc::now()).expect("archive");
-            type_repo.update(loaded.clone(), expected).await
-        },);
+    let (create_result, archive_result) = tokio::join!(variant_repo.insert(variant), async move {
+        let mut loaded = type_repo
+            .find_by_id(type_id)
+            .await
+            .expect("load type for archive");
+        let loaded = loaded.as_mut().expect("type should exist");
+        let expected = loaded.updated_at();
+        loaded.archive(Utc::now()).expect("archive");
+        type_repo.update(loaded.clone(), expected).await
+    },);
 
     archive_result.expect("archive should succeed in either serialization");
 
@@ -217,8 +207,6 @@ async fn concurrent_create_vs_axis_detach() {
 
     let variant_repo = world.variant_repository();
     let type_repo = world.product_type_repository.clone();
-    let catalog = Arc::clone(&world.type_catalog);
-    let guard = Arc::clone(&world.variant_guard);
     let type_id = product_type.id();
     let size_id = size.id();
 
@@ -233,8 +221,8 @@ async fn concurrent_create_vs_axis_detach() {
     let variant_id = variant.id();
 
     let (create_result, detach_result) = tokio::join!(
-        variant_repo.insert(variant, catalog),
-        type_repo.detach_attribute(type_id, size_id, guard),
+        variant_repo.insert(variant),
+        type_repo.detach_attribute(type_id, size_id),
     );
 
     let successes = [create_result.is_ok(), detach_result.is_ok()]
@@ -306,10 +294,7 @@ async fn concurrent_last_delete_vs_price_update() {
         .expect("variant");
     let variant_id = variant.id();
 
-    variant_repo
-        .insert(variant, Arc::clone(&world.type_catalog))
-        .await
-        .expect("insert variant");
+    variant_repo.insert(variant).await.expect("insert variant");
 
     let delete_repo = world.variant_repository();
     let product_repo = world.product_repository.clone();
@@ -394,7 +379,7 @@ async fn concurrent_variant_updates_one_conflicts() {
         .expect("variant");
 
     repository
-        .insert(variant.clone(), Arc::clone(&world.type_catalog))
+        .insert(variant.clone())
         .await
         .expect("insert variant");
 
@@ -466,7 +451,6 @@ async fn concurrent_sku_collision_across_products() {
 
     let first_repo = world.variant_repository();
     let second_repo = world.variant_repository();
-    let catalog = Arc::clone(&world.type_catalog);
 
     let first = VariantWorld::variant(
         first_product.id(),
@@ -485,10 +469,8 @@ async fn concurrent_sku_collision_across_products() {
     )
     .expect("second variant");
 
-    let (first_result, second_result) = tokio::join!(
-        first_repo.insert(first, Arc::clone(&catalog)),
-        second_repo.insert(second, Arc::clone(&catalog)),
-    );
+    let (first_result, second_result) =
+        tokio::join!(first_repo.insert(first), second_repo.insert(second),);
 
     let successes = [first_result.is_ok(), second_result.is_ok()]
         .iter()
@@ -532,7 +514,6 @@ async fn concurrent_axis_value_set_vs_first_create() {
 
     let variant_repo = world.variant_repository();
     let product_repo = world.product_repository.clone();
-    let catalog = Arc::clone(&world.type_catalog);
     let product_id = product.id();
     let axis_id = color.id();
     let axis_option = options[1];
@@ -540,16 +521,15 @@ async fn concurrent_axis_value_set_vs_first_create() {
     let variant = VariantWorld::variant(product.id(), vec![(color.id(), options[0])], None, 100, 1)
         .expect("variant");
 
-    let (create_result, set_result) =
-        tokio::join!(variant_repo.insert(variant, catalog), async move {
-            let mut loaded = product_repo
-                .find_by_id(product_id)
-                .await
-                .expect("load product")
-                .expect("product should exist");
-            loaded.set_attribute_value(ProductAttributeValue::with_option(axis_id, axis_option));
-            product_repo.update(loaded, &[axis_id]).await
-        },);
+    let (create_result, set_result) = tokio::join!(variant_repo.insert(variant), async move {
+        let mut loaded = product_repo
+            .find_by_id(product_id)
+            .await
+            .expect("load product")
+            .expect("product should exist");
+        loaded.set_attribute_value(ProductAttributeValue::with_option(axis_id, axis_option));
+        product_repo.update(loaded, &[axis_id]).await
+    },);
 
     let successes = [create_result.is_ok(), set_result.is_ok()]
         .iter()
@@ -601,13 +581,12 @@ async fn concurrent_delete_and_create_another_variant() {
             .expect("existing variant");
 
     repository
-        .insert(existing.clone(), Arc::clone(&world.type_catalog))
+        .insert(existing.clone())
         .await
         .expect("insert existing variant");
 
     let delete_repo = world.variant_repository();
     let create_repo = world.variant_repository();
-    let catalog = Arc::clone(&world.type_catalog);
 
     let replacement =
         VariantWorld::variant(product.id(), vec![(color.id(), options[1])], None, 200, 2)
@@ -616,7 +595,7 @@ async fn concurrent_delete_and_create_another_variant() {
 
     let (delete_result, create_result) = tokio::join!(
         delete_repo.delete(product.id(), existing.id()),
-        create_repo.insert(replacement, catalog),
+        create_repo.insert(replacement),
     );
 
     delete_result.expect("delete should succeed");
@@ -655,8 +634,6 @@ async fn concurrent_attach_axis_vs_first_create() {
 
     let variant_repo = world.variant_repository();
     let type_repo = world.product_type_repository.clone();
-    let catalog = Arc::clone(&world.type_catalog);
-    let guard = Arc::clone(&world.variant_guard);
     let type_id = product_type.id();
     let size_id = size.id();
 
@@ -664,8 +641,8 @@ async fn concurrent_attach_axis_vs_first_create() {
         .expect("variant");
 
     let (create_result, attach_result) = tokio::join!(
-        variant_repo.insert(variant, catalog),
-        type_repo.attach_attribute(type_id, size_id, false, true, guard),
+        variant_repo.insert(variant),
+        type_repo.attach_attribute(type_id, size_id, false, true),
     );
 
     let successes = [create_result.is_ok(), attach_result.is_ok()]
@@ -722,7 +699,7 @@ async fn concurrent_stock_increase_vs_delete() {
         .expect("variant");
 
     repository
-        .insert(variant.clone(), Arc::clone(&world.type_catalog))
+        .insert(variant.clone())
         .await
         .expect("insert variant");
 
@@ -785,7 +762,7 @@ async fn concurrent_stock_decrease_to_zero_vs_delete() {
         .expect("variant");
 
     repository
-        .insert(variant.clone(), Arc::clone(&world.type_catalog))
+        .insert(variant.clone())
         .await
         .expect("insert variant");
 
@@ -853,7 +830,7 @@ async fn concurrent_stock_updates_and_delete_preserve_invariant() {
         .expect("variant");
 
     repository
-        .insert(variant.clone(), Arc::clone(&world.type_catalog))
+        .insert(variant.clone())
         .await
         .expect("insert variant");
 

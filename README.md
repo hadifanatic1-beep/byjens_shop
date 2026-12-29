@@ -44,8 +44,10 @@ docker run --rm -p 3000:3000 --env-file .env byjens_shop
 | `POSTGRES_USER`        | compose  | `byjens_shop` | Used by `docker compose` |
 | `POSTGRES_PASSWORD`    | compose  | — (required)  | No default on purpose |
 | `POSTGRES_DB`          | compose  | `byjens_shop` | Used by `docker compose` |
-| `SERVER_ADDRESS`       | no       | `127.0.0.1:3000` | Use `0.0.0.0:3000` in containers |
-| `ADMIN_API_KEY`        | no       | — (open)      | Bearer token required for mutating requests; see **Authentication** |
+| `APP_ENV`              | no       | `production`  | `production` (default, fails closed) or `development` |
+| `SERVER_ADDRESS`       | no       | `127.0.0.1:3000` | The Docker image sets `0.0.0.0:3000`; local default stays loopback |
+| `ADMIN_API_KEY`        | **yes (production)** | — | Bearer token required for mutating requests; startup fails without it in production; see **Authentication** |
+| `ALLOW_UNAUTHENTICATED_WRITES` | no | `false` | Local-dev opt-in only: with `APP_ENV=development` and `true`, the server starts without `ADMIN_API_KEY`. Ignored in production |
 | `DB_POOL_MAX_SIZE`     | no       | `10`          | Postgres pool size |
 | `REQUEST_TIMEOUT_SECS` | no       | `30`          | Per-request timeout |
 | `CORS_ALLOWED_ORIGINS` | no       | — (disabled)  | Comma-separated allowed browser origins |
@@ -53,8 +55,7 @@ docker run --rm -p 3000:3000 --env-file .env byjens_shop
 ## Authentication
 
 Read endpoints (`GET`) are public. Every mutating request
-(`POST`/`PUT`/`PATCH`/`DELETE`) requires the admin key **when
-`ADMIN_API_KEY` is set**:
+(`POST`/`PUT`/`PATCH`/`DELETE`) requires the admin key:
 
 ```bash
 curl -X POST http://127.0.0.1:3000/products \
@@ -64,9 +65,16 @@ curl -X POST http://127.0.0.1:3000/products \
 ```
 
 Missing/wrong keys get `401 UNAUTHORIZED` (`application/problem+json`).
-When the variable is unset the server logs a startup warning and write
-endpoints are open — acceptable for local development only; always set a
-long random key in real deployments.
+
+Authentication **fails closed**: when `ADMIN_API_KEY` is missing or
+empty, startup refuses to run — in production always, and in
+development unless you explicitly opt into unauthenticated local
+writes with `APP_ENV=development` plus
+`ALLOW_UNAUTHENTICATED_WRITES=true` (the startup log warns loudly in
+that mode). Never use the bypass outside a throwaway local database.
+Set a long random key in real deployments, treat it as a secret
+(keep it in `.env`, which is git-ignored — never commit it), and
+rotate it immediately if it is ever exposed or committed by mistake.
 
 Other operational endpoints:
 
@@ -84,13 +92,18 @@ cargo test                                        # unit tests (domain, use case
 TEST_DATABASE_URL=postgres://byjens_shop:change-me@localhost:5432/byjens_shop_test \
   cargo test --test category_repository --test attribute_repository \
     --test attribute_read_repository --test product_repository \
-    --test product_type_repository
+    --test product_type_repository --test product_variant_repository \
+    --test http_integration
 ```
 
 Integration tests expect a migrated `byjens_shop_test` database (see
 `tests/common/database.rs`) and clean up the rows they create. CI
-(`.github/workflows/ci.yml`) runs `cargo fmt --check`, `cargo clippy -D warnings`
-and the full test suite against a Postgres service on every push/PR.
+(`.github/workflows/ci.yml`) runs `cargo fmt --check`, `cargo clippy -D warnings`,
+a RustSec dependency audit (`cargo audit`, also runnable locally via
+`cargo install cargo-audit --locked && cargo audit`), and the full test
+suite against a Postgres service on every push/PR. `tests/http_integration.rs`
+drives the real router over HTTP (auth gating, hardening error codes,
+nested variant option details).
 
 ## Architecture rules
 
@@ -170,16 +183,20 @@ category without configured filters returns an empty list. (Admin/historical
 attribute reads keep their separate contract and still show inactive data.)
 
 `PUT /categories/{id}/attributes` with body `{"attribute_ids": [...]}` replaces
-the whole configuration (empty list clears it); every attribute must exist
-(`404 ATTRIBUTE_NOT_FOUND`) and be active (`422
-CATEGORY_FILTER_ATTRIBUTE_NOT_ACTIVE`), duplicates are rejected (`422
+the whole configuration atomically under the category row lock (empty list
+clears it); every attribute must exist (`404 ATTRIBUTE_NOT_FOUND`), be
+active (`422 CATEGORY_FILTER_ATTRIBUTE_NOT_ACTIVE`), and be a **`select`**
+attribute (`422 CATEGORY_FILTER_ATTRIBUTE_TYPE_NOT_SUPPORTED` otherwise —
+Phase E v1 supports select facets only), duplicates are rejected (`422
 CATEGORY_FILTER_DUPLICATE_ATTRIBUTE`), and the response is the resolved
 storefront definitions in the new order. `DELETE
 /categories/{id}/attributes/{attribute_id}` removes one entry (`404
 CATEGORY_FILTER_NOT_FOUND` when absent). `POST
 /categories/{id}/attributes/seed-from-product-type` is a one-time convenience
 that copies the category's product type links into its configuration (`422
-CATEGORY_PRODUCT_TYPE_NOT_SET` when the category has no product type);
+CATEGORY_PRODUCT_TYPE_NOT_SET` when the category has no product type;
+the same active-`select` eligibility rule applies, and a rejected seed
+leaves the existing configuration untouched);
 afterwards the two evolve independently. Existing deployments were backfilled
 from the previously derived behavior by the migration, so visible filters did
 not change at deploy time — only their source of truth did.
@@ -223,6 +240,11 @@ support multiple option IDs.
 | `DELETE` | `/products/{id}`                            | Delete a product (attribute values and images cascade) |
 | `PUT`    | `/products/{id}/attributes/{attribute_id}`  | Set an attribute value (option or free-form) |
 | `DELETE` | `/products/{id}/attributes/{attribute_id}`  | Remove an attribute value |
+| `POST`   | `/products/{id}/variants`                  | Create a variant (axis combination) |
+| `GET`    | `/products/{id}/variants`                  | List a product's variants |
+| `GET`    | `/products/{id}/variants/{variant_id}`     | Get a variant |
+| `PATCH`  | `/products/{id}/variants/{variant_id}`     | Update variant SKU, price, or stock (combination is immutable) |
+| `DELETE` | `/products/{id}/variants/{variant_id}`     | Delete a variant (rejected while it has positive stock) |
 
 Create a product with attribute values:
 
@@ -268,7 +290,11 @@ Commerce fields:
   memberships; the products survive. In a `PATCH`, omitting `categories`
   leaves memberships unchanged, `[]` clears them all, and a list replaces
   them atomically. Product responses carry `category_ids` (array) instead
-  of the former single `category_id`.
+  of the former single `category_id`. Membership is an **unordered set**:
+  there is intentionally no merchandising `sort_order` per product —
+  responses order ids deterministically by `(created_at, category_id)`
+  for stability only. (A real per-product category ordering would need a
+  `sort_order` column plus API decisions; it is not currently promised.)
 - `price_minor` — amount in the currency's smallest unit (e.g. rial for
   IRR); must not be negative. `currency` is a three-letter code,
   normalized to uppercase (default `IRR`).
@@ -317,6 +343,29 @@ free-form value stored on the product:
 If the attribute (or the selected option) has been deleted since the
 value was stored, that value is omitted from the response.
 
+Variant responses (embedded in product responses, and the standalone
+`/products/{id}/variants` endpoints) present each axis selection with
+its ids **and** nested details, batched in one catalog call:
+
+```json
+"variants": [
+  {
+    "id": "...", "sku": "VAR-1", "price_minor": 129900, "stock_quantity": 7,
+    "options": [
+      {
+        "attribute_id": "...", "option_id": "...",
+        "attribute": { "id": "...", "code": "color", "data_type": "select", "unit": null, "...": "..." },
+        "option": { "id": "...", "code": "red", "title_en": "Red", "...": "..." }
+      }
+    ]
+  }
+]
+```
+
+The nested `attribute`/`option` objects are `null` only when the
+referenced row no longer exists; historical variants are otherwise
+shown exactly as stored, including options deactivated later.
+
 Product and category updates use optimistic locking
 on `updated_at`: if the record is modified concurrently, the later write
 fails with `409 PRODUCT_CONCURRENTLY_MODIFIED` /
@@ -325,24 +374,34 @@ earlier change. Attribute aggregates use the same mechanism
 (`409 ATTRIBUTE_CONCURRENTLY_MODIFIED`), while category hierarchy
 mutations are serialized with a transaction-scoped advisory lock.
 
-Attribute value eligibility is checked against the attribute snapshot read
-while processing the assignment request. This check and the product write are
-not one cross-feature transaction, so a concurrent deactivate/archive may race
-with an in-flight assignment; that request may be accepted based on the snapshot
-it already validated. Existing product values are grandfathered: later
-attribute/option deactivation or archival does not retroactively invalidate
-them. A later assignment request performs validation again.
+Attribute value eligibility rests on two layers. Before writing,
+use cases validate candidates against the attribute feature through the
+`AttributeCatalog` port (one batched call). That check alone would race
+with a concurrent deactivate/archive, so the write itself revalidates
+**inside its transaction on its own connection**: product creation locks
+the product type row first (the established type → product → attribute
+lock order), re-reads the type's current status, links, and required
+attributes, then locks every referenced attribute row and re-checks that
+the attribute and any referenced option are active. The same
+changed-value revalidation runs when `PUT .../attributes/{attribute_id}`
+sets a new value. A lifecycle change that commits first makes the
+in-flight write fail (e.g. `422 ATTRIBUTE_NOT_ACTIVE`); one that starts
+later waits for the locks. Existing stored values are grandfathered:
+later deactivation/archival never rewrites them and reads keep showing
+them — only *new* references are refused. Product creation likewise
+fails inside its transaction if the product type was archived or its
+links changed concurrently (`422 PRODUCT_TYPE_NOT_ACTIVE` /
+`422 PRODUCT_REQUIRED_ATTRIBUTES_MISSING` /
+`422 ATTRIBUTE_NOT_ALLOWED_FOR_PRODUCT_TYPE`).
 
 Product owns the outbound `AttributeCatalog` port and its consumer-facing value
 contracts. Attribute exposes an application-level batch validator and batch
 read port; the adapter translating between them lives in
-`src/integrations/product_attribute`, wired from `src/app/bootstrap.rs`. Product
-creation validates all attribute candidates in one catalog call; Attribute loads
-snapshots in a repeatable-read transaction using a fixed pair of queries. The
-validation snapshot and product write are intentionally not one transaction:
-a concurrent Attribute deactivation may race with an in-flight assignment, as
-noted above. This boundary can be widened in the modular monolith later without
-making Product depend on Attribute's repository.
+`src/integrations/product_attribute`, wired from `src/app/bootstrap.rs`.
+No cross-feature transaction is needed for the revalidation above:
+Product's repositories lock and read the referenced rows on their own
+transaction connection, under the same lock ordering the variant flows
+already used, without depending on Attribute's repositories.
 
 ## Errors
 
@@ -370,7 +429,18 @@ stable machine-readable `code`. Codes used by the API:
 `PRODUCT_TYPE_ARCHIVED`, `PRODUCT_TYPE_INVALID`,
 `PRODUCT_TYPE_ATTRIBUTE_ALREADY_EXISTS`,
 `PRODUCT_TYPE_ATTRIBUTE_NOT_FOUND`,
-`ATTRIBUTE_NOT_ALLOWED_FOR_PRODUCT_TYPE`.
+`ATTRIBUTE_NOT_ALLOWED_FOR_PRODUCT_TYPE`,
+`PRODUCT_REQUIRED_ATTRIBUTES_MISSING`, `PRODUCT_REQUIRED_ATTRIBUTE_CANNOT_BE_REMOVED`,
+`PRODUCT_IS_VARIABLE`, `PRODUCT_HAS_AXIS_VALUES`, `PRODUCT_HAS_STOCK`,
+`PRODUCT_TYPE_ATTRIBUTE_NOT_SELECT`, `PRODUCT_TYPE_ATTRIBUTE_ARCHIVED`,
+`PRODUCT_TYPE_HAS_NO_VARIANT_AXES`, `PRODUCT_TYPE_HAS_VARIANTS`,
+`PRODUCT_TYPE_LINKED_ATTRIBUTE_NOT_FOUND`, `PRODUCT_TYPE_LINKED_ATTRIBUTE_NOT_ACTIVE`,
+`CATEGORY_FILTER_ATTRIBUTE_NOT_ACTIVE`, `CATEGORY_FILTER_ATTRIBUTE_TYPE_NOT_SUPPORTED`,
+`CATEGORY_FILTER_DUPLICATE_ATTRIBUTE`, `CATEGORY_FILTER_NOT_FOUND`,
+`CATEGORY_PRODUCT_TYPE_NOT_SET`,
+`VARIANT_NOT_FOUND`, `VARIANT_ATTRIBUTE_NOT_AXIS`, `VARIANT_COMBINATION_INCOMPLETE`,
+`VARIANT_DUPLICATE_ATTRIBUTE`, `VARIANT_AXES_CHANGED`, `VARIANT_COMBINATION_ALREADY_EXISTS`,
+`VARIANT_SKU_ALREADY_EXISTS`, `VARIANT_HAS_STOCK`, `VARIANT_CONCURRENTLY_MODIFIED`.
 
 ## Product types
 
@@ -407,12 +477,29 @@ be variant axes (`422 PRODUCT_TYPE_ATTRIBUTE_NOT_SELECT`), and archived
 attributes cannot be linked (`422 PRODUCT_TYPE_ATTRIBUTE_ARCHIVED`). Both
 flags are included in `GET /product-types/{id}/attributes` responses.
 
+Activation (`POST /product-types/{id}/activate`) batch-validates the
+linked attributes before flipping the status: a missing or archived
+linked attribute always blocks it (`422
+PRODUCT_TYPE_LINKED_ATTRIBUTE_NOT_FOUND` / `422
+PRODUCT_TYPE_LINKED_ATTRIBUTE_NOT_ACTIVE`); variant-axis and required
+attributes must additionally be active. Draft *optional* (non-required,
+non-axis) attributes may stay linked across activation — linking draft
+attributes remains allowed, and product/variant creation independently
+refuses draft attributes, so an active type can never make an unusable
+attribute referenceable.
+
 Successful responses (except `/health` and `/ready`) use the envelope
 `{"body": ..., "message": ..., "code": ...}`.
 
 ## Roadmap
 
 Not implemented yet (deliberately, pending product decisions):
+
+- Attribute-based product **filtering** (Phase E): the category filter
+  configuration above is the admin-side groundwork (active `select`
+  attributes only); the storefront query API, facet counts, and its
+  decision questions are planned but **not implemented** — filtering by
+  attribute values is not currently possible through the API.
 
 - Customer accounts, carts, orders, and payment-provider integration
   (the commerce fields above — categories, price, stock — are the first

@@ -1,3 +1,5 @@
+use std::collections::{HashMap, HashSet};
+
 use async_trait::async_trait;
 use chrono::Utc;
 use diesel::{pg::Pg, prelude::*};
@@ -23,9 +25,14 @@ use crate::{
         },
     },
     schema::{
-        product_attribute_values, product_categories, product_images, product_variants, products,
+        attribute_options, attributes, product_attribute_values, product_categories,
+        product_images, product_type_attributes, product_types, product_variants, products,
     },
-    shared::{database::DbPool, kernel::AttributeId, pagination::PaginatedResult},
+    shared::{
+        database::DbPool,
+        kernel::{AttributeId, AttributeOptionId},
+        pagination::PaginatedResult,
+    },
 };
 
 #[derive(Clone)]
@@ -37,6 +44,122 @@ impl PostgresProductRepository {
     pub fn new(pool: DbPool) -> Self {
         Self { pool }
     }
+}
+
+/// Locks the product type row (`FOR UPDATE`) on the caller's
+/// transaction connection and returns its stored status plus its
+/// current attribute links as `(attribute_id, is_required,
+/// is_variant_axis)` triples. The type row lock is the first lock
+/// of the established protocol (type -> product -> attribute), so
+/// status and links read here stay stable for the transaction.
+async fn lock_product_type(
+    conn: &mut AsyncPgConnection,
+    product_type_id: Uuid,
+) -> Result<(String, Vec<(Uuid, bool, bool)>), TransactionError> {
+    let status = product_types::table
+        .find(product_type_id)
+        .for_update()
+        .select(product_types::status)
+        .first::<String>(conn)
+        .await
+        .optional()?
+        .ok_or(ProductRepositoryError::ProductTypeNotFound)?;
+
+    let links = product_type_attributes::table
+        .filter(product_type_attributes::product_type_id.eq(product_type_id))
+        .select((
+            product_type_attributes::attribute_id,
+            product_type_attributes::is_required,
+            product_type_attributes::is_variant_axis,
+        ))
+        .load::<(Uuid, bool, bool)>(conn)
+        .await?;
+
+    Ok((status, links))
+}
+
+/// Locks every referenced attribute row (in id order, for a
+/// deterministic lock order) on the caller's transaction
+/// connection and revalidates attribute/option lifecycle: the
+/// attribute must exist and be active, and every referenced
+/// option must belong to its attribute and be active. Holding
+/// the attribute row lock serializes against attribute updates
+/// (which rewrite options under the same lock), so the option
+/// rows read afterwards are stable. Unchanged historical values
+/// must not be passed here — only new/changed references.
+async fn validate_attribute_references(
+    conn: &mut AsyncPgConnection,
+    references: &[(AttributeId, Option<AttributeOptionId>)],
+) -> Result<(), TransactionError> {
+    if references.is_empty() {
+        return Ok(());
+    }
+
+    let mut attribute_uuids: Vec<Uuid> = references
+        .iter()
+        .map(|(attribute_id, _)| attribute_id.value())
+        .collect();
+    attribute_uuids.sort_unstable();
+    attribute_uuids.dedup();
+
+    let locked_statuses = attributes::table
+        .select((attributes::id, attributes::status))
+        .filter(attributes::id.eq_any(&attribute_uuids))
+        .order(attributes::id.asc())
+        .for_update()
+        .load::<(Uuid, String)>(conn)
+        .await?;
+
+    let status_by_id: HashMap<Uuid, &str> = locked_statuses
+        .iter()
+        .map(|(id, status)| (*id, status.as_str()))
+        .collect();
+
+    for (attribute_id, _) in references {
+        match status_by_id.get(&attribute_id.value()) {
+            None => {
+                return Err(ProductRepositoryError::AttributeNotFound.into());
+            }
+            Some(status) if *status != "active" => {
+                return Err(ProductRepositoryError::AttributeNotActive.into());
+            }
+            Some(_) => {}
+        }
+    }
+
+    if references.iter().any(|(_, option_id)| option_id.is_some()) {
+        let option_rows = attribute_options::table
+            .select((
+                attribute_options::attribute_id,
+                attribute_options::id,
+                attribute_options::is_active,
+            ))
+            .filter(attribute_options::attribute_id.eq_any(&attribute_uuids))
+            .load::<(Uuid, Uuid, bool)>(conn)
+            .await?;
+
+        for (attribute_id, option_id) in references {
+            let Some(option_id) = option_id else {
+                continue;
+            };
+
+            let row = option_rows
+                .iter()
+                .find(|(attr, id, _)| *attr == attribute_id.value() && *id == option_id.value());
+
+            match row {
+                None => {
+                    return Err(ProductRepositoryError::AttributeOptionNotFound.into());
+                }
+                Some((_, _, is_active)) if !*is_active => {
+                    return Err(ProductRepositoryError::AttributeOptionNotActive.into());
+                }
+                Some(_) => {}
+            }
+        }
+    }
+
+    Ok(())
 }
 
 #[async_trait]
@@ -77,8 +200,55 @@ impl ProductRepository for PostgresProductRepository {
             })
             .collect();
 
+        let product_type_id = product.product_type_id().value();
+        let provided_attribute_ids: HashSet<Uuid> = product
+            .attribute_values()
+            .iter()
+            .map(|value| value.attribute_id().value())
+            .collect();
+        let value_references: Vec<(AttributeId, Option<AttributeOptionId>)> = product
+            .attribute_values()
+            .iter()
+            .map(|value| (value.attribute_id(), value.option_id()))
+            .collect();
+
         let result = conn
             .transaction::<_, TransactionError, _>(async |conn| {
+                // §1/§2 transactional revalidation on this
+                // connection: lock the product type row first
+                // (the established type -> product -> attribute
+                // order), then re-read its status and links under
+                // the lock. Concurrent lifecycle changes,
+                // attach/detach, and variant creation serialize
+                // on the same lock, so the configuration checked
+                // here is the configuration the insert commits
+                // against. Attribute/option lifecycle is then
+                // revalidated under the attribute row locks.
+                let (type_status, links) = lock_product_type(conn, product_type_id).await?;
+
+                if type_status != "active" {
+                    return Err(ProductRepositoryError::ProductTypeNotActive.into());
+                }
+
+                let linked_ids: HashSet<Uuid> = links
+                    .iter()
+                    .map(|(attribute_id, _, _)| *attribute_id)
+                    .collect();
+
+                if !provided_attribute_ids.is_subset(&linked_ids) {
+                    return Err(ProductRepositoryError::AttributeNotAllowedForProductType.into());
+                }
+
+                let required_missing = links.iter().any(|(attribute_id, is_required, is_axis)| {
+                    *is_required && !*is_axis && !provided_attribute_ids.contains(attribute_id)
+                });
+
+                if required_missing {
+                    return Err(ProductRepositoryError::RequiredAttributesMissing.into());
+                }
+
+                validate_attribute_references(conn, &value_references).await?;
+
                 diesel::insert_into(products::table)
                     .values(&new_product)
                     .execute(conn)
@@ -181,9 +351,29 @@ impl ProductRepository for PostgresProductRepository {
         let product_id = product.id().value();
         let now = Utc::now();
 
+        // The product's type never changes (no update path writes
+        // it), so it can be read before the transaction to take
+        // the type-row lock first inside it.
+        let product_type_id = products::table
+            .find(product_id)
+            .select(products::product_type_id)
+            .first::<Uuid>(&mut conn)
+            .await
+            .map_err(map_diesel_error)?;
+
         let result = conn
             .transaction::<_, TransactionError, _>(async |conn| {
-                // Lock the product row first (Phase D protocol): this
+                // Lock order (Phase D protocol): product type row
+                // first, then the product row — the same order
+                // product and variant creation take. Taking the
+                // type lock here too serializes link changes
+                // (attach/detach take it) against the changed-value
+                // revalidation below. The type's status is not
+                // re-checked: details updates on existing products
+                // stay allowed for archived types, as before.
+                let (_, links) = lock_product_type(conn, product_type_id).await?;
+
+                // Lock the product row next (Phase D protocol): this
                 // serializes the update against first-variant
                 // creation and last-variant deletion, then re-read
                 // the stored price/stock/currency under the lock.
@@ -269,6 +459,56 @@ impl ProductRepository for PostgresProductRepository {
 
                     return Err(ProductRepositoryError::NotFound.into());
                 };
+
+                // §2: revalidate only values that are new or
+                // changed relative to the stored rows (read here
+                // under the product lock), under their attribute
+                // row locks. Unchanged values keep their historical
+                // references even if the attribute was archived in
+                // the meantime, so unrelated edits stay possible.
+                let stored_values = product_attribute_values::table
+                    .filter(product_attribute_values::product_id.eq(product_id))
+                    .select((
+                        product_attribute_values::attribute_id,
+                        product_attribute_values::option_id,
+                        product_attribute_values::value,
+                    ))
+                    .load::<(Uuid, Option<Uuid>, Option<String>)>(conn)
+                    .await?;
+
+                let stored_set: HashSet<(Uuid, Option<Uuid>, Option<String>)> =
+                    stored_values.into_iter().collect();
+
+                let changed_references: Vec<(AttributeId, Option<AttributeOptionId>)> = product
+                    .attribute_values()
+                    .iter()
+                    .filter(|value| {
+                        !stored_set.contains(&(
+                            value.attribute_id().value(),
+                            value.option_id().map(|id| id.value()),
+                            value.value().map(str::to_owned),
+                        ))
+                    })
+                    .map(|value| (value.attribute_id(), value.option_id()))
+                    .collect();
+
+                if !changed_references.is_empty() {
+                    let linked_ids: HashSet<Uuid> = links
+                        .iter()
+                        .map(|(attribute_id, _, _)| *attribute_id)
+                        .collect();
+
+                    if changed_references
+                        .iter()
+                        .any(|(attribute_id, _)| !linked_ids.contains(&attribute_id.value()))
+                    {
+                        return Err(
+                            ProductRepositoryError::AttributeNotAllowedForProductType.into()
+                        );
+                    }
+
+                    validate_attribute_references(conn, &changed_references).await?;
+                }
 
                 diesel::delete(
                     product_attribute_values::table

@@ -38,6 +38,23 @@ jobs:
       - name: Run clippy
         run: cargo clippy --all-targets -- -D warnings
 
+  audit:
+    name: Dependency audit
+    runs-on: ubuntu-latest
+    # audit-check reports through the Checks API, which needs
+    # checks:write on top of the workflow-level contents:read.
+    permissions:
+      contents: read
+      checks: write
+    steps:
+      - uses: actions/checkout@v6
+      # Fails when Cargo.lock contains crates with known RustSec
+      # advisories. Run locally with:
+      #   cargo install cargo-audit --locked && cargo audit
+      - uses: rustsec/audit-check@v2
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+
   test:
     name: Tests (unit + integration)
     runs-on: ubuntu-latest

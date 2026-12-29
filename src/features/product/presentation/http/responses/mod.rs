@@ -10,4 +10,7 @@ pub use product_attribute_value_response::{
 pub use product_image_response::ProductImageResponse;
 pub use product_list_response::ProductListResponse;
 pub use product_response::ProductResponse;
-pub use product_variant_response::{ProductVariantOptionResponse, ProductVariantResponse};
+pub use product_variant_response::{
+    ProductVariantAttributeResponse, ProductVariantOptionResponse,
+    ProductVariantOptionValueResponse, ProductVariantResponse,
+};

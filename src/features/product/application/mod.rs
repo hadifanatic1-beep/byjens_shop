@@ -5,6 +5,8 @@ pub mod use_cases;
 pub use dtos::{
     ProductAttributeDetails, ProductAttributeOptionDetails, ProductAttributeValueDetails,
     ProductAttributeValueInput, ProductDetails, ProductImageInput, ProductListFilter,
+    ProductVariantDetails, ProductVariantOptionDetails, VariantAttributeDetails,
+    VariantOptionDetails, enrich_product_variants,
 };
 pub use ports::{
     AttributeCatalog, AttributeCatalogError, AttributeValueCandidate, AttributeValueRejection,

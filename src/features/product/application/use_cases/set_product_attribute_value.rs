@@ -97,6 +97,33 @@ impl SetProductAttributeValue {
                 ProductRepositoryError::Conflict => {
                     SetProductAttributeValueError::ConcurrentModification
                 }
+                // Transaction-time revalidation failures surface
+                // with the same codes as catalog validation.
+                ProductRepositoryError::AttributeNotAllowedForProductType => {
+                    SetProductAttributeValueError::AttributeValue(
+                        ProductAttributeValueValidationError::AttributeNotAllowedForProductType,
+                    )
+                }
+                ProductRepositoryError::AttributeNotFound => {
+                    SetProductAttributeValueError::AttributeValue(
+                        ProductAttributeValueValidationError::AttributeNotFound,
+                    )
+                }
+                ProductRepositoryError::AttributeNotActive => {
+                    SetProductAttributeValueError::AttributeValue(
+                        ProductAttributeValueValidationError::AttributeNotActive,
+                    )
+                }
+                ProductRepositoryError::AttributeOptionNotFound => {
+                    SetProductAttributeValueError::AttributeValue(
+                        ProductAttributeValueValidationError::AttributeOptionNotFound,
+                    )
+                }
+                ProductRepositoryError::AttributeOptionNotActive => {
+                    SetProductAttributeValueError::AttributeValue(
+                        ProductAttributeValueValidationError::AttributeOptionNotActive,
+                    )
+                }
                 other => SetProductAttributeValueError::Unexpected(other),
             })?;
 

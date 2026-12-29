@@ -20,6 +20,8 @@ pub async fn get_product_variant(
         )
         .await?;
 
+    let variant = super::variant_enrichment::enrich_variant(&state, variant).await?;
+
     let response = ApiResponse::new(ProductVariantResponse::from(variant))
         .with_message("Product variant found successfully")
         .with_code("PRODUCT_VARIANT_FOUND");

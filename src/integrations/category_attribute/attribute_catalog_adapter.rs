@@ -64,6 +64,7 @@ impl AttributeCatalog for CategoryAttributeCatalogAdapter {
                             DomainAttributeStatus::Active => AttributeCatalogStatus::Active,
                             DomainAttributeStatus::Archived => AttributeCatalogStatus::Archived,
                         },
+                        data_type: snapshot.data_type.as_str().to_owned(),
                     },
                 )
             })

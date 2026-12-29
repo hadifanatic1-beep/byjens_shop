@@ -1,4 +1,4 @@
-use std::{error::Error, sync::Arc};
+use std::error::Error;
 
 use byjens_shop::{
     features::{
@@ -13,8 +13,8 @@ use byjens_shop::{
         },
         product::{
             application::ports::{
-                ProductRepository, ProductRepositoryError, ProductTypeCatalog,
-                ProductVariantRepository, ProductVariantRepositoryError,
+                ProductRepository, ProductRepositoryError, ProductVariantRepository,
+                ProductVariantRepositoryError,
             },
             domain::{
                 Product, ProductAttributeValue, ProductId, ProductVariant, ProductVariantId,
@@ -25,16 +25,13 @@ use byjens_shop::{
             },
         },
         product_type::{
-            application::ports::{ProductTypeRepository, ProductVariantCatalog},
+            application::ports::ProductTypeRepository,
             domain::{
                 ProductType, ProductTypeCode, ProductTypeId, ProductTypeTitleEn, ProductTypeTitleFa,
             },
-            infrastructure::persistence::{
-                PostgresProductTypeReadRepository, PostgresProductTypeRepository,
-            },
+            infrastructure::persistence::PostgresProductTypeRepository,
         },
     },
-    integrations::product_product_type::ProductTypeCatalogAdapter,
     shared::database::DbPool,
 };
 use chrono::Utc;
@@ -42,10 +39,7 @@ use diesel::{sql_query, sql_types};
 use diesel_async::RunQueryDsl;
 use uuid::Uuid;
 
-use crate::common::{
-    database,
-    fixtures::{ProductFixtures, product_variant_guard},
-};
+use crate::common::{database, fixtures::ProductFixtures};
 
 type TestResult<T> = Result<T, Box<dyn Error + Send + Sync>>;
 
@@ -115,8 +109,6 @@ struct StockWorld {
     product_repository: PostgresProductRepository,
     attribute_repository: PostgresAttributeRepository,
     product_type_repository: PostgresProductTypeRepository,
-    type_catalog: Arc<dyn ProductTypeCatalog>,
-    variant_guard: Arc<dyn ProductVariantCatalog>,
     created_product_ids: Vec<ProductId>,
     created_product_type_ids: Vec<ProductTypeId>,
     created_attribute_ids: Vec<AttributeId>,
@@ -124,18 +116,11 @@ struct StockWorld {
 
 impl StockWorld {
     fn new(pool: DbPool) -> Self {
-        let type_catalog: Arc<dyn ProductTypeCatalog> = Arc::new(ProductTypeCatalogAdapter::new(
-            Arc::new(PostgresProductTypeReadRepository::new(pool.clone())),
-        ));
-        let variant_guard = product_variant_guard(&pool);
-
         Self {
             pool: pool.clone(),
             product_repository: PostgresProductRepository::new(pool.clone()),
             attribute_repository: PostgresAttributeRepository::new(pool.clone()),
             product_type_repository: PostgresProductTypeRepository::new(pool.clone()),
-            type_catalog,
-            variant_guard,
             created_product_ids: Vec::new(),
             created_product_type_ids: Vec::new(),
             created_attribute_ids: Vec::new(),
@@ -213,13 +198,7 @@ impl StockWorld {
         self.created_product_type_ids.push(product_type.id());
 
         self.product_type_repository
-            .attach_attribute(
-                product_type.id(),
-                axis_attribute_id,
-                false,
-                true,
-                Arc::clone(&self.variant_guard),
-            )
+            .attach_attribute(product_type.id(), axis_attribute_id, false, true)
             .await?;
 
         Ok(product_type.id())
@@ -278,9 +257,7 @@ impl StockWorld {
             Utc::now(),
         )?;
 
-        self.variant_repository()
-            .insert(variant.clone(), Arc::clone(&self.type_catalog))
-            .await?;
+        self.variant_repository().insert(variant.clone()).await?;
 
         Ok(variant)
     }
@@ -784,11 +761,10 @@ async fn concurrent_variant_creation_vs_product_delete() {
 
     let variant_repo = world.variant_repository();
     let delete_repo = world.product_repository.clone();
-    let guard = Arc::clone(&world.type_catalog);
     let variant_for_insert = variant.clone();
 
     let (insert_result, delete_result) = tokio::join!(
-        variant_repo.insert(variant_for_insert, guard),
+        variant_repo.insert(variant_for_insert),
         delete_repo.delete(product.id()),
     );
 

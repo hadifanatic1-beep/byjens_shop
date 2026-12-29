@@ -65,6 +65,23 @@ impl From<ProductTypeRepositoryError> for ApiError {
                 "Product type has variants; its variant axis configuration cannot change",
             ),
 
+            ProductTypeRepositoryError::LinkedAttributeNotFound => Self::unprocessable_entity(
+                "PRODUCT_TYPE_LINKED_ATTRIBUTE_NOT_FOUND",
+                "A linked attribute was not found",
+            ),
+
+            ProductTypeRepositoryError::LinkedAttributeNotActive => Self::unprocessable_entity(
+                "PRODUCT_TYPE_LINKED_ATTRIBUTE_NOT_ACTIVE",
+                "Linked variant-axis and required attributes must be active",
+            ),
+
+            ProductTypeRepositoryError::VariantAxisRequiresSelectAttribute => {
+                Self::unprocessable_entity(
+                    "PRODUCT_TYPE_ATTRIBUTE_NOT_SELECT",
+                    "Only select attributes can be variant axes",
+                )
+            }
+
             ProductTypeRepositoryError::Domain(source) => source.into(),
 
             other @ (ProductTypeRepositoryError::InvalidStoredData(_)
@@ -146,6 +163,23 @@ impl From<ActivateProductTypeError> for ApiError {
         match error {
             ActivateProductTypeError::ProductTypeNotFound => {
                 Self::not_found("PRODUCT_TYPE_NOT_FOUND", PRODUCT_TYPE_NOT_FOUND_DETAIL)
+            }
+
+            ActivateProductTypeError::LinkedAttributeNotFound => Self::unprocessable_entity(
+                "PRODUCT_TYPE_LINKED_ATTRIBUTE_NOT_FOUND",
+                "A linked attribute was not found",
+            ),
+
+            ActivateProductTypeError::LinkedAttributeNotActive => Self::unprocessable_entity(
+                "PRODUCT_TYPE_LINKED_ATTRIBUTE_NOT_ACTIVE",
+                "Linked variant-axis and required attributes must be active",
+            ),
+
+            ActivateProductTypeError::VariantAxisRequiresSelectAttribute => {
+                Self::unprocessable_entity(
+                    "PRODUCT_TYPE_ATTRIBUTE_NOT_SELECT",
+                    "Only select attributes can be variant axes",
+                )
             }
 
             ActivateProductTypeError::Domain(source) => source.into(),
