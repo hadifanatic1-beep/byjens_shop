@@ -24,7 +24,10 @@ pub fn map_diesel_error(error: DieselError) -> ProductTypeRepositoryError {
             }
         }
 
-        DieselError::DatabaseError(DatabaseErrorKind::ForeignKeyViolation | DatabaseErrorKind::RestrictViolation, info) => {
+        DieselError::DatabaseError(
+            DatabaseErrorKind::ForeignKeyViolation | DatabaseErrorKind::RestrictViolation,
+            info,
+        ) => {
             match info.constraint_name() {
                 Some("fk_product_type_attributes_attribute") => {
                     ProductTypeRepositoryError::AttributeNotFound
@@ -109,30 +112,31 @@ pub fn map_axis_diesel_error(error: DieselError) -> AxisConfigRepositoryError {
             }
         }
 
-        DieselError::DatabaseError(DatabaseErrorKind::ForeignKeyViolation | DatabaseErrorKind::RestrictViolation, info) => {
-            match info.constraint_name() {
-                Some("fk_product_type_axis_config_version_axes_link") => {
-                    AxisConfigRepositoryError::AttributeNotLinked
-                }
-
-                Some("fk_product_type_axis_config_version_axes_version") => {
-                    AxisConfigRepositoryError::VersionNotFound
-                }
-
-                Some("fk_product_type_axis_config_versions_product_type") => {
-                    AxisConfigRepositoryError::NotFound
-                }
-
-                _ => {
-                    tracing::error!(
-                        constraint = ?info.constraint_name(),
-                        "Foreign key constraint violation"
-                    );
-
-                    AxisConfigRepositoryError::Storage("Foreign key constraint violation".into())
-                }
+        DieselError::DatabaseError(
+            DatabaseErrorKind::ForeignKeyViolation | DatabaseErrorKind::RestrictViolation,
+            info,
+        ) => match info.constraint_name() {
+            Some("fk_product_type_axis_config_version_axes_link") => {
+                AxisConfigRepositoryError::AttributeNotLinked
             }
-        }
+
+            Some("fk_product_type_axis_config_version_axes_version") => {
+                AxisConfigRepositoryError::VersionNotFound
+            }
+
+            Some("fk_product_type_axis_config_versions_product_type") => {
+                AxisConfigRepositoryError::NotFound
+            }
+
+            _ => {
+                tracing::error!(
+                    constraint = ?info.constraint_name(),
+                    "Foreign key constraint violation"
+                );
+
+                AxisConfigRepositoryError::Storage("Foreign key constraint violation".into())
+            }
+        },
 
         DieselError::NotFound => AxisConfigRepositoryError::VersionNotFound,
 
