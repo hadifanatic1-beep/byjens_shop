@@ -17,6 +17,7 @@ fn reconstitute(
         ProductTypeTitleEn::new("Smartphone")?,
         description,
         ProductTypeStatus::Active,
+        None,
         created_at,
         updated_at,
     )

@@ -1,15 +1,19 @@
 use crate::{
     features::product_type::{
         application::{
-            ActivateProductTypeError, ArchiveProductTypeError, AttachAttributeToProductTypeError,
-            CreateProductTypeError, DetachAttributeFromProductTypeError, GetProductTypeByCodeError,
-            GetProductTypeByIdError, ListProductTypeAttributesError, ListProductTypesError,
+            ActivateProductTypeError, AddAxisToAxisConfigError, ArchiveProductTypeError,
+            AttachAttributeToProductTypeError, CreateAxisConfigDraftError, CreateProductTypeError,
+            DetachAttributeFromProductTypeError, GetAxisConfigVersionError,
+            GetCurrentAxisConfigVersionError, GetProductTypeByCodeError, GetProductTypeByIdError,
+            ListAxisConfigVersionsError, ListProductTypeAttributesError, ListProductTypesError,
+            RemoveAxisFromAxisConfigError, SealAxisConfigVersionError,
             UpdateProductTypeDetailsError,
             ports::{
-                AttributeCatalogError, ProductTypeReadRepositoryError, ProductTypeRepositoryError,
+                AttributeCatalogError, AxisConfigRepositoryError, ProductTypeReadRepositoryError,
+                ProductTypeRepositoryError,
             },
         },
-        domain::ProductTypeError,
+        domain::{AxisConfigError, ProductTypeError},
     },
     shared::http::error::ApiError,
 };
@@ -17,6 +21,7 @@ use crate::{
 const PRODUCT_TYPE_NOT_FOUND_DETAIL: &str = "Product type was not found";
 const PRODUCT_TYPE_ATTRIBUTE_NOT_FOUND_DETAIL: &str =
     "Attribute is not attached to this product type";
+const AXIS_CONFIG_VERSION_NOT_FOUND_DETAIL: &str = "Axis configuration version was not found";
 
 impl From<ProductTypeError> for ApiError {
     fn from(error: ProductTypeError) -> Self {
@@ -79,6 +84,13 @@ impl From<ProductTypeRepositoryError> for ApiError {
                 Self::unprocessable_entity(
                     "PRODUCT_TYPE_ATTRIBUTE_NOT_SELECT",
                     "Only select attributes can be variant axes",
+                )
+            }
+
+            ProductTypeRepositoryError::AttributeReferencedByAxisConfig => {
+                Self::unprocessable_entity(
+                    "PRODUCT_TYPE_ATTRIBUTE_REFERENCED_BY_AXIS_CONFIG",
+                    "Attribute is referenced by an axis configuration version and cannot be detached",
                 )
             }
 
@@ -262,6 +274,231 @@ impl From<ListProductTypeAttributesError> for ApiError {
             ListProductTypeAttributesError::AttributeCatalogUnavailable(source) => source.into(),
 
             ListProductTypeAttributesError::Repository(source) => source.into(),
+        }
+    }
+}
+
+// --------------------------------------------------
+// Axis configuration errors
+// --------------------------------------------------
+
+impl From<AxisConfigError> for ApiError {
+    fn from(error: AxisConfigError) -> Self {
+        match error {
+            AxisConfigError::AlreadySealed => Self::conflict(
+                "PRODUCT_TYPE_AXIS_CONFIG_SEALED",
+                "Axis configuration version is already sealed",
+            ),
+
+            AxisConfigError::DuplicateAxis => Self::conflict(
+                "PRODUCT_TYPE_AXIS_CONFIG_DUPLICATE_AXIS",
+                "Attribute is already an axis in this axis configuration version",
+            ),
+
+            AxisConfigError::AxisNotFound => Self::not_found(
+                "PRODUCT_TYPE_AXIS_CONFIG_AXIS_NOT_FOUND",
+                "Attribute is not an axis in this axis configuration version",
+            ),
+
+            other => Self::unprocessable_entity(
+                "PRODUCT_TYPE_AXIS_CONFIG_INVALID",
+                other.to_string(),
+            ),
+        }
+    }
+}
+
+impl From<AxisConfigRepositoryError> for ApiError {
+    fn from(error: AxisConfigRepositoryError) -> Self {
+        match error {
+            AxisConfigRepositoryError::NotFound => {
+                Self::not_found("PRODUCT_TYPE_NOT_FOUND", PRODUCT_TYPE_NOT_FOUND_DETAIL)
+            }
+
+            AxisConfigRepositoryError::VersionNotFound => Self::not_found(
+                "PRODUCT_TYPE_AXIS_CONFIG_VERSION_NOT_FOUND",
+                AXIS_CONFIG_VERSION_NOT_FOUND_DETAIL,
+            ),
+
+            AxisConfigRepositoryError::ProductTypeArchived => {
+                Self::conflict("PRODUCT_TYPE_ARCHIVED", "Product type is archived")
+            }
+
+            AxisConfigRepositoryError::DraftAlreadyExists => Self::conflict(
+                "PRODUCT_TYPE_AXIS_CONFIG_DRAFT_ALREADY_EXISTS",
+                "An axis configuration draft already exists for this product type",
+            ),
+
+            AxisConfigRepositoryError::VersionAlreadySealed => Self::conflict(
+                "PRODUCT_TYPE_AXIS_CONFIG_SEALED",
+                "Axis configuration version is already sealed",
+            ),
+
+            AxisConfigRepositoryError::DuplicateAxis => Self::conflict(
+                "PRODUCT_TYPE_AXIS_CONFIG_DUPLICATE_AXIS",
+                "Attribute is already an axis in this axis configuration version",
+            ),
+
+            AxisConfigRepositoryError::AxisNotFound => Self::not_found(
+                "PRODUCT_TYPE_AXIS_CONFIG_AXIS_NOT_FOUND",
+                "Attribute is not an axis in this axis configuration version",
+            ),
+
+            AxisConfigRepositoryError::AttributeNotLinked => Self::unprocessable_entity(
+                "PRODUCT_TYPE_ATTRIBUTE_NOT_LINKED",
+                PRODUCT_TYPE_ATTRIBUTE_NOT_FOUND_DETAIL,
+            ),
+
+            AxisConfigRepositoryError::AxisAttributeNotFound => Self::unprocessable_entity(
+                "PRODUCT_TYPE_AXIS_ATTRIBUTE_NOT_FOUND",
+                "An axis attribute was not found",
+            ),
+
+            AxisConfigRepositoryError::AxisAttributeNotActive => Self::unprocessable_entity(
+                "PRODUCT_TYPE_AXIS_ATTRIBUTE_NOT_ACTIVE",
+                "Axis attributes must be active to seal the axis configuration",
+            ),
+
+            AxisConfigRepositoryError::AxisAttributeNotSelect => Self::unprocessable_entity(
+                "PRODUCT_TYPE_AXIS_ATTRIBUTE_NOT_SELECT",
+                "Axis attributes must be select attributes",
+            ),
+
+            AxisConfigRepositoryError::AxisAttributeNoActiveOptions => {
+                Self::unprocessable_entity(
+                    "PRODUCT_TYPE_AXIS_ATTRIBUTE_NO_ACTIVE_OPTIONS",
+                    "A select axis attribute must have at least one active option",
+                )
+            }
+
+            AxisConfigRepositoryError::Domain(source) => source.into(),
+
+            other @ (AxisConfigRepositoryError::InvalidStoredData(_)
+            | AxisConfigRepositoryError::Storage(_)) => {
+                Self::internal_server_error().with_internal_detail(other.to_string())
+            }
+        }
+    }
+}
+
+impl From<CreateAxisConfigDraftError> for ApiError {
+    fn from(error: CreateAxisConfigDraftError) -> Self {
+        match error {
+            CreateAxisConfigDraftError::ProductTypeNotFound => {
+                Self::not_found("PRODUCT_TYPE_NOT_FOUND", PRODUCT_TYPE_NOT_FOUND_DETAIL)
+            }
+
+            CreateAxisConfigDraftError::ProductTypeArchived => {
+                Self::conflict("PRODUCT_TYPE_ARCHIVED", "Product type is archived")
+            }
+
+            CreateAxisConfigDraftError::ProductTypeRepository(source) => source.into(),
+            CreateAxisConfigDraftError::AxisConfigRepository(source) => source.into(),
+        }
+    }
+}
+
+impl From<AddAxisToAxisConfigError> for ApiError {
+    fn from(error: AddAxisToAxisConfigError) -> Self {
+        match error {
+            AddAxisToAxisConfigError::ProductTypeNotFound => {
+                Self::not_found("PRODUCT_TYPE_NOT_FOUND", PRODUCT_TYPE_NOT_FOUND_DETAIL)
+            }
+
+            AddAxisToAxisConfigError::ProductTypeArchived => {
+                Self::conflict("PRODUCT_TYPE_ARCHIVED", "Product type is archived")
+            }
+
+            AddAxisToAxisConfigError::AttributeNotFound => Self::unprocessable_entity(
+                "PRODUCT_TYPE_ATTRIBUTE_NOT_FOUND",
+                "Attribute was not found",
+            ),
+
+            AddAxisToAxisConfigError::AxisAttributeNotSelect => Self::unprocessable_entity(
+                "PRODUCT_TYPE_AXIS_ATTRIBUTE_NOT_SELECT",
+                "Axis attributes must be select attributes",
+            ),
+
+            AddAxisToAxisConfigError::AttributeCatalogUnavailable(source) => source.into(),
+
+            AddAxisToAxisConfigError::ProductTypeRepository(source) => source.into(),
+            AddAxisToAxisConfigError::AxisConfigRepository(source) => source.into(),
+        }
+    }
+}
+
+impl From<RemoveAxisFromAxisConfigError> for ApiError {
+    fn from(error: RemoveAxisFromAxisConfigError) -> Self {
+        match error {
+            RemoveAxisFromAxisConfigError::ProductTypeNotFound => {
+                Self::not_found("PRODUCT_TYPE_NOT_FOUND", PRODUCT_TYPE_NOT_FOUND_DETAIL)
+            }
+
+            RemoveAxisFromAxisConfigError::ProductTypeArchived => {
+                Self::conflict("PRODUCT_TYPE_ARCHIVED", "Product type is archived")
+            }
+
+            RemoveAxisFromAxisConfigError::ProductTypeRepository(source) => source.into(),
+            RemoveAxisFromAxisConfigError::AxisConfigRepository(source) => source.into(),
+        }
+    }
+}
+
+impl From<SealAxisConfigVersionError> for ApiError {
+    fn from(error: SealAxisConfigVersionError) -> Self {
+        match error {
+            SealAxisConfigVersionError::ProductTypeNotFound => {
+                Self::not_found("PRODUCT_TYPE_NOT_FOUND", PRODUCT_TYPE_NOT_FOUND_DETAIL)
+            }
+
+            SealAxisConfigVersionError::ProductTypeRepository(source) => source.into(),
+            SealAxisConfigVersionError::AxisConfigRepository(source) => source.into(),
+        }
+    }
+}
+
+impl From<GetAxisConfigVersionError> for ApiError {
+    fn from(error: GetAxisConfigVersionError) -> Self {
+        match error {
+            GetAxisConfigVersionError::ProductTypeNotFound => {
+                Self::not_found("PRODUCT_TYPE_NOT_FOUND", PRODUCT_TYPE_NOT_FOUND_DETAIL)
+            }
+
+            GetAxisConfigVersionError::VersionNotFound => Self::not_found(
+                "PRODUCT_TYPE_AXIS_CONFIG_VERSION_NOT_FOUND",
+                AXIS_CONFIG_VERSION_NOT_FOUND_DETAIL,
+            ),
+
+            GetAxisConfigVersionError::Repository(source) => source.into(),
+        }
+    }
+}
+
+impl From<GetCurrentAxisConfigVersionError> for ApiError {
+    fn from(error: GetCurrentAxisConfigVersionError) -> Self {
+        match error {
+            GetCurrentAxisConfigVersionError::ProductTypeNotFound => {
+                Self::not_found("PRODUCT_TYPE_NOT_FOUND", PRODUCT_TYPE_NOT_FOUND_DETAIL)
+            }
+
+            GetCurrentAxisConfigVersionError::NoCurrentVersion => Self::not_found(
+                "PRODUCT_TYPE_AXIS_CONFIG_NOT_FOUND",
+                "Product type has no current axis configuration version",
+            ),
+
+            GetCurrentAxisConfigVersionError::Repository(source) => source.into(),
+        }
+    }
+}
+
+impl From<ListAxisConfigVersionsError> for ApiError {
+    fn from(error: ListAxisConfigVersionsError) -> Self {
+        match error {
+            ListAxisConfigVersionsError::ProductTypeNotFound => {
+                Self::not_found("PRODUCT_TYPE_NOT_FOUND", PRODUCT_TYPE_NOT_FOUND_DETAIL)
+            }
+
+            ListAxisConfigVersionsError::Repository(source) => source.into(),
         }
     }
 }

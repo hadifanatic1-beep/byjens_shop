@@ -33,10 +33,13 @@ use crate::{
         },
         product_type::{
             application::ports::{
-                AttributeCatalog as ProductTypeAttributeCatalog, ProductTypeReadRepository,
-                ProductTypeRepository,
+                AttributeCatalog as ProductTypeAttributeCatalog, AxisConfigRepository,
+                ProductTypeReadRepository, ProductTypeRepository,
             },
-            infrastructure::{PostgresProductTypeReadRepository, PostgresProductTypeRepository},
+            infrastructure::{
+                PostgresAxisConfigRepository, PostgresProductTypeReadRepository,
+                PostgresProductTypeRepository,
+            },
             state::{ProductTypeReaderState, ProductTypeState},
         },
     },
@@ -166,6 +169,9 @@ fn build_app(pool: DbPool, config: &Config) -> Router {
     let product_type_repository: Arc<dyn ProductTypeRepository> =
         Arc::new(PostgresProductTypeRepository::new(pool.clone()));
 
+    let axis_config_repository: Arc<dyn AxisConfigRepository> =
+        Arc::new(PostgresAxisConfigRepository::new(pool.clone()));
+
     let product_type_read_repository: Arc<dyn ProductTypeReadRepository> =
         Arc::new(PostgresProductTypeReadRepository::new(pool.clone()));
 
@@ -218,8 +224,11 @@ fn build_app(pool: DbPool, config: &Config) -> Router {
         ProductTypeAttributeCatalogAdapter::new(Arc::clone(&attribute_read_repository)),
     );
 
-    let product_type_state =
-        ProductTypeState::new(product_type_repository, product_type_attribute_catalog);
+    let product_type_state = ProductTypeState::new(
+        product_type_repository,
+        product_type_attribute_catalog,
+        axis_config_repository,
+    );
 
     let product_type_reader_state = ProductTypeReaderState::new(product_type_read_repository);
 

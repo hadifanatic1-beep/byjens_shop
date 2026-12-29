@@ -216,7 +216,7 @@ mod tests {
         },
         product_type::{
             application::ports::{
-                MockAttributeCatalog as MockProductTypeAttributeCatalog,
+                MockAttributeCatalog as MockProductTypeAttributeCatalog, MockAxisConfigRepository,
                 MockProductTypeReadRepository, MockProductTypeRepository,
             },
             state::{ProductTypeReaderState, ProductTypeState},
@@ -257,6 +257,7 @@ mod tests {
             ProductTypeState::new(
                 Arc::new(MockProductTypeRepository::new()),
                 Arc::new(MockProductTypeAttributeCatalog::new()),
+                Arc::new(MockAxisConfigRepository::new()),
             ),
             ProductTypeReaderState::new(Arc::new(MockProductTypeReadRepository::new())),
             crate::app::AppStateOptions {

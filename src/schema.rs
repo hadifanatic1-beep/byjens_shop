@@ -109,8 +109,30 @@ diesel::table! {
         description -> Nullable<Text>,
         #[max_length = 20]
         status -> Varchar,
+        current_axis_config_version_id -> Nullable<Uuid>,
         created_at -> Timestamptz,
         updated_at -> Timestamptz,
+    }
+}
+
+diesel::table! {
+    product_type_axis_config_versions (id) {
+        id -> Uuid,
+        product_type_id -> Uuid,
+        version_no -> Int4,
+        #[max_length = 20]
+        status -> Varchar,
+        created_at -> Timestamptz,
+        sealed_at -> Nullable<Timestamptz>,
+    }
+}
+
+diesel::table! {
+    product_type_axis_config_version_axes (axis_config_version_id, attribute_id) {
+        product_type_id -> Uuid,
+        axis_config_version_id -> Uuid,
+        attribute_id -> Uuid,
+        sort_order -> Int4,
     }
 }
 
@@ -167,6 +189,9 @@ diesel::joinable!(product_categories -> products (product_id));
 diesel::joinable!(product_images -> products (product_id));
 diesel::joinable!(product_type_attributes -> attributes (attribute_id));
 diesel::joinable!(product_type_attributes -> product_types (product_type_id));
+diesel::joinable!(product_type_axis_config_version_axes -> attributes (attribute_id));
+diesel::joinable!(product_type_axis_config_version_axes -> product_type_axis_config_versions (axis_config_version_id));
+diesel::joinable!(product_type_axis_config_versions -> product_types (product_type_id));
 diesel::joinable!(product_variants -> products (product_id));
 diesel::joinable!(products -> product_types (product_type_id));
 diesel::joinable!(variant_attribute_options -> product_variants (variant_id));
@@ -180,6 +205,8 @@ diesel::allow_tables_to_appear_in_same_query!(
     product_categories,
     product_images,
     product_type_attributes,
+    product_type_axis_config_version_axes,
+    product_type_axis_config_versions,
     product_types,
     product_variants,
     products,

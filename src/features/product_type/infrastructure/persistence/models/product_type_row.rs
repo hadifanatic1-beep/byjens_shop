@@ -12,6 +12,7 @@ pub struct ProductTypeRow {
     pub title_en: String,
     pub description: Option<String>,
     pub status: String,
+    pub current_axis_config_version_id: Option<Uuid>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }

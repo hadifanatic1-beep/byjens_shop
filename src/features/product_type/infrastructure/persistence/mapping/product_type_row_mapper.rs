@@ -1,8 +1,8 @@
 use crate::features::product_type::{
     application::ports::ProductTypeRepositoryError,
     domain::{
-        ProductType, ProductTypeCode, ProductTypeError, ProductTypeId, ProductTypeTitleEn,
-        ProductTypeTitleFa,
+        AxisConfigVersionId, ProductType, ProductTypeCode, ProductTypeError, ProductTypeId,
+        ProductTypeTitleEn, ProductTypeTitleFa,
     },
     infrastructure::persistence::{
         mapping::{
@@ -34,6 +34,7 @@ impl TryFrom<ProductTypeRow> for ProductType {
             title_en,
             row.description,
             status,
+            row.current_axis_config_version_id.map(AxisConfigVersionId::from_uuid),
             row.created_at,
             row.updated_at,
         )
