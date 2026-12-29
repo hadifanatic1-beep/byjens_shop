@@ -165,8 +165,6 @@ impl From<ActivateProductTypeError> for ApiError {
                 )
             }
 
-            ActivateProductTypeError::AttributeCatalogUnavailable(source) => source.into(),
-
             ActivateProductTypeError::Domain(source) => source.into(),
             ActivateProductTypeError::Repository(source) => source.into(),
         }

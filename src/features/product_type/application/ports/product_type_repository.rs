@@ -34,6 +34,20 @@ pub enum ProductTypeRepositoryError {
     #[error("Product type has variants; its variant axis configuration cannot change")]
     ProductTypeHasVariants,
 
+    /// A currently linked attribute no longer exists.
+    #[error("A linked attribute was not found")]
+    LinkedAttributeNotFound,
+
+    /// A linked attribute blocks activation under the activation
+    /// policy: it is archived, or it is draft while required or a
+    /// variant axis.
+    #[error("A linked attribute is not active")]
+    LinkedAttributeNotActive,
+
+    /// A variant-axis link points at a non-select attribute.
+    #[error("Only select attributes can be variant axes")]
+    VariantAxisRequiresSelectAttribute,
+
     #[error(transparent)]
     Domain(#[from] ProductTypeError),
 
@@ -60,6 +74,31 @@ pub trait ProductTypeRepository: Send + Sync {
     ) -> Result<Option<ProductType>, ProductTypeRepositoryError>;
 
     async fn update(
+        &self,
+        product_type: ProductType,
+        expected_updated_at: DateTime<Utc>,
+    ) -> Result<ProductType, ProductTypeRepositoryError>;
+
+    /// Atomically activates `product_type` (expected to already
+    /// carry the domain-level activation): in one transaction it
+    /// locks the product type row, re-reads the current attribute
+    /// links, locks every linked attribute row in id order, and
+    /// revalidates the activation policy against that locked
+    /// state before applying the status transition.
+    ///
+    /// Holding the product type row lock serializes against
+    /// concurrent attach/detach (which take the same lock first),
+    /// and holding the attribute row locks serializes against
+    /// concurrent attribute lifecycle updates (which take those
+    /// locks first) — so the validated link set and attribute
+    /// states are exactly the committed ones at the moment the
+    /// transition commits, with no second pool checkout.
+    ///
+    /// Policy: a missing or archived linked attribute always
+    /// blocks; a required or variant-axis attribute must be
+    /// active; a variant-axis attribute must be select; an
+    /// optional non-axis draft attribute may remain linked.
+    async fn activate(
         &self,
         product_type: ProductType,
         expected_updated_at: DateTime<Utc>,

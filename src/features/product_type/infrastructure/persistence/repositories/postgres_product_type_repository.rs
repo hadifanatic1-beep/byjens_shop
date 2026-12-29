@@ -21,7 +21,7 @@ use crate::{
             models::{NewProductTypeRow, ProductTypeRow},
         },
     },
-    schema::{product_type_attributes, product_types, product_variants, products},
+    schema::{attributes, product_type_attributes, product_types, product_variants, products},
     shared::{database::DbPool, kernel::AttributeId},
 };
 
@@ -92,6 +92,97 @@ impl ProductTypeRepository for PostgresProductTypeRepository {
                 if existing.updated_at != expected_updated_at {
                     return Err(ProductTypeRepositoryError::Conflict.into());
                 }
+
+                // PostgreSQL timestamps have microsecond precision. Advance the
+                // persisted token by at least one microsecond so two successful
+                // writes can never share the same optimistic-lock version.
+                let updated_at = std::cmp::max(
+                    product_type.updated_at(),
+                    existing.updated_at + Duration::microseconds(1),
+                );
+
+                diesel::update(product_types::table.find(product_type_id))
+                    .set((
+                        product_types::title_fa.eq(product_type.title_fa().as_str().to_owned()),
+                        product_types::title_en.eq(product_type.title_en().as_str().to_owned()),
+                        product_types::description
+                            .eq(product_type.description().map(str::to_owned)),
+                        product_types::status
+                            .eq(product_type_status_to_db(product_type.status()).to_owned()),
+                        product_types::updated_at.eq(updated_at),
+                    ))
+                    .execute(conn)
+                    .await?;
+
+                let row = product_types::table
+                    .find(product_type_id)
+                    .select(ProductTypeRow::as_select())
+                    .first::<ProductTypeRow>(conn)
+                    .await?;
+
+                Ok(map_product_type_row(row)?)
+            })
+            .await;
+
+        result.map_err(map_transaction_error)
+    }
+
+    async fn activate(
+        &self,
+        product_type: ProductType,
+        expected_updated_at: DateTime<Utc>,
+    ) -> Result<ProductType, ProductTypeRepositoryError> {
+        let mut conn = self.pool.get().await.map_err(map_pool_error)?;
+
+        let result = conn
+            .transaction::<_, TransactionError, _>(async |conn| {
+                let product_type_id = product_type.id().value();
+
+                // Lock order (the protocol used across features):
+                // product type row first, then attribute rows in
+                // id order. Attach/detach take the type lock
+                // first; attribute lifecycle updates take the
+                // attribute lock; product/variant creation takes
+                // the type lock before attribute locks. Holding
+                // both locks makes the links, attribute states and
+                // the status transition below one atomic step.
+                let existing = product_types::table
+                    .find(product_type_id)
+                    .for_update()
+                    .select(ProductTypeRow::as_select())
+                    .first::<ProductTypeRow>(conn)
+                    .await
+                    .optional()?;
+
+                let Some(existing) = existing else {
+                    return Err(ProductTypeRepositoryError::NotFound.into());
+                };
+
+                if existing.updated_at != expected_updated_at {
+                    return Err(ProductTypeRepositoryError::Conflict.into());
+                }
+
+                // Re-read the current links under the type lock:
+                // a list loaded before this transaction could be
+                // stale (concurrent attach/detach either committed
+                // before this lock and is visible here, or waits
+                // for this lock and cannot affect the validated
+                // set).
+                let links = product_type_attributes::table
+                    .filter(product_type_attributes::product_type_id.eq(product_type_id))
+                    .order((
+                        product_type_attributes::created_at.asc(),
+                        product_type_attributes::attribute_id.asc(),
+                    ))
+                    .select((
+                        product_type_attributes::attribute_id,
+                        product_type_attributes::is_required,
+                        product_type_attributes::is_variant_axis,
+                    ))
+                    .load::<(Uuid, bool, bool)>(conn)
+                    .await?;
+
+                validate_linked_attributes(conn, &links).await?;
 
                 // PostgreSQL timestamps have microsecond precision. Advance the
                 // persisted token by at least one microsecond so two successful
@@ -314,6 +405,71 @@ impl ProductTypeRepository for PostgresProductTypeRepository {
             )
             .collect())
     }
+}
+
+/// Locks every linked attribute row (in id order, for a
+/// deterministic lock order) on the caller's transaction
+/// connection and revalidates the activation policy against the
+/// locked rows: a missing or archived linked attribute always
+/// blocks; a required or variant-axis attribute must be active;
+/// a variant-axis attribute must be select; an optional non-axis
+/// draft attribute may remain linked. The caller holds the
+/// product type row lock, so the link set cannot change while
+/// the attribute locks are taken; attribute lifecycle updates
+/// take the attribute row lock first, so they either committed
+/// before this read (and are seen) or wait for it.
+async fn validate_linked_attributes(
+    conn: &mut diesel_async::AsyncPgConnection,
+    links: &[(Uuid, bool, bool)],
+) -> Result<(), TransactionError> {
+    if links.is_empty() {
+        return Ok(());
+    }
+
+    let mut attribute_ids: Vec<Uuid> = links.iter().map(|(attribute_id, _, _)| *attribute_id).collect();
+    attribute_ids.sort_unstable();
+    attribute_ids.dedup();
+
+    let locked_attributes = attributes::table
+        .select((attributes::id, attributes::status, attributes::data_type))
+        .filter(attributes::id.eq_any(&attribute_ids))
+        .order(attributes::id.asc())
+        .for_update()
+        .load::<(Uuid, String, String)>(conn)
+        .await?;
+
+    let attribute_by_id: std::collections::HashMap<Uuid, (&str, &str)> = locked_attributes
+        .iter()
+        .map(|(id, status, data_type)| (*id, (status.as_str(), data_type.as_str())))
+        .collect();
+
+    for (attribute_id, is_required, is_variant_axis) in links {
+        let Some((status, data_type)) = attribute_by_id.get(attribute_id) else {
+            return Err(ProductTypeRepositoryError::LinkedAttributeNotFound.into());
+        };
+
+        match *status {
+            "draft" | "active" | "archived" => {}
+            other => {
+                return Err(ProductTypeRepositoryError::InvalidStoredData(format!(
+                    "unknown attribute status '{other}'"
+                ))
+                .into());
+            }
+        }
+
+        let must_be_active = *is_variant_axis || *is_required;
+
+        if *status == "archived" || (must_be_active && *status != "active") {
+            return Err(ProductTypeRepositoryError::LinkedAttributeNotActive.into());
+        }
+
+        if *is_variant_axis && *data_type != "select" {
+            return Err(ProductTypeRepositoryError::VariantAxisRequiresSelectAttribute.into());
+        }
+    }
+
+    Ok(())
 }
 
 /// Whether any product of this type already has variants, read on

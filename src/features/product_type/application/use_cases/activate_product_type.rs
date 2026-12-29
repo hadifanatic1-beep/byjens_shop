@@ -3,10 +3,7 @@ use std::sync::Arc;
 use chrono::Utc;
 
 use crate::features::product_type::{
-    application::ports::{
-        AttributeCatalog, AttributeCatalogError, AttributeCatalogStatus, ProductTypeRepository,
-        ProductTypeRepositoryError,
-    },
+    application::ports::{ProductTypeRepository, ProductTypeRepositoryError},
     domain::{ProductTypeError, ProductTypeId},
 };
 
@@ -20,16 +17,14 @@ pub enum ActivateProductTypeError {
     LinkedAttributeNotFound,
 
     /// A linked attribute that must be usable already (a variant
-    /// axis, or a required product-level attribute) is not active.
+    /// axis, or a required product-level attribute) is not active,
+    /// or a linked attribute is archived.
     #[error("A linked attribute is not active")]
     LinkedAttributeNotActive,
 
     /// A variant-axis link points at a non-select attribute.
     #[error("Only select attributes can be variant axes")]
     VariantAxisRequiresSelectAttribute,
-
-    #[error("Failed to load attribute")]
-    AttributeCatalogUnavailable(#[source] AttributeCatalogError),
 
     #[error(transparent)]
     Domain(#[from] ProductTypeError),
@@ -45,34 +40,23 @@ pub struct ActivateProductTypeCommand {
 
 pub struct ActivateProductType {
     repository: Arc<dyn ProductTypeRepository>,
-    attribute_catalog: Arc<dyn AttributeCatalog>,
 }
 
 impl ActivateProductType {
-    pub fn new(
-        repository: Arc<dyn ProductTypeRepository>,
-        attribute_catalog: Arc<dyn AttributeCatalog>,
-    ) -> Self {
-        Self {
-            repository,
-            attribute_catalog,
-        }
+    pub fn new(repository: Arc<dyn ProductTypeRepository>) -> Self {
+        Self { repository }
     }
 
-    /// Activation policy for linked attributes (batch-validated
-    /// before the status change):
-    ///
-    /// - a missing or archived linked attribute always blocks
-    ///   activation;
-    /// - a variant-axis attribute must be active and select;
-    /// - a required non-axis attribute must be active;
-    /// - an optional non-axis attribute may still be draft: it is
-    ///   not needed to create products today, attaching draft
-    ///   attributes stays allowed, and product/variant creation
-    ///   independently refuses draft attributes (§2), so activating
-    ///   the product type cannot make an unusable attribute
-    ///   referenceable. Archiving or deleting it later is still
-    ///   possible via the existing attribute flows.
+    /// Activates the product type. The linked-attribute policy
+    /// (missing/archived always blocks; required and variant-axis
+    /// attributes must be active; variant axes must be select;
+    /// optional non-axis draft attributes may remain linked) is
+    /// enforced by `ProductTypeRepository::activate` inside the
+    /// activation transaction — under the product type row lock
+    /// and per-attribute row locks — so the links and attribute
+    /// states it validates are the current committed ones, never
+    /// a stale preloaded list. The pre-lock reads here only
+    /// drive the domain transition and the optimistic-lock token.
     pub async fn execute(
         &self,
         command: ActivateProductTypeCommand,
@@ -83,45 +67,24 @@ impl ActivateProductType {
             .await?
             .ok_or(ActivateProductTypeError::ProductTypeNotFound)?;
 
-        let links = self
-            .repository
-            .list_attribute_links(command.product_type_id)
-            .await?;
-
-        if !links.is_empty() {
-            let linked_ids: Vec<_> = links.iter().map(|link| link.attribute_id).collect();
-
-            let snapshots = self
-                .attribute_catalog
-                .attribute_snapshots(&linked_ids)
-                .await
-                .map_err(ActivateProductTypeError::AttributeCatalogUnavailable)?;
-
-            for link in &links {
-                let snapshot = snapshots
-                    .get(&link.attribute_id)
-                    .ok_or(ActivateProductTypeError::LinkedAttributeNotFound)?;
-
-                let must_be_active = link.is_variant_axis || link.is_required;
-
-                if snapshot.status == AttributeCatalogStatus::Archived
-                    || (must_be_active && snapshot.status != AttributeCatalogStatus::Active)
-                {
-                    return Err(ActivateProductTypeError::LinkedAttributeNotActive);
-                }
-
-                if link.is_variant_axis && snapshot.data_type != "select" {
-                    return Err(ActivateProductTypeError::VariantAxisRequiresSelectAttribute);
-                }
-            }
-        }
-
         let expected_updated_at = product_type.updated_at();
         product_type.activate(Utc::now())?;
 
         self.repository
-            .update(product_type, expected_updated_at)
-            .await?;
+            .activate(product_type, expected_updated_at)
+            .await
+            .map_err(|error| match error {
+                ProductTypeRepositoryError::LinkedAttributeNotFound => {
+                    ActivateProductTypeError::LinkedAttributeNotFound
+                }
+                ProductTypeRepositoryError::LinkedAttributeNotActive => {
+                    ActivateProductTypeError::LinkedAttributeNotActive
+                }
+                ProductTypeRepositoryError::VariantAxisRequiresSelectAttribute => {
+                    ActivateProductTypeError::VariantAxisRequiresSelectAttribute
+                }
+                other => ActivateProductTypeError::Repository(other),
+            })?;
 
         Ok(())
     }
@@ -129,20 +92,12 @@ impl ActivateProductType {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::HashMap;
-
     use mockall::predicate::eq;
 
     use super::*;
-    use crate::{
-        features::product_type::{
-            application::{
-                ports::{AttributeCatalogSnapshot, MockAttributeCatalog},
-                read_models::ProductTypeAttributeLink,
-            },
-            domain::{ProductType, ProductTypeCode, ProductTypeTitleEn, ProductTypeTitleFa},
-        },
-        shared::kernel::AttributeId,
+    use crate::features::product_type::{
+        application::ports::MockProductTypeRepository,
+        domain::{ProductType, ProductTypeCode, ProductTypeTitleEn, ProductTypeTitleFa},
     };
 
     fn draft_product_type() -> ProductType {
@@ -157,70 +112,57 @@ mod tests {
         .unwrap()
     }
 
-    fn link(
-        attribute_id: AttributeId,
-        is_required: bool,
-        is_variant_axis: bool,
-    ) -> ProductTypeAttributeLink {
-        ProductTypeAttributeLink {
-            attribute_id,
-            is_required,
-            is_variant_axis,
-        }
-    }
-
-    fn snapshot(status: AttributeCatalogStatus, data_type: &str) -> AttributeCatalogSnapshot {
-        AttributeCatalogSnapshot {
-            status,
-            data_type: data_type.to_owned(),
-        }
+    #[derive(Clone, Copy, PartialEq)]
+    enum ActivateOutcome {
+        Success,
+        LinkedAttributeNotFound,
+        LinkedAttributeNotActive,
+        VariantAxisRequiresSelect,
+        Never,
     }
 
     fn use_case(
-        product_type: ProductType,
-        links: Vec<ProductTypeAttributeLink>,
-        snapshots: HashMap<AttributeId, AttributeCatalogSnapshot>,
-        expect_update: bool,
+        found: Option<ProductType>,
+        outcome: ActivateOutcome,
     ) -> (ActivateProductType, ProductTypeId) {
-        let product_type_id = product_type.id();
+        let product_type_id = found.as_ref().map_or_else(ProductTypeId::new, |pt| pt.id());
 
-        let mut repository =
-            crate::features::product_type::application::ports::MockProductTypeRepository::new();
+        let mut repository = MockProductTypeRepository::new();
         repository
             .expect_find_by_id()
             .with(eq(product_type_id))
             .times(1)
-            .returning(move |_| Ok(Some(product_type.clone())));
+            .returning(move |_| Ok(found.clone()));
         repository
-            .expect_list_attribute_links()
-            .with(eq(product_type_id))
-            .times(1)
-            .returning(move |_| Ok(links.clone()));
-        repository
-            .expect_update()
-            .times(if expect_update { 1 } else { 0 })
-            .returning(|pt, _| Ok(pt));
-
-        let mut catalog = MockAttributeCatalog::new();
-        catalog
-            .expect_attribute_snapshots()
-            .returning(move |_| Ok(snapshots.clone()));
+            .expect_activate()
+            .times(if outcome == ActivateOutcome::Never {
+                0
+            } else {
+                1
+            })
+            .returning(move |pt, _| match outcome {
+                ActivateOutcome::Success => Ok(pt),
+                ActivateOutcome::LinkedAttributeNotFound => {
+                    Err(ProductTypeRepositoryError::LinkedAttributeNotFound)
+                }
+                ActivateOutcome::LinkedAttributeNotActive => {
+                    Err(ProductTypeRepositoryError::LinkedAttributeNotActive)
+                }
+                ActivateOutcome::VariantAxisRequiresSelect => {
+                    Err(ProductTypeRepositoryError::VariantAxisRequiresSelectAttribute)
+                }
+                ActivateOutcome::Never => unreachable!("times(0) expectation"),
+            });
 
         (
-            ActivateProductType::new(Arc::new(repository), Arc::new(catalog)),
+            ActivateProductType::new(Arc::new(repository)),
             product_type_id,
         )
     }
 
     #[tokio::test]
-    async fn activates_when_all_linked_attributes_are_active() {
-        let axis_id = AttributeId::new();
-        let (use_case, id) = use_case(
-            draft_product_type(),
-            vec![link(axis_id, false, true)],
-            HashMap::from([(axis_id, snapshot(AttributeCatalogStatus::Active, "select"))]),
-            true,
-        );
+    async fn activates_when_repository_validation_passes() {
+        let (use_case, id) = use_case(Some(draft_product_type()), ActivateOutcome::Success);
 
         assert!(
             use_case
@@ -233,105 +175,10 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn blocks_activation_when_axis_attribute_is_draft() {
-        let axis_id = AttributeId::new();
+    async fn maps_missing_linked_attribute_error() {
         let (use_case, id) = use_case(
-            draft_product_type(),
-            vec![link(axis_id, false, true)],
-            HashMap::from([(axis_id, snapshot(AttributeCatalogStatus::Draft, "select"))]),
-            false,
-        );
-
-        let result = use_case
-            .execute(ActivateProductTypeCommand {
-                product_type_id: id,
-            })
-            .await;
-
-        assert!(matches!(
-            result,
-            Err(ActivateProductTypeError::LinkedAttributeNotActive)
-        ));
-    }
-
-    #[tokio::test]
-    async fn blocks_activation_when_required_attribute_is_draft() {
-        let required_id = AttributeId::new();
-        let (use_case, id) = use_case(
-            draft_product_type(),
-            vec![link(required_id, true, false)],
-            HashMap::from([(required_id, snapshot(AttributeCatalogStatus::Draft, "text"))]),
-            false,
-        );
-
-        let result = use_case
-            .execute(ActivateProductTypeCommand {
-                product_type_id: id,
-            })
-            .await;
-
-        assert!(matches!(
-            result,
-            Err(ActivateProductTypeError::LinkedAttributeNotActive)
-        ));
-    }
-
-    #[tokio::test]
-    async fn allows_activation_with_draft_optional_attribute() {
-        // Documented policy: optional non-axis draft attributes do
-        // not block activation; product creation still cannot
-        // reference them while draft.
-        let optional_id = AttributeId::new();
-        let (use_case, id) = use_case(
-            draft_product_type(),
-            vec![link(optional_id, false, false)],
-            HashMap::from([(optional_id, snapshot(AttributeCatalogStatus::Draft, "text"))]),
-            true,
-        );
-
-        assert!(
-            use_case
-                .execute(ActivateProductTypeCommand {
-                    product_type_id: id
-                })
-                .await
-                .is_ok()
-        );
-    }
-
-    #[tokio::test]
-    async fn blocks_activation_when_a_linked_attribute_is_archived() {
-        let optional_id = AttributeId::new();
-        let (use_case, id) = use_case(
-            draft_product_type(),
-            vec![link(optional_id, false, false)],
-            HashMap::from([(
-                optional_id,
-                snapshot(AttributeCatalogStatus::Archived, "text"),
-            )]),
-            false,
-        );
-
-        let result = use_case
-            .execute(ActivateProductTypeCommand {
-                product_type_id: id,
-            })
-            .await;
-
-        assert!(matches!(
-            result,
-            Err(ActivateProductTypeError::LinkedAttributeNotActive)
-        ));
-    }
-
-    #[tokio::test]
-    async fn blocks_activation_when_a_linked_attribute_is_missing() {
-        let gone_id = AttributeId::new();
-        let (use_case, id) = use_case(
-            draft_product_type(),
-            vec![link(gone_id, false, false)],
-            HashMap::new(),
-            false,
+            Some(draft_product_type()),
+            ActivateOutcome::LinkedAttributeNotFound,
         );
 
         let result = use_case
@@ -347,13 +194,29 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn blocks_activation_when_axis_attribute_is_not_select() {
-        let axis_id = AttributeId::new();
+    async fn maps_not_active_linked_attribute_error() {
         let (use_case, id) = use_case(
-            draft_product_type(),
-            vec![link(axis_id, false, true)],
-            HashMap::from([(axis_id, snapshot(AttributeCatalogStatus::Active, "text"))]),
-            false,
+            Some(draft_product_type()),
+            ActivateOutcome::LinkedAttributeNotActive,
+        );
+
+        let result = use_case
+            .execute(ActivateProductTypeCommand {
+                product_type_id: id,
+            })
+            .await;
+
+        assert!(matches!(
+            result,
+            Err(ActivateProductTypeError::LinkedAttributeNotActive)
+        ));
+    }
+
+    #[tokio::test]
+    async fn maps_non_select_axis_error() {
+        let (use_case, id) = use_case(
+            Some(draft_product_type()),
+            ActivateOutcome::VariantAxisRequiresSelect,
         );
 
         let result = use_case
@@ -365,6 +228,40 @@ mod tests {
         assert!(matches!(
             result,
             Err(ActivateProductTypeError::VariantAxisRequiresSelectAttribute)
+        ));
+    }
+
+    #[tokio::test]
+    async fn returns_not_found_for_missing_product_type() {
+        let (use_case, id) = use_case(None, ActivateOutcome::Never);
+
+        let result = use_case
+            .execute(ActivateProductTypeCommand {
+                product_type_id: id,
+            })
+            .await;
+
+        assert!(matches!(
+            result,
+            Err(ActivateProductTypeError::ProductTypeNotFound)
+        ));
+    }
+
+    #[tokio::test]
+    async fn rejects_already_active_product_type_without_repository_call() {
+        let mut active = draft_product_type();
+        active.activate(Utc::now()).unwrap();
+        let (use_case, id) = use_case(Some(active), ActivateOutcome::Never);
+
+        let result = use_case
+            .execute(ActivateProductTypeCommand {
+                product_type_id: id,
+            })
+            .await;
+
+        assert!(matches!(
+            result,
+            Err(ActivateProductTypeError::Domain(_))
         ));
     }
 }

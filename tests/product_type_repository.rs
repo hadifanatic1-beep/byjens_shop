@@ -1,6 +1,7 @@
 mod common;
 
 mod product_type_repository {
+    mod activation;
     mod attach_attribute;
     mod create;
     mod find_by_code;

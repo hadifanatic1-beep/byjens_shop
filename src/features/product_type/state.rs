@@ -31,10 +31,7 @@ impl ProductTypeState {
         attribute_catalog: Arc<dyn AttributeCatalog>,
     ) -> Self {
         Self {
-            activate_product_type: Arc::new(ActivateProductType::new(
-                Arc::clone(&repository),
-                Arc::clone(&attribute_catalog),
-            )),
+            activate_product_type: Arc::new(ActivateProductType::new(Arc::clone(&repository))),
             archive_product_type: Arc::new(ArchiveProductType::new(Arc::clone(&repository))),
             attach_attribute_to_product_type: Arc::new(AttachAttributeToProductType::new(
                 Arc::clone(&repository),
