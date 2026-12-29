@@ -14,15 +14,19 @@
 //!   type — including types with zero axis links — copying only
 //!   `is_variant_axis` links, in link order.
 
-mod common;
-
-use std::path::Path;
+use std::{env, error::Error, path::Path};
 
 use diesel::{Connection, PgConnection, prelude::*, sql_query, sql_types};
 use diesel_migrations::{MigrationHarness, embed_migrations};
 use uuid::Uuid;
 
-use common::database::test_database_url;
+/// The configured test database URL (same source as
+/// `tests/common/database.rs`; duplicated here so this binary
+/// does not pull in unused common items).
+fn test_database_url() -> Result<String, Box<dyn Error + Send + Sync>> {
+    dotenvy::dotenv().ok();
+    Ok(env::var("TEST_DATABASE_URL")?)
+}
 
 const MIGRATIONS: diesel_migrations::EmbeddedMigrations = embed_migrations!("migrations");
 
