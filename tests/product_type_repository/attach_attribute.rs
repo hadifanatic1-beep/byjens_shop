@@ -16,7 +16,6 @@ use crate::common::{
     database,
     fixtures::{AttributeFixtures, ProductTypeFixtures},
 };
-use std::sync::Arc;
 
 #[tokio::test]
 async fn should_attach_and_detach_attribute() {

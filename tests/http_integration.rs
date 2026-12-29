@@ -283,7 +283,7 @@ async fn product_type_activation_is_blocked_by_draft_axis_attribute() {
     let mut product_type_fixtures =
         ProductTypeFixtures::new(&product_type_repository, pool.clone());
 
-    let (mut draft_attribute, _option_id, created_at) =
+    let (draft_attribute, _option_id, _created_at) =
         create_draft_select_attribute(&attribute_repository)
             .await
             .expect("draft select attribute creates");
@@ -306,11 +306,19 @@ async fn product_type_activation_is_blocked_by_draft_axis_attribute() {
     // Activating the attribute unblocks activation (§4 policy:
     // axis attributes must be active).
     let draft_attribute_id = draft_attribute.id();
-    draft_attribute
+    // Reload so the optimistic-lock token matches the stored
+    // (microsecond-rounded) timestamp.
+    let mut stored_attribute = attribute_repository
+        .find_by_id(draft_attribute_id)
+        .await
+        .expect("attribute loads")
+        .expect("attribute exists");
+    let expected_updated_at = stored_attribute.updated_at();
+    stored_attribute
         .activate(Utc::now())
         .expect("attribute activates");
     attribute_repository
-        .update(draft_attribute, created_at)
+        .update(stored_attribute, expected_updated_at)
         .await
         .expect("attribute activation persists");
 
@@ -483,7 +491,7 @@ async fn product_creation_rejects_values_for_draft_attributes() {
         .expect("draft text attribute creates");
     let draft_attribute_id = draft_attribute.id();
 
-    let mut product_type = product_type_fixtures
+    let product_type = product_type_fixtures
         .create_product_type()
         .await
         .expect("draft product type creates");
@@ -494,6 +502,14 @@ async fn product_creation_rejects_values_for_draft_attributes() {
         .await
         .expect("draft optional attribute attaches");
 
+    // Reload so the optimistic-lock token matches the stored
+    // row (attach bumps updated_at; PostgreSQL rounds to
+    // microseconds).
+    let mut product_type = product_type_repository
+        .find_by_id(product_type_id)
+        .await
+        .expect("product type loads")
+        .expect("product type exists");
     let expected_updated_at = product_type.updated_at();
     product_type.activate(Utc::now()).expect("type activates");
     product_type_repository
@@ -569,7 +585,7 @@ async fn variant_responses_include_nested_attribute_and_option_details() {
         .await
         .expect("active select attribute creates");
 
-    let mut product_type = product_type_fixtures
+    let product_type = product_type_fixtures
         .create_product_type()
         .await
         .expect("draft product type creates");
@@ -580,6 +596,14 @@ async fn variant_responses_include_nested_attribute_and_option_details() {
         .await
         .expect("axis attribute attaches");
 
+    // Reload so the optimistic-lock token matches the stored
+    // row (attach bumps updated_at; PostgreSQL rounds to
+    // microseconds).
+    let mut product_type = product_type_repository
+        .find_by_id(product_type_id)
+        .await
+        .expect("product type loads")
+        .expect("product type exists");
     let expected_updated_at = product_type.updated_at();
     product_type.activate(Utc::now()).expect("type activates");
     product_type_repository
