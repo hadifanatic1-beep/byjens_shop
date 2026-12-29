@@ -251,7 +251,7 @@ impl<'a> ProductFixtures<'a> {
 
         for attribute_id in attribute_ids {
             product_type_repository
-                .attach_attribute(product_type_id, *attribute_id, false, false,)
+                .attach_attribute(product_type_id, *attribute_id, false, false)
                 .await?;
         }
 

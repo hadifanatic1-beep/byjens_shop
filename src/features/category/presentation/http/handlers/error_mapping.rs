@@ -361,10 +361,9 @@ impl From<SeedCategoryFiltersFromProductTypeError> for ApiError {
                 map_attribute_catalog_error(source)
             }
 
-            SeedCategoryFiltersFromProductTypeError::AttributeNotFound => Self::not_found(
-                "ATTRIBUTE_NOT_FOUND",
-                "A linked attribute was not found",
-            ),
+            SeedCategoryFiltersFromProductTypeError::AttributeNotFound => {
+                Self::not_found("ATTRIBUTE_NOT_FOUND", "A linked attribute was not found")
+            }
 
             SeedCategoryFiltersFromProductTypeError::AttributeNotActive => {
                 Self::unprocessable_entity(

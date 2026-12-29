@@ -34,6 +34,4 @@ pub use use_cases::{
 };
 
 #[cfg(test)]
-pub use ports::{
-    MockAttributeCatalog, MockProductTypeReadRepository, MockProductTypeRepository,
-};
+pub use ports::{MockAttributeCatalog, MockProductTypeReadRepository, MockProductTypeRepository};

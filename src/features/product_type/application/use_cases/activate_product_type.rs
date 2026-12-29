@@ -157,7 +157,11 @@ mod tests {
         .unwrap()
     }
 
-    fn link(attribute_id: AttributeId, is_required: bool, is_variant_axis: bool) -> ProductTypeAttributeLink {
+    fn link(
+        attribute_id: AttributeId,
+        is_required: bool,
+        is_variant_axis: bool,
+    ) -> ProductTypeAttributeLink {
         ProductTypeAttributeLink {
             attribute_id,
             is_required,
@@ -165,10 +169,7 @@ mod tests {
         }
     }
 
-    fn snapshot(
-        status: AttributeCatalogStatus,
-        data_type: &str,
-    ) -> AttributeCatalogSnapshot {
+    fn snapshot(status: AttributeCatalogStatus, data_type: &str) -> AttributeCatalogSnapshot {
         AttributeCatalogSnapshot {
             status,
             data_type: data_type.to_owned(),
@@ -183,7 +184,8 @@ mod tests {
     ) -> (ActivateProductType, ProductTypeId) {
         let product_type_id = product_type.id();
 
-        let mut repository = crate::features::product_type::application::ports::MockProductTypeRepository::new();
+        let mut repository =
+            crate::features::product_type::application::ports::MockProductTypeRepository::new();
         repository
             .expect_find_by_id()
             .with(eq(product_type_id))
@@ -220,10 +222,14 @@ mod tests {
             true,
         );
 
-        assert!(use_case
-            .execute(ActivateProductTypeCommand { product_type_id: id })
-            .await
-            .is_ok());
+        assert!(
+            use_case
+                .execute(ActivateProductTypeCommand {
+                    product_type_id: id
+                })
+                .await
+                .is_ok()
+        );
     }
 
     #[tokio::test]
@@ -237,7 +243,9 @@ mod tests {
         );
 
         let result = use_case
-            .execute(ActivateProductTypeCommand { product_type_id: id })
+            .execute(ActivateProductTypeCommand {
+                product_type_id: id,
+            })
             .await;
 
         assert!(matches!(
@@ -257,7 +265,9 @@ mod tests {
         );
 
         let result = use_case
-            .execute(ActivateProductTypeCommand { product_type_id: id })
+            .execute(ActivateProductTypeCommand {
+                product_type_id: id,
+            })
             .await;
 
         assert!(matches!(
@@ -279,10 +289,14 @@ mod tests {
             true,
         );
 
-        assert!(use_case
-            .execute(ActivateProductTypeCommand { product_type_id: id })
-            .await
-            .is_ok());
+        assert!(
+            use_case
+                .execute(ActivateProductTypeCommand {
+                    product_type_id: id
+                })
+                .await
+                .is_ok()
+        );
     }
 
     #[tokio::test]
@@ -299,7 +313,9 @@ mod tests {
         );
 
         let result = use_case
-            .execute(ActivateProductTypeCommand { product_type_id: id })
+            .execute(ActivateProductTypeCommand {
+                product_type_id: id,
+            })
             .await;
 
         assert!(matches!(
@@ -319,7 +335,9 @@ mod tests {
         );
 
         let result = use_case
-            .execute(ActivateProductTypeCommand { product_type_id: id })
+            .execute(ActivateProductTypeCommand {
+                product_type_id: id,
+            })
             .await;
 
         assert!(matches!(
@@ -339,7 +357,9 @@ mod tests {
         );
 
         let result = use_case
-            .execute(ActivateProductTypeCommand { product_type_id: id })
+            .execute(ActivateProductTypeCommand {
+                product_type_id: id,
+            })
             .await;
 
         assert!(matches!(

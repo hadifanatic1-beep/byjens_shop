@@ -69,10 +69,7 @@ pub enum ProductVariantRepositoryError {
 #[cfg_attr(test, mockall::automock)]
 #[async_trait]
 pub trait ProductVariantRepository: Send + Sync {
-    async fn insert(
-        &self,
-        variant: ProductVariant,
-    ) -> Result<(), ProductVariantRepositoryError>;
+    async fn insert(&self, variant: ProductVariant) -> Result<(), ProductVariantRepositoryError>;
 
     async fn update(
         &self,

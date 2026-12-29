@@ -5,9 +5,8 @@ use thiserror::Error;
 use crate::features::category::{
     application::{
         AttributeCatalog, AttributeCatalogError, AttributeCatalogStatus, CategoryFilterEntry,
-        CategoryFilterRepository,
-        CategoryFilterRepositoryError, CategoryRepository, CategoryRepositoryError,
-        ProductTypeCatalog, ProductTypeCatalogError,
+        CategoryFilterRepository, CategoryFilterRepositoryError, CategoryRepository,
+        CategoryRepositoryError, ProductTypeCatalog, ProductTypeCatalogError,
     },
     domain::CategoryId,
 };
@@ -84,9 +83,7 @@ impl SeedCategoryFiltersFromProductType {
                 }
 
                 if snapshot.data_type != "select" {
-                    return Err(
-                        SeedCategoryFiltersFromProductTypeError::UnsupportedAttributeType,
-                    );
+                    return Err(SeedCategoryFiltersFromProductTypeError::UnsupportedAttributeType);
                 }
             }
         }

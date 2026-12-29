@@ -26,10 +26,7 @@ use byjens_shop::{
     shared::{kernel::ProductTypeId, pagination::Pagination},
 };
 
-use crate::common::{
-    database,
-    fixtures::ProductFixtures,
-};
+use crate::common::{database, fixtures::ProductFixtures};
 
 /// Category membership is a set: reads order by
 /// (created_at, category_id), so multi-category assertions
@@ -422,7 +419,7 @@ async fn should_not_change_memberships_when_product_type_attributes_change() {
         .await
         .expect("Failed to detach attribute");
     product_type_repository
-        .attach_attribute(product_type_id, second_attribute.id(), false, false,)
+        .attach_attribute(product_type_id, second_attribute.id(), false, false)
         .await
         .expect("Failed to attach attribute");
 

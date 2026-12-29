@@ -18,9 +18,9 @@ impl AppEnvironment {
         match value.as_deref().map(str::trim) {
             None | Some("") | Some("production") => Ok(Self::Production),
             Some("development") => Ok(Self::Development),
-            Some(other) => anyhow::bail!(
-                "APP_ENV must be 'development' or 'production', got '{other}'"
-            ),
+            Some(other) => {
+                anyhow::bail!("APP_ENV must be 'development' or 'production', got '{other}'")
+            }
         }
     }
 }
@@ -55,8 +55,7 @@ impl Config {
             .parse()
             .context("SERVER_ADDRESS must be a valid socket address")?;
 
-        let environment =
-            AppEnvironment::parse(std::env::var("APP_ENV").ok())?;
+        let environment = AppEnvironment::parse(std::env::var("APP_ENV").ok())?;
 
         let allow_unauthenticated_writes = parse_bool_env("ALLOW_UNAUTHENTICATED_WRITES")?;
 
@@ -196,9 +195,8 @@ mod tests {
 
     #[test]
     fn development_accepts_configured_admin_api_key() {
-        let key =
-            validate_admin_api_key(AppEnvironment::Development, false, Some("k".to_owned()))
-                .expect("configured key must be accepted");
+        let key = validate_admin_api_key(AppEnvironment::Development, false, Some("k".to_owned()))
+            .expect("configured key must be accepted");
         assert_eq!(key.as_deref(), Some("k"));
     }
 
@@ -209,8 +207,7 @@ mod tests {
             AppEnvironment::Production
         );
         assert_eq!(
-            AppEnvironment::parse(Some("development".to_owned()))
-                .expect("development parses"),
+            AppEnvironment::parse(Some("development".to_owned())).expect("development parses"),
             AppEnvironment::Development
         );
         assert!(AppEnvironment::parse(Some("staging".to_owned())).is_err());

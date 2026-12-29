@@ -89,8 +89,7 @@ async fn insert_waits_on_product_type_lock_and_rejects_archived_type() {
 
     let candidate = second_product(product_type_id, value.clone());
     let insert_repository = product_repository.clone();
-    let insert_handle =
-        tokio::spawn(async move { insert_repository.insert(candidate).await });
+    let insert_handle = tokio::spawn(async move { insert_repository.insert(candidate).await });
 
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert!(
@@ -169,8 +168,7 @@ async fn insert_waits_on_attribute_lock_and_rejects_archived_attribute() {
 
     let candidate = second_product(product_type_id, value);
     let insert_repository = product_repository.clone();
-    let insert_handle =
-        tokio::spawn(async move { insert_repository.insert(candidate).await });
+    let insert_handle = tokio::spawn(async move { insert_repository.insert(candidate).await });
 
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert!(

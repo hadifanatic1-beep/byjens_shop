@@ -224,20 +224,19 @@ impl ProductRepository for PostgresProductRepository {
                 // here is the configuration the insert commits
                 // against. Attribute/option lifecycle is then
                 // revalidated under the attribute row locks.
-                let (type_status, links) =
-                    lock_product_type(conn, product_type_id).await?;
+                let (type_status, links) = lock_product_type(conn, product_type_id).await?;
 
                 if type_status != "active" {
                     return Err(ProductRepositoryError::ProductTypeNotActive.into());
                 }
 
-                let linked_ids: HashSet<Uuid> =
-                    links.iter().map(|(attribute_id, _, _)| *attribute_id).collect();
+                let linked_ids: HashSet<Uuid> = links
+                    .iter()
+                    .map(|(attribute_id, _, _)| *attribute_id)
+                    .collect();
 
                 if !provided_attribute_ids.is_subset(&linked_ids) {
-                    return Err(
-                        ProductRepositoryError::AttributeNotAllowedForProductType.into(),
-                    );
+                    return Err(ProductRepositoryError::AttributeNotAllowedForProductType.into());
                 }
 
                 let required_missing = links.iter().any(|(attribute_id, is_required, is_axis)| {
@@ -494,15 +493,17 @@ impl ProductRepository for PostgresProductRepository {
                     .collect();
 
                 if !changed_references.is_empty() {
-                    let linked_ids: HashSet<Uuid> =
-                        links.iter().map(|(attribute_id, _, _)| *attribute_id).collect();
+                    let linked_ids: HashSet<Uuid> = links
+                        .iter()
+                        .map(|(attribute_id, _, _)| *attribute_id)
+                        .collect();
 
                     if changed_references
                         .iter()
                         .any(|(attribute_id, _)| !linked_ids.contains(&attribute_id.value()))
                     {
                         return Err(
-                            ProductRepositoryError::AttributeNotAllowedForProductType.into(),
+                            ProductRepositoryError::AttributeNotAllowedForProductType.into()
                         );
                     }
 

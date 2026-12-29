@@ -182,23 +182,21 @@ impl From<ProductRepositoryError> for CreateProductError {
             ProductRepositoryError::RequiredAttributesMissing => Self::RequiredAttributesMissing,
             // Transaction-time revalidation failures surface with
             // the same codes as pre-transaction catalog validation.
-            ProductRepositoryError::AttributeNotAllowedForProductType => {
-                Self::AttributeValue(
-                    ProductAttributeValueValidationError::AttributeNotAllowedForProductType,
-                )
-            }
+            ProductRepositoryError::AttributeNotAllowedForProductType => Self::AttributeValue(
+                ProductAttributeValueValidationError::AttributeNotAllowedForProductType,
+            ),
             ProductRepositoryError::AttributeNotFound => {
                 Self::AttributeValue(ProductAttributeValueValidationError::AttributeNotFound)
             }
             ProductRepositoryError::AttributeNotActive => {
                 Self::AttributeValue(ProductAttributeValueValidationError::AttributeNotActive)
             }
-            ProductRepositoryError::AttributeOptionNotFound => Self::AttributeValue(
-                ProductAttributeValueValidationError::AttributeOptionNotFound,
-            ),
-            ProductRepositoryError::AttributeOptionNotActive => Self::AttributeValue(
-                ProductAttributeValueValidationError::AttributeOptionNotActive,
-            ),
+            ProductRepositoryError::AttributeOptionNotFound => {
+                Self::AttributeValue(ProductAttributeValueValidationError::AttributeOptionNotFound)
+            }
+            ProductRepositoryError::AttributeOptionNotActive => {
+                Self::AttributeValue(ProductAttributeValueValidationError::AttributeOptionNotActive)
+            }
             other => Self::Unexpected(other),
         }
     }

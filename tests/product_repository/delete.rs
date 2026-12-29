@@ -39,10 +39,7 @@ use diesel::{sql_query, sql_types};
 use diesel_async::RunQueryDsl;
 use uuid::Uuid;
 
-use crate::common::{
-    database,
-    fixtures::ProductFixtures,
-};
+use crate::common::{database, fixtures::ProductFixtures};
 
 type TestResult<T> = Result<T, Box<dyn Error + Send + Sync>>;
 
@@ -201,7 +198,7 @@ impl StockWorld {
         self.created_product_type_ids.push(product_type.id());
 
         self.product_type_repository
-            .attach_attribute(product_type.id(), axis_attribute_id, false, true,)
+            .attach_attribute(product_type.id(), axis_attribute_id, false, true)
             .await?;
 
         Ok(product_type.id())
@@ -260,9 +257,7 @@ impl StockWorld {
             Utc::now(),
         )?;
 
-        self.variant_repository()
-            .insert(variant.clone())
-            .await?;
+        self.variant_repository().insert(variant.clone()).await?;
 
         Ok(variant)
     }

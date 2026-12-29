@@ -175,7 +175,7 @@ async fn should_not_change_filters_when_product_type_attributes_change() {
         .expect("Failed to create later attribute");
 
     product_type_repository
-        .attach_attribute(product_type.id(), seeded_attribute.id(), false, false,)
+        .attach_attribute(product_type.id(), seeded_attribute.id(), false, false)
         .await
         .expect("Failed to attach seeded attribute");
 
@@ -194,7 +194,7 @@ async fn should_not_change_filters_when_product_type_attributes_change() {
         .await
         .expect("Failed to detach seeded attribute");
     product_type_repository
-        .attach_attribute(product_type.id(), later_attribute.id(), false, false,)
+        .attach_attribute(product_type.id(), later_attribute.id(), false, false)
         .await
         .expect("Failed to attach later attribute");
 
@@ -227,8 +227,7 @@ async fn replace_filters_waits_on_category_row_lock() {
     let category_repository = PostgresCategoryRepository::new(pool.clone());
     let filter_repository = PostgresCategoryFilterRepository::new(pool.clone());
     let attribute_repository = PostgresAttributeRepository::new(pool.clone());
-    let mut attribute_fixtures =
-        AttributeFixtures::new(&attribute_repository, pool.clone());
+    let mut attribute_fixtures = AttributeFixtures::new(&attribute_repository, pool.clone());
 
     let category = create_category(&category_repository, None).await;
     let attribute = attribute_fixtures
@@ -292,8 +291,7 @@ async fn concurrent_replace_filters_never_mix_configurations() {
     let category_repository = PostgresCategoryRepository::new(pool.clone());
     let filter_repository = PostgresCategoryFilterRepository::new(pool.clone());
     let attribute_repository = PostgresAttributeRepository::new(pool.clone());
-    let mut attribute_fixtures =
-        AttributeFixtures::new(&attribute_repository, pool.clone());
+    let mut attribute_fixtures = AttributeFixtures::new(&attribute_repository, pool.clone());
 
     let category = create_category(&category_repository, None).await;
     let first_attribute = attribute_fixtures
@@ -312,7 +310,10 @@ async fn concurrent_replace_filters_never_mix_configurations() {
     let (first_result, second_result) = tokio::join!(
         first_repository.replace_filters(
             category_id,
-            vec![entry(first_attribute.id(), 1), entry(second_attribute.id(), 2)],
+            vec![
+                entry(first_attribute.id(), 1),
+                entry(second_attribute.id(), 2)
+            ],
         ),
         second_repository.replace_filters(category_id, vec![entry(second_attribute.id(), 1)]),
     );

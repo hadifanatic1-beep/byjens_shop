@@ -41,7 +41,7 @@ async fn should_attach_and_detach_attribute() {
         .expect("Failed to create attribute");
 
     product_type_repository
-        .attach_attribute(product_type.id(), attribute.id(), true, false,)
+        .attach_attribute(product_type.id(), attribute.id(), true, false)
         .await
         .expect("Failed to attach attribute");
 
@@ -119,12 +119,12 @@ async fn should_return_duplicate_error_when_attach_is_repeated() {
         .expect("Failed to create attribute");
 
     product_type_repository
-        .attach_attribute(product_type.id(), attribute.id(), false, false,)
+        .attach_attribute(product_type.id(), attribute.id(), false, false)
         .await
         .expect("Failed to attach attribute");
 
     let result = product_type_repository
-        .attach_attribute(product_type.id(), attribute.id(), false, false,)
+        .attach_attribute(product_type.id(), attribute.id(), false, false)
         .await;
 
     assert!(matches!(

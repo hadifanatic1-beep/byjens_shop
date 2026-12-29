@@ -219,7 +219,9 @@ impl CreateProductVariant {
             other => CreateProductVariantError::Domain(other),
         })?;
 
-        self.variant_repository.insert(variant.clone()).await
+        self.variant_repository
+            .insert(variant.clone())
+            .await
             .map_err(|error| match error {
                 ProductVariantRepositoryError::NotFound => {
                     CreateProductVariantError::ProductNotFound

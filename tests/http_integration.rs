@@ -10,7 +10,9 @@ mod common;
 use std::sync::Arc;
 
 use axum::{
-    Router, body::Body, http::{Request, StatusCode},
+    Router,
+    body::Body,
+    http::{Request, StatusCode},
 };
 use chrono::Utc;
 use diesel::{sql_query, sql_types};
@@ -19,6 +21,7 @@ use serde_json::{Value, json};
 use tower::ServiceExt;
 use uuid::Uuid;
 
+use byjens_shop::features::product::state::ProductState;
 use byjens_shop::{
     app::{AppState, AppStateOptions, router::app_router},
     features::{
@@ -26,8 +29,7 @@ use byjens_shop::{
             application::{AttributeValueValidator, ports::AttributeRepository},
             domain::{
                 Attribute, AttributeCode, AttributeDataType, AttributeId, AttributeOptionCode,
-                AttributeOptionTitleEn, AttributeOptionTitleFa, AttributeTitleEn,
-                AttributeTitleFa,
+                AttributeOptionTitleEn, AttributeOptionTitleFa, AttributeTitleEn, AttributeTitleFa,
             },
             infrastructure::{PostgresAttributeReadRepository, PostgresAttributeRepository},
             state::{AttributeReaderState, AttributeState},
@@ -45,7 +47,9 @@ use byjens_shop::{
             application::ports::{
                 AttributeCatalog, ProductRepository, ProductTypeCatalog, ProductVariantRepository,
             },
-            domain::{Product, ProductId, ProductVariant, ProductVariantId, VariantAttributeOption},
+            domain::{
+                Product, ProductId, ProductVariant, ProductVariantId, VariantAttributeOption,
+            },
             infrastructure::{PostgresProductRepository, PostgresProductVariantRepository},
         },
         product_type::{
@@ -69,11 +73,8 @@ use byjens_shop::{
         kernel::{AttributeOptionId, CategoryId},
     },
 };
-use byjens_shop::features::product::state::ProductState;
 
-use common::fixtures::{
-    AttributeFixtures, CategoryFixtures, ProductTypeFixtures,
-};
+use common::fixtures::{AttributeFixtures, CategoryFixtures, ProductTypeFixtures};
 
 const ADMIN_KEY: &str = "http-integration-admin-key";
 
@@ -86,8 +87,9 @@ fn build_app(pool: DbPool) -> Router {
         Arc::new(PostgresCategoryRepository::new(pool.clone()));
     let attribute_repository: Arc<dyn AttributeRepository> =
         Arc::new(PostgresAttributeRepository::new(pool.clone()));
-    let attribute_read_repository: Arc<dyn byjens_shop::features::attribute::application::ports::AttributeReadRepository> =
-        Arc::new(PostgresAttributeReadRepository::new(pool.clone()));
+    let attribute_read_repository: Arc<
+        dyn byjens_shop::features::attribute::application::ports::AttributeReadRepository,
+    > = Arc::new(PostgresAttributeReadRepository::new(pool.clone()));
     let product_type_repository: Arc<dyn ProductTypeRepository> =
         Arc::new(PostgresProductTypeRepository::new(pool.clone()));
     let product_type_read_repository: Arc<dyn ProductTypeReadRepository> =
@@ -112,8 +114,7 @@ fn build_app(pool: DbPool) -> Router {
         category_attribute_catalog,
     );
     let attribute_state = AttributeState::new(Arc::clone(&attribute_repository));
-    let attribute_reader_state =
-        AttributeReaderState::new(Arc::clone(&attribute_read_repository));
+    let attribute_reader_state = AttributeReaderState::new(Arc::clone(&attribute_read_repository));
 
     let attribute_catalog: Arc<dyn AttributeCatalog> = Arc::new(AttributeCatalogAdapter::new(
         Arc::new(AttributeValueValidator::new(Arc::clone(
@@ -136,8 +137,7 @@ fn build_app(pool: DbPool) -> Router {
     );
     let product_type_state =
         ProductTypeState::new(product_type_repository, product_type_attribute_catalog);
-    let product_type_reader_state =
-        ProductTypeReaderState::new(product_type_read_repository);
+    let product_type_reader_state = ProductTypeReaderState::new(product_type_read_repository);
 
     let state = AppState::new(
         category_state,
@@ -294,12 +294,7 @@ async fn product_type_activation_is_blocked_by_draft_axis_attribute() {
         .expect("draft product type creates");
 
     product_type_repository
-        .attach_attribute(
-            product_type.id(),
-            draft_attribute.id(),
-            false,
-            true,
-        )
+        .attach_attribute(product_type.id(), draft_attribute.id(), false, true)
         .await
         .expect("axis attribute attaches to draft type");
 
@@ -310,7 +305,9 @@ async fn product_type_activation_is_blocked_by_draft_axis_attribute() {
 
     // Activating the attribute unblocks activation (§4 policy:
     // axis attributes must be active).
-    draft_attribute.activate(Utc::now()).expect("attribute activates");
+    draft_attribute
+        .activate(Utc::now())
+        .expect("attribute activates");
     attribute_repository
         .update(draft_attribute, created_at)
         .await
@@ -335,8 +332,7 @@ async fn category_filters_accept_only_select_attributes() {
     let category_repository = PostgresCategoryRepository::new(pool.clone());
     let attribute_repository = PostgresAttributeRepository::new(pool.clone());
     let mut category_fixtures = CategoryFixtures::new(&category_repository);
-    let mut attribute_fixtures =
-        AttributeFixtures::new(&attribute_repository, pool.clone());
+    let mut attribute_fixtures = AttributeFixtures::new(&attribute_repository, pool.clone());
 
     let category = category_fixtures
         .create_category(None)
@@ -372,7 +368,10 @@ async fn category_filters_accept_only_select_attributes() {
         true,
     )
     .await;
-    assert!(status.is_success(), "select facet configure failed: {status}");
+    assert!(
+        status.is_success(),
+        "select facet configure failed: {status}"
+    );
 
     let (status, body) = send(&app, "GET", &uri, None, false).await;
     assert_eq!(status, StatusCode::OK);
@@ -395,8 +394,7 @@ async fn seeding_facets_from_product_type_rejects_non_select_links() {
     let attribute_repository = PostgresAttributeRepository::new(pool.clone());
     let product_type_repository = PostgresProductTypeRepository::new(pool.clone());
     let category_repository = PostgresCategoryRepository::new(pool.clone());
-    let mut attribute_fixtures =
-        AttributeFixtures::new(&attribute_repository, pool.clone());
+    let mut attribute_fixtures = AttributeFixtures::new(&attribute_repository, pool.clone());
     let mut product_type_fixtures =
         ProductTypeFixtures::new(&product_type_repository, pool.clone());
 
@@ -410,12 +408,7 @@ async fn seeding_facets_from_product_type_rejects_non_select_links() {
         .expect("draft product type creates");
 
     product_type_repository
-        .attach_attribute(
-            product_type.id(),
-            text_attribute.id(),
-            false,
-            false,
-        )
+        .attach_attribute(product_type.id(), text_attribute.id(), false, false)
         .await
         .expect("text attribute attaches");
 
@@ -445,9 +438,14 @@ async fn seeding_facets_from_product_type_rejects_non_select_links() {
     assert_eq!(body["code"], "CATEGORY_FILTER_ATTRIBUTE_TYPE_NOT_SUPPORTED");
 
     // The failed seed must not have replaced any configuration.
-    let (status, attributes_body) =
-        send(&app, "GET", &format!("/categories/{}/attributes", category_id.value()), None, false)
-            .await;
+    let (status, attributes_body) = send(
+        &app,
+        "GET",
+        &format!("/categories/{}/attributes", category_id.value()),
+        None,
+        false,
+    )
+    .await;
     assert_eq!(status, StatusCode::OK);
     assert!(
         !attributes_body
@@ -477,8 +475,7 @@ async fn product_creation_rejects_values_for_draft_attributes() {
         ProductTypeFixtures::new(&product_type_repository, pool.clone());
 
     // Draft text attribute (fixture's create_attribute stays draft).
-    let mut attribute_fixtures =
-        AttributeFixtures::new(&attribute_repository, pool.clone());
+    let mut attribute_fixtures = AttributeFixtures::new(&attribute_repository, pool.clone());
     let draft_attribute = attribute_fixtures
         .create_attribute()
         .await
@@ -539,9 +536,13 @@ async fn product_creation_rejects_values_for_draft_attributes() {
         .expect("created product id present")
         .to_owned();
 
-    delete_rows(&pool, &["DELETE FROM products WHERE id = $1"], product_id.parse().expect("uuid"))
-        .await
-        .expect("product cleanup");
+    delete_rows(
+        &pool,
+        &["DELETE FROM products WHERE id = $1"],
+        product_id.parse().expect("uuid"),
+    )
+    .await
+    .expect("product cleanup");
     product_type_fixtures.cleanup().await.expect("cleanup");
     attribute_fixtures.cleanup().await.expect("cleanup");
 }
@@ -557,8 +558,7 @@ async fn variant_responses_include_nested_attribute_and_option_details() {
     let product_type_repository = PostgresProductTypeRepository::new(pool.clone());
     let product_repository = PostgresProductRepository::new(pool.clone());
     let variant_repository = PostgresProductVariantRepository::new(pool.clone());
-    let mut attribute_fixtures =
-        AttributeFixtures::new(&attribute_repository, pool.clone());
+    let mut attribute_fixtures = AttributeFixtures::new(&attribute_repository, pool.clone());
     let mut product_type_fixtures =
         ProductTypeFixtures::new(&product_type_repository, pool.clone());
 
@@ -624,10 +624,19 @@ async fn variant_responses_include_nested_attribute_and_option_details() {
         .expect("variant persists");
 
     let assert_nested = |option: &Value| {
-        assert_eq!(option["attribute_id"], select_attribute.id().value().to_string());
+        assert_eq!(
+            option["attribute_id"],
+            select_attribute.id().value().to_string()
+        );
         assert_eq!(option["option_id"], option_ids[0].value().to_string());
-        assert_eq!(option["attribute"]["id"], select_attribute.id().value().to_string());
-        assert_eq!(option["attribute"]["code"], select_attribute.code().as_str());
+        assert_eq!(
+            option["attribute"]["id"],
+            select_attribute.id().value().to_string()
+        );
+        assert_eq!(
+            option["attribute"]["code"],
+            select_attribute.code().as_str()
+        );
         assert_eq!(option["attribute"]["data_type"], "select");
         assert_eq!(option["option"]["id"], option_ids[0].value().to_string());
         assert_eq!(option["option"]["code"], "red");

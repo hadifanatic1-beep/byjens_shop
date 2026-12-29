@@ -138,10 +138,7 @@ async fn validate_combination_references(
 
 #[async_trait]
 impl ProductVariantRepository for PostgresProductVariantRepository {
-    async fn insert(
-        &self,
-        variant: ProductVariant,
-    ) -> Result<(), ProductVariantRepositoryError> {
+    async fn insert(&self, variant: ProductVariant) -> Result<(), ProductVariantRepositoryError> {
         let mut conn = self.pool.get().await.map_err(map_pool_error)?;
 
         let product_id = variant.product_id();
