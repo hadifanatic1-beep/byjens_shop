@@ -134,9 +134,7 @@ async fn should_reject_duplicate_combination_regardless_of_option_order() {
     )
     .expect("shuffled variant");
 
-    let result = repository
-        .insert(shuffled)
-        .await;
+    let result = repository.insert(shuffled).await;
 
     assert!(
         matches!(
@@ -195,9 +193,7 @@ async fn should_reject_case_insensitive_duplicate_sku_and_keep_winner_casing() {
     )
     .expect("colliding variant");
 
-    let result = repository
-        .insert(colliding)
-        .await;
+    let result = repository.insert(colliding).await;
 
     assert!(
         matches!(result, Err(ProductVariantRepositoryError::DuplicateSku)),
@@ -380,10 +376,7 @@ async fn should_reject_sku_collision_on_update() {
     )
     .expect("second variant");
 
-    repository
-        .insert(first)
-        .await
-        .expect("insert first");
+    repository.insert(first).await.expect("insert first");
     repository
         .insert(second.clone())
         .await

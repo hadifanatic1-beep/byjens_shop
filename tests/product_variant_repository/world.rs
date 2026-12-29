@@ -149,13 +149,13 @@ impl VariantWorld {
 
         for attribute_id in axis_attribute_ids {
             self.product_type_repository
-                .attach_attribute(product_type.id(), *attribute_id, false, true,)
+                .attach_attribute(product_type.id(), *attribute_id, false, true)
                 .await?;
         }
 
         for attribute_id in other_attribute_ids {
             self.product_type_repository
-                .attach_attribute(product_type.id(), *attribute_id, false, false,)
+                .attach_attribute(product_type.id(), *attribute_id, false, false)
                 .await?;
         }
 

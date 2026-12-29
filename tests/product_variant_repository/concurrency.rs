@@ -40,10 +40,8 @@ async fn concurrent_first_creates_both_succeed() {
     let second = VariantWorld::variant(product.id(), vec![(color.id(), options[1])], None, 200, 2)
         .expect("second variant");
 
-    let (first_result, second_result) = tokio::join!(
-        first_repo.insert(first),
-        second_repo.insert(second),
-    );
+    let (first_result, second_result) =
+        tokio::join!(first_repo.insert(first), second_repo.insert(second),);
 
     first_result.expect("first concurrent create should succeed");
     second_result.expect("second concurrent create should succeed");
@@ -84,10 +82,8 @@ async fn concurrent_same_combination_exactly_one_wins() {
     let second = VariantWorld::variant(product.id(), vec![(color.id(), options[0])], None, 200, 2)
         .expect("second variant");
 
-    let (first_result, second_result) = tokio::join!(
-        first_repo.insert(first),
-        second_repo.insert(second),
-    );
+    let (first_result, second_result) =
+        tokio::join!(first_repo.insert(first), second_repo.insert(second),);
 
     let successes = [first_result.is_ok(), second_result.is_ok()]
         .iter()
@@ -146,17 +142,16 @@ async fn concurrent_create_vs_archive() {
         .expect("variant");
     let variant_id = variant.id();
 
-    let (create_result, archive_result) =
-        tokio::join!(variant_repo.insert(variant), async move {
-            let mut loaded = type_repo
-                .find_by_id(type_id)
-                .await
-                .expect("load type for archive");
-            let loaded = loaded.as_mut().expect("type should exist");
-            let expected = loaded.updated_at();
-            loaded.archive(Utc::now()).expect("archive");
-            type_repo.update(loaded.clone(), expected).await
-        },);
+    let (create_result, archive_result) = tokio::join!(variant_repo.insert(variant), async move {
+        let mut loaded = type_repo
+            .find_by_id(type_id)
+            .await
+            .expect("load type for archive");
+        let loaded = loaded.as_mut().expect("type should exist");
+        let expected = loaded.updated_at();
+        loaded.archive(Utc::now()).expect("archive");
+        type_repo.update(loaded.clone(), expected).await
+    },);
 
     archive_result.expect("archive should succeed in either serialization");
 
@@ -299,10 +294,7 @@ async fn concurrent_last_delete_vs_price_update() {
         .expect("variant");
     let variant_id = variant.id();
 
-    variant_repo
-        .insert(variant)
-        .await
-        .expect("insert variant");
+    variant_repo.insert(variant).await.expect("insert variant");
 
     let delete_repo = world.variant_repository();
     let product_repo = world.product_repository.clone();
@@ -477,10 +469,8 @@ async fn concurrent_sku_collision_across_products() {
     )
     .expect("second variant");
 
-    let (first_result, second_result) = tokio::join!(
-        first_repo.insert(first),
-        second_repo.insert(second),
-    );
+    let (first_result, second_result) =
+        tokio::join!(first_repo.insert(first), second_repo.insert(second),);
 
     let successes = [first_result.is_ok(), second_result.is_ok()]
         .iter()
@@ -531,16 +521,15 @@ async fn concurrent_axis_value_set_vs_first_create() {
     let variant = VariantWorld::variant(product.id(), vec![(color.id(), options[0])], None, 100, 1)
         .expect("variant");
 
-    let (create_result, set_result) =
-        tokio::join!(variant_repo.insert(variant), async move {
-            let mut loaded = product_repo
-                .find_by_id(product_id)
-                .await
-                .expect("load product")
-                .expect("product should exist");
-            loaded.set_attribute_value(ProductAttributeValue::with_option(axis_id, axis_option));
-            product_repo.update(loaded, &[axis_id]).await
-        },);
+    let (create_result, set_result) = tokio::join!(variant_repo.insert(variant), async move {
+        let mut loaded = product_repo
+            .find_by_id(product_id)
+            .await
+            .expect("load product")
+            .expect("product should exist");
+        loaded.set_attribute_value(ProductAttributeValue::with_option(axis_id, axis_option));
+        product_repo.update(loaded, &[axis_id]).await
+    },);
 
     let successes = [create_result.is_ok(), set_result.is_ok()]
         .iter()

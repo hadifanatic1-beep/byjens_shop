@@ -1,4 +1,3 @@
-
 use diesel::{sql_query, sql_types};
 use diesel_async::RunQueryDsl;
 
@@ -36,9 +35,7 @@ async fn should_reject_variant_insert_for_draft_product_type() {
     let variant = VariantWorld::variant(product.id(), vec![(color.id(), options[0])], None, 100, 1)
         .expect("variant");
 
-    let result = repository
-        .insert(variant)
-        .await;
+    let result = repository.insert(variant).await;
 
     assert!(
         matches!(
@@ -77,9 +74,7 @@ async fn should_reject_variant_insert_for_archived_product_type() {
     let variant = VariantWorld::variant(product.id(), vec![(color.id(), options[0])], None, 100, 1)
         .expect("variant");
 
-    let result = repository
-        .insert(variant)
-        .await;
+    let result = repository.insert(variant).await;
 
     assert!(
         matches!(
@@ -123,9 +118,7 @@ async fn should_reject_variant_insert_when_combination_misses_an_axis() {
     )
     .expect("incomplete variant");
 
-    let result = repository
-        .insert(incomplete)
-        .await;
+    let result = repository.insert(incomplete).await;
 
     assert!(
         matches!(
@@ -159,9 +152,7 @@ async fn should_reject_first_variant_when_product_has_axis_values() {
     let variant = VariantWorld::variant(product.id(), vec![(color.id(), options[1])], None, 100, 1)
         .expect("variant");
 
-    let result = repository
-        .insert(variant)
-        .await;
+    let result = repository.insert(variant).await;
 
     assert!(
         matches!(
@@ -218,10 +209,7 @@ async fn should_lock_product_price_stock_currency_while_variable() {
     let variant = VariantWorld::variant(product.id(), vec![(color.id(), options[0])], None, 100, 1)
         .expect("variant");
 
-    repository
-        .insert(variant)
-        .await
-        .expect("insert variant");
+    repository.insert(variant).await.expect("insert variant");
 
     // Price change is rejected under the product lock.
     let mut repriced = product.clone();
@@ -305,10 +293,7 @@ async fn should_reject_product_level_axis_values_while_variable() {
     let variant = VariantWorld::variant(product.id(), vec![(color.id(), options[0])], None, 100, 1)
         .expect("variant");
 
-    repository
-        .insert(variant)
-        .await
-        .expect("insert variant");
+    repository.insert(variant).await.expect("insert variant");
 
     let mut with_axis_value = product.clone();
     with_axis_value.set_attribute_value(ProductAttributeValue::with_option(color.id(), options[1]));
@@ -351,15 +336,12 @@ async fn should_block_axis_changes_while_variants_exist() {
     let variant = VariantWorld::variant(product.id(), vec![(color.id(), options[0])], None, 100, 1)
         .expect("variant");
 
-    repository
-        .insert(variant)
-        .await
-        .expect("insert variant");
+    repository.insert(variant).await.expect("insert variant");
 
     // Attaching a new axis is blocked (D-D).
     let result = world
         .product_type_repository
-        .attach_attribute(product_type.id(), size.id(), false, true,)
+        .attach_attribute(product_type.id(), size.id(), false, true)
         .await;
 
     assert!(
@@ -373,7 +355,7 @@ async fn should_block_axis_changes_while_variants_exist() {
     // Detaching the existing axis is blocked too.
     let result = world
         .product_type_repository
-        .detach_attribute(product_type.id(), color.id(),)
+        .detach_attribute(product_type.id(), color.id())
         .await;
 
     assert!(
@@ -387,13 +369,13 @@ async fn should_block_axis_changes_while_variants_exist() {
     // Non-axis links remain editable.
     world
         .product_type_repository
-        .attach_attribute(product_type.id(), size.id(), false, false,)
+        .attach_attribute(product_type.id(), size.id(), false, false)
         .await
         .expect("non-axis attach allowed");
 
     world
         .product_type_repository
-        .detach_attribute(product_type.id(), material.id(),)
+        .detach_attribute(product_type.id(), material.id())
         .await
         .expect("non-axis detach allowed");
 
@@ -401,7 +383,7 @@ async fn should_block_axis_changes_while_variants_exist() {
     // detach step.
     let result = world
         .product_type_repository
-        .detach_attribute(product_type.id(), color.id(),)
+        .detach_attribute(product_type.id(), color.id())
         .await;
 
     assert!(
@@ -438,7 +420,7 @@ async fn should_reject_attach_detach_for_archived_product_type() {
 
     let attach = world
         .product_type_repository
-        .attach_attribute(product_type.id(), size.id(), false, false,)
+        .attach_attribute(product_type.id(), size.id(), false, false)
         .await;
 
     assert!(
@@ -448,7 +430,7 @@ async fn should_reject_attach_detach_for_archived_product_type() {
 
     let detach = world
         .product_type_repository
-        .detach_attribute(product_type.id(), color.id(),)
+        .detach_attribute(product_type.id(), color.id())
         .await;
 
     assert!(
@@ -595,9 +577,7 @@ async fn should_reject_first_variant_when_product_has_positive_stock() {
     let variant = VariantWorld::variant(product.id(), vec![(color.id(), options[0])], None, 100, 0)
         .expect("variant");
 
-    let result = repository
-        .insert(variant)
-        .await;
+    let result = repository.insert(variant).await;
 
     assert!(
         matches!(result, Err(ProductVariantRepositoryError::ProductHasStock)),
@@ -791,9 +771,12 @@ async fn variant_insert_and_axis_attach_work_on_a_single_connection_pool() {
     let variant = VariantWorld::variant(product.id(), vec![(color.id(), options[0])], None, 100, 1)
         .expect("variant");
 
-    let result = tokio::time::timeout(std::time::Duration::from_secs(15), repository.insert(variant))
-        .await
-        .expect("variant insert must not deadlock on a pool of one");
+    let result = tokio::time::timeout(
+        std::time::Duration::from_secs(15),
+        repository.insert(variant),
+    )
+    .await
+    .expect("variant insert must not deadlock on a pool of one");
 
     result.expect("variant insert succeeds on a pool of one");
 
