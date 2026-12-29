@@ -314,16 +314,33 @@ RETURNS trigger
 LANGUAGE plpgsql
 AS $$
 DECLARE
+    final_pointer UUID;
     version_status VARCHAR(20);
 BEGIN
-    IF NEW.current_axis_config_version_id IS NULL THEN
+    -- Deferred triggers run at commit, so NEW is the row as of
+    -- this UPDATE event, not necessarily the final persisted
+    -- state: the same transaction may later clear or replace
+    -- the pointer. Re-read the current row by id and validate
+    -- the pointer that will actually persist.
+    SELECT product_types.current_axis_config_version_id
+    INTO final_pointer
+    FROM product_types
+    WHERE product_types.id = NEW.id;
+
+    -- The type row was deleted later in this transaction:
+    -- nothing remains to validate.
+    IF NOT FOUND THEN
+        RETURN NEW;
+    END IF;
+
+    IF final_pointer IS NULL THEN
         RETURN NEW;
     END IF;
 
     SELECT versions.status INTO version_status
     FROM product_type_axis_config_versions versions
     WHERE versions.product_type_id = NEW.id
-      AND versions.id = NEW.current_axis_config_version_id;
+      AND versions.id = final_pointer;
 
     -- No row: the deferred composite FK reports the missing
     -- same-type version; this trigger only judges sealed-ness.
@@ -334,7 +351,7 @@ BEGIN
     IF version_status <> 'sealed' THEN
         RAISE EXCEPTION
             'current axis config version % of product type % is not sealed (status %)',
-            NEW.current_axis_config_version_id, NEW.id, version_status
+            final_pointer, NEW.id, version_status
             USING ERRCODE = '23514',
                   CONSTRAINT = 'fk_product_types_current_axis_config_version_sealed';
     END IF;

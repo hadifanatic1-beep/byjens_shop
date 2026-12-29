@@ -1441,3 +1441,183 @@ async fn historical_sealed_version_remains_valid_pointer_target() {
 
     product_type_fixtures.cleanup().await.expect("cleanup");
 }
+
+#[tokio::test]
+async fn pointer_to_draft_then_cleared_in_same_transaction_commits() {
+    let pool = database::setup()
+        .await
+        .expect("Failed to connect to test database");
+
+    let product_type_repository = PostgresProductTypeRepository::new(pool.clone());
+    let axis_repository = PostgresAxisConfigRepository::new(pool.clone());
+    let mut product_type_fixtures =
+        ProductTypeFixtures::new(&product_type_repository, pool.clone());
+
+    let product_type = product_type_fixtures
+        .create_product_type()
+        .await
+        .expect("product type creates");
+    let draft = axis_repository
+        .create_draft(product_type.id(), Utc::now())
+        .await
+        .expect("draft creates");
+
+    // The deferred trigger must judge the final persisted row,
+    // not the intermediate UPDATE event: pointing at the draft
+    // and clearing the pointer again before COMMIT is valid.
+    let mut conn = pool.get().await.expect("pool connection");
+    sql_query("BEGIN").execute(&mut conn).await.expect("begin");
+    sql_query(
+        "UPDATE product_types SET current_axis_config_version_id = $1 WHERE id = $2",
+    )
+    .bind::<sql_types::Uuid, _>(draft.id().value())
+    .bind::<sql_types::Uuid, _>(product_type.id().value())
+    .execute(&mut conn)
+    .await
+    .expect("pointer update runs");
+    sql_query(
+        "UPDATE product_types SET current_axis_config_version_id = NULL WHERE id = $1",
+    )
+    .bind::<sql_types::Uuid, _>(product_type.id().value())
+    .execute(&mut conn)
+    .await
+    .expect("pointer clear runs");
+    sql_query("COMMIT")
+        .execute(&mut conn)
+        .await
+        .expect("transaction ending with a NULL pointer commits");
+
+    assert_eq!(
+        current_pointer(&product_type_repository, product_type.id()).await,
+        None
+    );
+
+    product_type_fixtures.cleanup().await.expect("cleanup");
+}
+
+#[tokio::test]
+async fn pointer_to_draft_then_replaced_with_sealed_in_same_transaction_commits() {
+    let pool = database::setup()
+        .await
+        .expect("Failed to connect to test database");
+
+    let product_type_repository = PostgresProductTypeRepository::new(pool.clone());
+    let axis_repository = PostgresAxisConfigRepository::new(pool.clone());
+    let mut product_type_fixtures =
+        ProductTypeFixtures::new(&product_type_repository, pool.clone());
+
+    let product_type = product_type_fixtures
+        .create_product_type()
+        .await
+        .expect("product type creates");
+
+    let first_draft = axis_repository
+        .create_draft(product_type.id(), Utc::now())
+        .await
+        .expect("first draft creates");
+    let first_sealed = axis_repository
+        .seal_and_publish(product_type.id(), first_draft.id(), Utc::now())
+        .await
+        .expect("first version seals");
+
+    let second_draft = axis_repository
+        .create_draft(product_type.id(), Utc::now())
+        .await
+        .expect("second draft creates");
+
+    // Point at the draft mid-transaction, then replace the
+    // pointer with the sealed version before COMMIT: only the
+    // final state is judged, so this commits.
+    let mut conn = pool.get().await.expect("pool connection");
+    sql_query("BEGIN").execute(&mut conn).await.expect("begin");
+    sql_query(
+        "UPDATE product_types SET current_axis_config_version_id = $1 WHERE id = $2",
+    )
+    .bind::<sql_types::Uuid, _>(second_draft.id().value())
+    .bind::<sql_types::Uuid, _>(product_type.id().value())
+    .execute(&mut conn)
+    .await
+    .expect("pointer update to draft runs");
+    sql_query(
+        "UPDATE product_types SET current_axis_config_version_id = $1 WHERE id = $2",
+    )
+    .bind::<sql_types::Uuid, _>(first_sealed.id().value())
+    .bind::<sql_types::Uuid, _>(product_type.id().value())
+    .execute(&mut conn)
+    .await
+    .expect("pointer replacement with sealed runs");
+    sql_query("COMMIT")
+        .execute(&mut conn)
+        .await
+        .expect("transaction ending on a sealed pointer commits");
+
+    assert_eq!(
+        current_pointer(&product_type_repository, product_type.id()).await,
+        Some(first_sealed.id().value())
+    );
+
+    product_type_fixtures.cleanup().await.expect("cleanup");
+}
+
+#[tokio::test]
+async fn final_pointer_reset_to_draft_still_fails_at_commit() {
+    let pool = database::setup()
+        .await
+        .expect("Failed to connect to test database");
+
+    let product_type_repository = PostgresProductTypeRepository::new(pool.clone());
+    let axis_repository = PostgresAxisConfigRepository::new(pool.clone());
+    let mut product_type_fixtures =
+        ProductTypeFixtures::new(&product_type_repository, pool.clone());
+
+    let product_type = product_type_fixtures
+        .create_product_type()
+        .await
+        .expect("product type creates");
+    let draft = axis_repository
+        .create_draft(product_type.id(), Utc::now())
+        .await
+        .expect("draft creates");
+
+    // Clearing the pointer mid-transaction does not rescue a
+    // transaction whose FINAL pointer references the draft:
+    // the invariant is judged on the persisted end state.
+    let mut conn = pool.get().await.expect("pool connection");
+    sql_query("BEGIN").execute(&mut conn).await.expect("begin");
+    sql_query(
+        "UPDATE product_types SET current_axis_config_version_id = $1 WHERE id = $2",
+    )
+    .bind::<sql_types::Uuid, _>(draft.id().value())
+    .bind::<sql_types::Uuid, _>(product_type.id().value())
+    .execute(&mut conn)
+    .await
+    .expect("first pointer update runs");
+    sql_query(
+        "UPDATE product_types SET current_axis_config_version_id = NULL WHERE id = $1",
+    )
+    .bind::<sql_types::Uuid, _>(product_type.id().value())
+    .execute(&mut conn)
+    .await
+    .expect("pointer clear runs");
+    sql_query(
+        "UPDATE product_types SET current_axis_config_version_id = $1 WHERE id = $2",
+    )
+    .bind::<sql_types::Uuid, _>(draft.id().value())
+    .bind::<sql_types::Uuid, _>(product_type.id().value())
+    .execute(&mut conn)
+    .await
+    .expect("second pointer update runs");
+    let commit = sql_query("COMMIT").execute(&mut conn).await;
+    assert!(
+        commit.is_err(),
+        "committing with a final pointer to a draft version must fail"
+    );
+
+    assert_eq!(
+        current_pointer(&product_type_repository, product_type.id()).await,
+        None,
+        "rejected transaction must not persist any pointer change"
+    );
+
+    product_type_fixtures.cleanup().await.expect("cleanup");
+}
