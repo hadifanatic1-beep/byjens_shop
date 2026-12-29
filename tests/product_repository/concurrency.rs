@@ -282,7 +282,7 @@ async fn lock_activity_snapshot(
                 )
             })
             .collect::<Vec<_>>()
-            .join("\n")
+            .join("\n"),
         Err(error) => format!("    (snapshot query failed: {error:?})"),
     }
 }
