@@ -884,7 +884,11 @@ async fn axis_config_lifecycle_over_http() {
         true,
     )
     .await;
-    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(
+        status,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "detach response body: {body}"
+    );
     assert_eq!(
         body["code"],
         "PRODUCT_TYPE_ATTRIBUTE_REFERENCED_BY_AXIS_CONFIG"
