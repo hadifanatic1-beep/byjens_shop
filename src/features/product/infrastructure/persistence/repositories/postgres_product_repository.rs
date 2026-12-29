@@ -345,7 +345,7 @@ impl ProductRepository for PostgresProductRepository {
         &self,
         product: Product,
         variant_axis_ids: &[AttributeId],
-    ) -> Result<Product, ProductRepositoryError> {
+    ) -> Result<(Product, bool), ProductRepositoryError> {
         let mut conn = self.pool.get().await.map_err(map_pool_error)?;
 
         let product_id = product.id().value();
@@ -581,7 +581,13 @@ impl ProductRepository for PostgresProductRepository {
 
                 let updated_product = load_product(conn, updated).await?;
 
-                Ok(updated_product)
+                // `has_variants` was read above on this
+                // connection, after the product row lock was
+                // taken and before commit; variant creation and
+                // deletion both serialize on that lock, so the
+                // flag is still accurate at the commit point —
+                // the linearization point for ProductMode.
+                Ok((updated_product, has_variants))
             })
             .await;
 

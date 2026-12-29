@@ -12,7 +12,6 @@ mod remove_product_attribute_value;
 mod set_product_attribute_value;
 mod update_product_details;
 mod update_product_variant;
-mod variant_enrichment;
 
 pub use create_product::create_product;
 pub use create_product_variant::create_product_variant;

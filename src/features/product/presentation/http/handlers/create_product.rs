@@ -15,15 +15,7 @@ pub async fn create_product(
 ) -> Result<(StatusCode, Json<ApiResponse<ProductResponse>>), ApiError> {
     let command = CreateProductCommand::from(request);
 
-    let id = state.create_product.execute(command).await?;
-
-    let product = state
-        .get_product_by_id
-        .execute(id)
-        .await?
-        .ok_or_else(|| ApiError::not_found("PRODUCT_NOT_FOUND", "Product was not found"))?;
-
-    let product = super::variant_enrichment::attach_product_variants(&state, product).await?;
+    let product = state.create_product.execute(command).await?;
 
     let response = ApiResponse::new(ProductResponse::from(product))
         .with_message("Product created successfully")

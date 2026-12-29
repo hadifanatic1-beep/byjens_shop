@@ -32,8 +32,6 @@ pub async fn set_product_attribute_value(
 
     let product = state.set_product_attribute_value.execute(command).await?;
 
-    let product = super::variant_enrichment::attach_product_variants(&state, product).await?;
-
     let response = ApiResponse::new(ProductResponse::from(product))
         .with_message("Product attribute value set successfully")
         .with_code("PRODUCT_ATTRIBUTE_VALUE_SET");

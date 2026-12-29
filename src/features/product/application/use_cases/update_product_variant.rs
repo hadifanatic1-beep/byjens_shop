@@ -3,8 +3,11 @@ use std::sync::Arc;
 use thiserror::Error;
 
 use crate::features::product::{
-    application::ports::{ProductVariantRepository, ProductVariantRepositoryError},
-    domain::{ProductError, ProductId, ProductVariant, ProductVariantId},
+    application::{
+        ProductVariantDetails, enrich_product_variants_degraded,
+        ports::{AttributeCatalog, ProductVariantRepository, ProductVariantRepositoryError},
+    },
+    domain::{ProductError, ProductId, ProductVariantId},
 };
 
 /// PATCH semantics for variant fields: `None` leaves the field
@@ -38,17 +41,29 @@ pub enum UpdateProductVariantError {
 
 pub struct UpdateProductVariant {
     variant_repository: Arc<dyn ProductVariantRepository>,
+    attribute_catalog: Arc<dyn AttributeCatalog>,
 }
 
 impl UpdateProductVariant {
-    pub fn new(variant_repository: Arc<dyn ProductVariantRepository>) -> Self {
-        Self { variant_repository }
+    pub fn new(
+        variant_repository: Arc<dyn ProductVariantRepository>,
+        attribute_catalog: Arc<dyn AttributeCatalog>,
+    ) -> Self {
+        Self {
+            variant_repository,
+            attribute_catalog,
+        }
     }
 
+    /// Returns the updated variant with nested attribute/option
+    /// details. The update has committed by the time enrichment
+    /// runs, so enrichment is best-effort: on catalog failure the
+    /// variant is returned with ids intact and nested details as
+    /// `None` rather than failing a committed write.
     pub async fn execute(
         &self,
         command: UpdateProductVariantCommand,
-    ) -> Result<ProductVariant, UpdateProductVariantError> {
+    ) -> Result<ProductVariantDetails, UpdateProductVariantError> {
         let mut variant = self
             .variant_repository
             .find_by_id(command.product_id, command.variant_id)
@@ -68,35 +83,57 @@ impl UpdateProductVariant {
             variant.change_stock_quantity(stock_quantity)?;
         }
 
-        self.variant_repository
-            .update(variant)
-            .await
-            .map_err(|error| match error {
-                ProductVariantRepositoryError::NotFound => {
-                    UpdateProductVariantError::VariantNotFound
-                }
-                ProductVariantRepositoryError::Conflict => {
-                    UpdateProductVariantError::ConcurrentModification
-                }
-                ProductVariantRepositoryError::DuplicateSku => {
-                    UpdateProductVariantError::SkuAlreadyExists
-                }
-                other => UpdateProductVariantError::Repository(other),
-            })
+        let updated =
+            self.variant_repository
+                .update(variant)
+                .await
+                .map_err(|error| match error {
+                    ProductVariantRepositoryError::NotFound => {
+                        UpdateProductVariantError::VariantNotFound
+                    }
+                    ProductVariantRepositoryError::Conflict => {
+                        UpdateProductVariantError::ConcurrentModification
+                    }
+                    ProductVariantRepositoryError::DuplicateSku => {
+                        UpdateProductVariantError::SkuAlreadyExists
+                    }
+                    other => UpdateProductVariantError::Repository(other),
+                })?;
+
+        let mut details =
+            enrich_product_variants_degraded(self.attribute_catalog.as_ref(), vec![updated]).await;
+
+        Ok(details
+            .pop()
+            .expect("one variant in, one enriched variant out"))
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use std::collections::HashMap;
+
     use chrono::Utc;
 
     use super::*;
     use crate::{
         features::product::{
-            application::MockProductVariantRepository, domain::VariantAttributeOption,
+            application::{
+                AttributeCatalogError, MockAttributeCatalog, MockProductVariantRepository,
+            },
+            domain::{ProductVariant, VariantAttributeOption},
         },
         shared::kernel::{AttributeId, AttributeOptionId},
     };
+
+    fn catalog_for_enrichment() -> MockAttributeCatalog {
+        let mut catalog = MockAttributeCatalog::new();
+        catalog
+            .expect_attribute_details()
+            .times(1)
+            .returning(|_| Ok(HashMap::new()));
+        catalog
+    }
 
     fn stored_variant() -> ProductVariant {
         ProductVariant::create(
@@ -132,7 +169,8 @@ mod tests {
             Ok(variant)
         });
 
-        let use_case = UpdateProductVariant::new(Arc::new(repository));
+        let use_case =
+            UpdateProductVariant::new(Arc::new(repository), Arc::new(catalog_for_enrichment()));
 
         let updated = use_case
             .execute(UpdateProductVariantCommand {
@@ -145,8 +183,8 @@ mod tests {
             .await
             .expect("variant updated");
 
-        assert_eq!(updated.sku(), None);
-        assert_eq!(updated.price_minor(), 100);
+        assert_eq!(updated.sku, None);
+        assert_eq!(updated.price_minor, 100);
     }
 
     #[tokio::test]
@@ -164,7 +202,8 @@ mod tests {
 
         repository.expect_update().times(1).returning(Ok);
 
-        let use_case = UpdateProductVariant::new(Arc::new(repository));
+        let use_case =
+            UpdateProductVariant::new(Arc::new(repository), Arc::new(catalog_for_enrichment()));
 
         let updated = use_case
             .execute(UpdateProductVariantCommand {
@@ -177,8 +216,58 @@ mod tests {
             .await
             .expect("variant updated");
 
-        assert_eq!(updated.sku(), Some("OLD-1"));
-        assert_eq!(updated.price_minor(), 999);
+        assert_eq!(updated.sku.as_deref(), Some("OLD-1"));
+        assert_eq!(updated.price_minor, 999);
+    }
+
+    #[tokio::test]
+    async fn should_succeed_with_degraded_details_when_catalog_fails_after_update() {
+        let stored = stored_variant();
+        let product_id = stored.product_id();
+        let variant_id = stored.id();
+        let combination = stored.combination().to_vec();
+
+        let mut repository = MockProductVariantRepository::new();
+
+        repository
+            .expect_find_by_id()
+            .times(1)
+            .returning(move |_, _| Ok(Some(stored.clone())));
+
+        repository.expect_update().times(1).returning(|variant| {
+            assert_eq!(variant.price_minor(), 999);
+            Ok(variant)
+        });
+
+        let mut catalog = MockAttributeCatalog::new();
+        catalog
+            .expect_attribute_details()
+            .times(1)
+            .returning(|_| Err(AttributeCatalogError::Storage("catalog unavailable".into())));
+
+        let use_case = UpdateProductVariant::new(Arc::new(repository), Arc::new(catalog));
+
+        let updated = use_case
+            .execute(UpdateProductVariantCommand {
+                product_id,
+                variant_id,
+                sku: None,
+                price_minor: Some(999),
+                stock_quantity: None,
+            })
+            .await
+            .expect("committed update must not fail on enrichment");
+
+        assert_eq!(updated.id, variant_id);
+        assert_eq!(updated.product_id, product_id);
+        assert_eq!(updated.price_minor, 999);
+        assert_eq!(updated.options.len(), combination.len());
+        assert_eq!(updated.options[0].attribute_id, combination[0].attribute_id);
+        assert_eq!(updated.options[0].option_id, combination[0].option_id);
+        assert!(
+            updated.options[0].attribute.is_none() && updated.options[0].option.is_none(),
+            "nested display details are omitted in the degraded response"
+        );
     }
 
     #[tokio::test]
@@ -190,7 +279,10 @@ mod tests {
             .times(1)
             .returning(|_, _| Ok(None));
 
-        let use_case = UpdateProductVariant::new(Arc::new(repository));
+        // No catalog expectation: a missing variant must fail
+        // before any enrichment is attempted.
+        let use_case =
+            UpdateProductVariant::new(Arc::new(repository), Arc::new(MockAttributeCatalog::new()));
 
         let error = use_case
             .execute(UpdateProductVariantCommand {

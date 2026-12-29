@@ -79,11 +79,12 @@ async fn should_update_product_details_and_replace_attribute_values() {
         option_id,
     ));
 
-    let result = product_repository
+    let (result, has_variants) = product_repository
         .update(updated, &[])
         .await
         .expect("Failed to update product");
 
+    assert!(!has_variants, "fixture product has no variants");
     assert_eq!(result.title_en().as_str(), "Updated Smartphone");
     assert_eq!(result.attribute_values().len(), 1);
     assert_eq!(result.attribute_values()[0].option_id(), Some(option_id));
@@ -225,10 +226,11 @@ async fn should_return_conflict_when_product_was_modified_since_it_was_loaded() 
         .change_title_en("First Update")
         .expect("Invalid English title");
 
-    product_repository
+    let (_, has_variants) = product_repository
         .update(first, &[])
         .await
         .expect("First update should succeed");
+    assert!(!has_variants, "fixture product has no variants");
 
     let result = product_repository.update(stale, &[]).await;
 

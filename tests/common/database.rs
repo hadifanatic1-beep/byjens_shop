@@ -13,10 +13,18 @@ struct DatabaseNameRow {
     name: String,
 }
 
-pub async fn setup() -> Result<DbPool, Box<dyn Error + Send + Sync>> {
+/// The configured integration-test database URL. Tests that build
+/// their own pools (rather than using [`setup`]) must still run
+/// against the same guarded test database: call [`setup`] (or
+/// otherwise verify `current_database()`) before proceeding.
+pub fn test_database_url() -> Result<String, Box<dyn Error + Send + Sync>> {
     dotenvy::dotenv().ok();
 
-    let database_url = env::var("TEST_DATABASE_URL")?;
+    Ok(env::var("TEST_DATABASE_URL")?)
+}
+
+pub async fn setup() -> Result<DbPool, Box<dyn Error + Send + Sync>> {
+    let database_url = test_database_url()?;
 
     let pool =
         create_pool(&database_url).map_err(|error| std::io::Error::other(error.to_string()))?;

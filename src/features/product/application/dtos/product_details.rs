@@ -4,7 +4,10 @@ use chrono::{DateTime, Utc};
 
 use crate::{
     features::product::{
-        application::ports::{AttributeCatalog, AttributeCatalogDetails, AttributeCatalogError},
+        application::ports::{
+            AttributeCatalog, AttributeCatalogDetails, AttributeCatalogError,
+            ProductVariantRepository, ProductVariantRepositoryError,
+        },
         domain::{
             Product, ProductAttributeValue, ProductId, ProductImage, ProductSlug, ProductTitleEn,
             ProductTitleFa, ProductVariant, ProductVariantId,
@@ -51,6 +54,36 @@ pub struct ProductAttributeDetails {
     pub values: Vec<ProductAttributeValueDetails>,
 }
 
+/// Whether a product is sold as-is (`Simple`, no variants) or
+/// through combinations of variant axes (`Variable`, at least
+/// one variant). Carried explicitly on [`ProductDetails`] so
+/// degraded mutation responses — where the embedded variant
+/// list may be empty because loading it failed after commit —
+/// never misreport a Variable product as Simple.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProductMode {
+    Simple,
+    Variable,
+}
+
+impl ProductMode {
+    /// The wire representation used by the presentation layer.
+    pub const fn as_str(&self) -> &'static str {
+        match self {
+            Self::Simple => "simple",
+            Self::Variable => "variable",
+        }
+    }
+
+    fn from_variants(variants: &[ProductVariantDetails]) -> Self {
+        if variants.is_empty() {
+            Self::Simple
+        } else {
+            Self::Variable
+        }
+    }
+}
+
 /// The product as returned by the product use cases: the aggregate's
 /// fields plus its attributes, each with display details and the
 /// product's resolved values (selected options or free-form values).
@@ -73,9 +106,21 @@ pub struct ProductDetails {
     pub stock_quantity: i64,
     pub images: Vec<ProductImage>,
     pub attributes: Vec<ProductAttributeDetails>,
+    /// Authoritative product mode, set by the use cases (never
+    /// re-derived from `variants` by consumers): `Simple` when
+    /// the product has no variants, `Variable` when it has any.
+    /// Query use cases set it from the variants they loaded.
+    /// Product mutation use cases capture variant existence
+    /// *before* committing, so even when the post-commit variant
+    /// load fails and `variants` degrades to empty, a Variable
+    /// product is still reported as `Variable` — a successful
+    /// mutation response never falsely claims `Simple`.
+    pub mode: ProductMode,
     /// The product's variants, batch-loaded and enriched by the
-    /// caller (empty for Simple products). The mode is derived
-    /// from this: no variants = Simple, any variant = Variable.
+    /// application query/mutation use cases (empty for Simple
+    /// products, and possibly empty in a degraded mutation
+    /// response for a Variable product whose variant load failed
+    /// after commit — `mode` above remains truthful).
     pub variants: Vec<ProductVariantDetails>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
@@ -90,6 +135,29 @@ impl ProductDetails {
         Ok(details
             .pop()
             .expect("one product in, one product details out"))
+    }
+
+    /// Degraded variant of [`Self::from_product`] for mutation
+    /// responses: if the catalog lookup fails, the failure is
+    /// logged and the product is returned with its attribute
+    /// display details omitted (empty `attributes`) instead of
+    /// failing a request whose write has already committed. All
+    /// committed product fields (ids, titles, price, stock, …)
+    /// are preserved exactly.
+    pub async fn from_product_degraded(product: Product, catalog: &dyn AttributeCatalog) -> Self {
+        match Self::from_products(vec![product.clone()], catalog).await {
+            Ok(mut details) => details
+                .pop()
+                .expect("one product in, one product details out"),
+            Err(error) => {
+                tracing::warn!(
+                    %error,
+                    product_id = %product.id().value(),
+                    "Product attribute enrichment failed after commit; returning committed fields without attribute details"
+                );
+                Self::from_product_with_details(product, &HashMap::new())
+            }
+        }
     }
 
     pub async fn from_products(
@@ -121,6 +189,13 @@ impl ProductDetails {
             stock_quantity: product.stock_quantity(),
             images: product.images().to_vec(),
             attributes: resolve_attributes(product.attribute_values(), attribute_details),
+            // Variants are attached afterwards by the use cases,
+            // which also overwrite this provisional mode with the
+            // authoritative one derived from the loaded variants
+            // (or, for degraded mutations, from variant existence
+            // captured before commit). A freshly created product
+            // correctly stays Simple: it cannot have variants yet.
+            mode: ProductMode::Simple,
             variants: Vec::new(),
             created_at: product.created_at(),
             updated_at: product.updated_at(),
@@ -354,4 +429,142 @@ pub async fn enrich_product_variants(
         .iter()
         .map(|variant| ProductVariantDetails::from_variant(variant, &attribute_details))
         .collect())
+}
+
+/// Failure to load or enrich a product's variants for a read
+/// response.
+#[derive(Debug, thiserror::Error)]
+pub enum VariantEnrichmentError {
+    #[error("Failed to load product variants")]
+    Repository(#[source] ProductVariantRepositoryError),
+
+    #[error("Failed to load attribute details")]
+    Catalog(#[source] AttributeCatalogError),
+}
+
+/// Degraded variant enrichment for mutation responses: identical
+/// to [`enrich_product_variants`] on success; if the catalog
+/// lookup fails, the failure is logged and every variant is
+/// returned with its ids and committed combination intact but
+/// with nested attribute/option details as `None`. A committed
+/// write must never be reported as failed because this
+/// best-effort response enrichment could not load display data.
+pub async fn enrich_product_variants_degraded(
+    catalog: &dyn AttributeCatalog,
+    variants: Vec<ProductVariant>,
+) -> Vec<ProductVariantDetails> {
+    match enrich_product_variants(catalog, variants.clone()).await {
+        Ok(details) => details,
+        Err(error) => {
+            tracing::warn!(
+                %error,
+                variant_count = variants.len(),
+                "Variant enrichment failed after commit; returning identifiers without nested details"
+            );
+            variants
+                .iter()
+                .map(|variant| ProductVariantDetails::from_variant(variant, &HashMap::new()))
+                .collect()
+        }
+    }
+}
+
+/// Attaches one product's variants (batch-loaded and enriched in
+/// one catalog call each) to its details. Used by the product
+/// query use cases so reads return fully enriched data without
+/// presentation-layer composition.
+pub async fn attach_enriched_variants(
+    details: &mut ProductDetails,
+    variant_repository: &dyn ProductVariantRepository,
+    catalog: &dyn AttributeCatalog,
+) -> Result<(), VariantEnrichmentError> {
+    let variants = variant_repository
+        .list_by_product(details.id)
+        .await
+        .map_err(VariantEnrichmentError::Repository)?;
+
+    details.variants = enrich_product_variants(catalog, variants)
+        .await
+        .map_err(VariantEnrichmentError::Catalog)?;
+    details.mode = ProductMode::from_variants(&details.variants);
+
+    Ok(())
+}
+
+/// Batch version of [`attach_enriched_variants`] for product
+/// lists: one variant query and one catalog call for the whole
+/// page, grouped back onto each product (no N+1).
+pub async fn attach_enriched_variants_to_products(
+    items: &mut [ProductDetails],
+    variant_repository: &dyn ProductVariantRepository,
+    catalog: &dyn AttributeCatalog,
+) -> Result<(), VariantEnrichmentError> {
+    if items.is_empty() {
+        return Ok(());
+    }
+
+    let product_ids: Vec<ProductId> = items.iter().map(|item| item.id).collect();
+
+    let variants = variant_repository
+        .list_by_products(&product_ids)
+        .await
+        .map_err(VariantEnrichmentError::Repository)?;
+
+    let variants = enrich_product_variants(catalog, variants)
+        .await
+        .map_err(VariantEnrichmentError::Catalog)?;
+
+    let mut variants_by_product: HashMap<ProductId, Vec<ProductVariantDetails>> = HashMap::new();
+    for variant in variants {
+        variants_by_product
+            .entry(variant.product_id)
+            .or_default()
+            .push(variant);
+    }
+
+    for item in items {
+        item.variants = variants_by_product.remove(&item.id).unwrap_or_default();
+        item.mode = ProductMode::from_variants(&item.variants);
+    }
+
+    Ok(())
+}
+
+/// Degraded [`attach_enriched_variants`] for mutation responses:
+/// any failure (variant load or catalog enrichment) is logged
+/// and leaves `variants` empty rather than failing a request
+/// whose write already committed; the committed product fields
+/// are always accurate.
+///
+/// `has_variants` is the caller-captured, authoritative variant
+/// existence *before* the write committed. It decides `mode`
+/// when the post-commit load fails, so a Variable product is
+/// never misreported as Simple just because its embedded list
+/// degraded to empty. When the load succeeds, mode is derived
+/// from the actually-loaded list instead.
+pub async fn attach_enriched_variants_degraded(
+    details: &mut ProductDetails,
+    variant_repository: &dyn ProductVariantRepository,
+    catalog: &dyn AttributeCatalog,
+    has_variants: bool,
+) {
+    match variant_repository.list_by_product(details.id).await {
+        Ok(variants) => {
+            details.variants = enrich_product_variants_degraded(catalog, variants).await;
+            details.mode = ProductMode::from_variants(&details.variants);
+        }
+        Err(error) => {
+            tracing::warn!(
+                %error,
+                product_id = %details.id.value(),
+                "Loading variants for mutation response failed after commit; returning authoritative mode without embedded variants"
+            );
+            details.variants = Vec::new();
+            details.mode = if has_variants {
+                ProductMode::Variable
+            } else {
+                ProductMode::Simple
+            };
+        }
+    }
 }

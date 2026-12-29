@@ -634,11 +634,13 @@ async fn should_allow_first_variant_when_product_stock_is_zero() {
     let mut stocked = product.clone();
     stocked.change_stock_quantity(5).expect("valid stock");
 
-    let stocked = world
+    let (stocked, has_variants) = world
         .product_repository
         .update(stocked, &[])
         .await
         .expect("set product stock");
+
+    assert!(!has_variants, "fixture product has no variants");
 
     let mut zeroed = stocked;
     zeroed.change_stock_quantity(0).expect("valid stock");
