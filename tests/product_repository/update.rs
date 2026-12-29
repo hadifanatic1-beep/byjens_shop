@@ -79,11 +79,12 @@ async fn should_update_product_details_and_replace_attribute_values() {
         option_id,
     ));
 
-    let result = product_repository
+    let (result, has_variants) = product_repository
         .update(updated, &[])
         .await
         .expect("Failed to update product");
 
+    assert!(!has_variants, "fixture product has no variants");
     assert_eq!(result.title_en().as_str(), "Updated Smartphone");
     assert_eq!(result.attribute_values().len(), 1);
     assert_eq!(result.attribute_values()[0].option_id(), Some(option_id));
