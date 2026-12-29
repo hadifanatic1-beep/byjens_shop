@@ -74,6 +74,7 @@ jobs:
           grep -E "test result:|FAILED|error\[E[0-9]+\]" /tmp/inttest.txt | head -80 > /tmp/inttest-short.txt || true
           grep -A 30 "panicked at" /tmp/inttest.txt | head -150 >> /tmp/inttest-short.txt || true
           grep -E "^error(\[|:)" /tmp/inttest.txt | head -40 >> /tmp/inttest-short.txt || true
+          grep -iE "foreign key|constraint|Database operation failed|Unique constraint" /tmp/inttest.txt | head -40 >> /tmp/inttest-short.txt || true
           wc -l /tmp/inttest.txt
       - name: Post report comment
         env:
