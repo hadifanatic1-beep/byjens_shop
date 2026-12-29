@@ -269,7 +269,7 @@ async fn lock_activity_snapshot(
          ORDER BY pid",
     )
     .bind::<sql_types::Integer, _>(blocker_pid)
-    .load::<LockActivityRow>(&mut conn)
+    .get_results::<LockActivityRow>(&mut conn)
     .await;
     match rows {
         Ok(rows) if rows.is_empty() => "    (no lock-waiting sessions)".to_owned(),
