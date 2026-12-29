@@ -11,16 +11,19 @@ use std::time::Duration;
 use diesel::{sql_query, sql_types};
 use diesel_async::RunQueryDsl;
 
-use byjens_shop::features::{
-    attribute::infrastructure::persistence::PostgresAttributeRepository,
-    product_type::{
-        application::{
-            ActivateProductType, ActivateProductTypeCommand, ActivateProductTypeError,
-            ports::ProductTypeRepository,
+use byjens_shop::{
+    features::{
+        attribute::infrastructure::persistence::PostgresAttributeRepository,
+        product_type::{
+            application::{
+                ActivateProductType, ActivateProductTypeCommand, ActivateProductTypeError,
+                ports::ProductTypeRepository,
+            },
+            domain::ProductTypeStatus,
+            infrastructure::persistence::PostgresProductTypeRepository,
         },
-        domain::ProductTypeStatus,
-        infrastructure::persistence::PostgresProductTypeRepository,
     },
+    shared::database::DbPool,
 };
 
 use crate::common::{
@@ -30,6 +33,47 @@ use crate::common::{
 
 fn activation_use_case(repository: &PostgresProductTypeRepository) -> Arc<ActivateProductType> {
     Arc::new(ActivateProductType::new(Arc::new(repository.clone())))
+}
+
+/// Waits until PostgreSQL itself reports a session blocked on a
+/// lock held by `blocker_pid` while running a query against
+/// `relation` (the quoted table name appears in the waiting
+/// query text). Polling `pg_stat_activity` proves the activation
+/// transaction actually reached PostgreSQL and is waiting on the
+/// intended row lock — unlike a fixed sleep, which can pass
+/// before the spawned task is even scheduled. Returns `false`
+/// on timeout so the caller can release the blocker and clean
+/// up before failing the assertion.
+async fn wait_for_lock_waiter(pool: &DbPool, blocker_pid: i32, relation: &str) -> bool {
+    let pattern = format!("%\"{relation}\"%");
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+
+    loop {
+        let Ok(mut conn) = pool.get().await else {
+            return false;
+        };
+        let waiting = sql_query(
+            "SELECT count(*) FROM pg_stat_activity \
+             WHERE wait_event_type = 'Lock' \
+               AND $1 = ANY (pg_blocking_pids(pid)) \
+               AND query LIKE $2",
+        )
+        .bind::<sql_types::Integer, _>(blocker_pid)
+        .bind::<sql_types::Text, _>(&pattern)
+        .get_result::<(i64,)>(&mut conn)
+        .await;
+
+        if let Ok((count,)) = waiting {
+            if count > 0 {
+                return true;
+            }
+        }
+
+        if std::time::Instant::now() >= deadline {
+            return false;
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
 }
 
 #[tokio::test]
@@ -62,6 +106,11 @@ async fn activation_waits_for_attribute_archive_and_then_rejects() {
     // uncommitted transaction: activation must wait for the
     // attribute lock, then observe the archived status.
     let mut blocker = pool.get().await.expect("blocker connection");
+    let blocker_pid = sql_query("SELECT pg_backend_pid()")
+        .get_result::<(i32,)>(&mut blocker)
+        .await
+        .expect("blocker pid loads")
+        .0;
     sql_query("BEGIN")
         .execute(&mut blocker)
         .await
@@ -85,35 +134,47 @@ async fn activation_waits_for_attribute_archive_and_then_rejects() {
             .await
     });
 
-    tokio::time::sleep(Duration::from_millis(300)).await;
-    assert!(
-        !activation.is_finished(),
-        "activation must wait on the attribute row lock"
-    );
+    // Deterministic synchronization: wait until PostgreSQL
+    // reports the activation session blocked on the attribute
+    // row lock held by the blocker (`pg_stat_activity`), instead
+    // of inferring the wait from elapsed time.
+    let blocked_on_attribute_lock = wait_for_lock_waiter(&pool, blocker_pid, "attributes").await;
+    if blocked_on_attribute_lock {
+        assert!(
+            !activation.is_finished(),
+            "a task observed waiting on the attribute lock cannot finish before the blocker commits"
+        );
+    }
 
     sql_query("COMMIT")
         .execute(&mut blocker)
         .await
         .expect("blocker commits");
 
-    let result = activation
-        .await
-        .expect("activation task completes")
-        .expect_err("activation observing the archive must fail");
-    assert!(
-        matches!(result, ActivateProductTypeError::LinkedAttributeNotActive),
-        "expected LinkedAttributeNotActive, got {result:?}"
-    );
+    let outcome = tokio::time::timeout(Duration::from_secs(15), activation).await;
 
     let stored = product_type_repository
         .find_by_id(product_type.id())
         .await
         .expect("product type loads")
         .expect("product type exists");
-    assert_eq!(stored.status(), ProductTypeStatus::Draft);
 
     product_type_fixtures.cleanup().await.expect("cleanup");
     attribute_fixtures.cleanup().await.expect("cleanup");
+
+    assert!(
+        blocked_on_attribute_lock,
+        "activation never reached a Lock wait on the attribute row"
+    );
+    let result = outcome
+        .expect("activation completes after the blocker commits")
+        .expect("activation task completes")
+        .expect_err("activation observing the archive must fail");
+    assert!(
+        matches!(result, ActivateProductTypeError::LinkedAttributeNotActive),
+        "expected LinkedAttributeNotActive, got {result:?}"
+    );
+    assert_eq!(stored.status(), ProductTypeStatus::Draft);
 }
 
 #[tokio::test]
@@ -144,6 +205,11 @@ async fn activation_serializes_with_concurrent_attach_of_draft_required_attribut
     // link set — which now includes the draft required link —
     // instead of activating from a stale empty link list.
     let mut blocker = pool.get().await.expect("blocker connection");
+    let blocker_pid = sql_query("SELECT pg_backend_pid()")
+        .get_result::<(i32,)>(&mut blocker)
+        .await
+        .expect("blocker pid loads")
+        .0;
     sql_query("BEGIN")
         .execute(&mut blocker)
         .await
@@ -172,35 +238,47 @@ async fn activation_serializes_with_concurrent_attach_of_draft_required_attribut
             .await
     });
 
-    tokio::time::sleep(Duration::from_millis(300)).await;
-    assert!(
-        !activation.is_finished(),
-        "activation must wait on the product type row lock"
-    );
+    // Deterministic synchronization: wait until PostgreSQL
+    // reports the activation session blocked on the product type
+    // row lock held by the blocker (`pg_stat_activity`), instead
+    // of inferring the wait from elapsed time.
+    let blocked_on_type_lock = wait_for_lock_waiter(&pool, blocker_pid, "product_types").await;
+    if blocked_on_type_lock {
+        assert!(
+            !activation.is_finished(),
+            "a task observed waiting on the product type lock cannot finish before the blocker commits"
+        );
+    }
 
     sql_query("COMMIT")
         .execute(&mut blocker)
         .await
         .expect("blocker commits");
 
-    let result = activation
-        .await
-        .expect("activation task completes")
-        .expect_err("activation seeing the committed draft link must fail");
-    assert!(
-        matches!(result, ActivateProductTypeError::LinkedAttributeNotActive),
-        "expected LinkedAttributeNotActive, got {result:?}"
-    );
+    let outcome = tokio::time::timeout(Duration::from_secs(15), activation).await;
 
     let stored = product_type_repository
         .find_by_id(product_type.id())
         .await
         .expect("product type loads")
         .expect("product type exists");
-    assert_eq!(stored.status(), ProductTypeStatus::Draft);
 
     product_type_fixtures.cleanup().await.expect("cleanup");
     attribute_fixtures.cleanup().await.expect("cleanup");
+
+    assert!(
+        blocked_on_type_lock,
+        "activation never reached a Lock wait on the product type row"
+    );
+    let result = outcome
+        .expect("activation completes after the blocker commits")
+        .expect("activation task completes")
+        .expect_err("activation seeing the committed draft link must fail");
+    assert!(
+        matches!(result, ActivateProductTypeError::LinkedAttributeNotActive),
+        "expected LinkedAttributeNotActive, got {result:?}"
+    );
+    assert_eq!(stored.status(), ProductTypeStatus::Draft);
 }
 
 #[tokio::test]
