@@ -56,7 +56,7 @@ jobs:
           blocks = []
           cur = None
           for ln in lines:
-              if re.match(r"^(warning|error)(\[|:)", ln) or " panicked at " in ln or re.match(r"^test \S+ \.\.\. FAILED$", ln):
+              if re.match(r"^(warning|error)(\[|:)", ln) or (" panicked at " in ln or "wait_for_lock_waiters exhausted" in ln) or re.match(r"^test \S+ \.\.\. FAILED$", ln):
                   if cur:
                       blocks.append(cur)
                   cur = [ln]
@@ -72,7 +72,7 @@ jobs:
               text = "\n".join(b).strip()
               m = re.search(r"-->\s*([^:\s]+):(\d+):(\d+)", text) or re.search(r"panicked at ([^:\s]+):(\d+):(\d+)", text)
               entry = {"annotation_level": "failure", "title": b[0].strip()[:200], "message": text[:1500]}
-              if not m:
+              if not m and "wait_for_lock_waiters exhausted" not in text:
                   continue
               if m:
                   entry["path"] = m.group(1)
@@ -178,7 +178,7 @@ jobs:
           blocks = []
           cur = None
           for ln in lines:
-              if re.match(r"^(warning|error)(\[|:)", ln) or " panicked at " in ln or re.match(r"^test \S+ \.\.\. FAILED$", ln):
+              if re.match(r"^(warning|error)(\[|:)", ln) or (" panicked at " in ln or "wait_for_lock_waiters exhausted" in ln) or re.match(r"^test \S+ \.\.\. FAILED$", ln):
                   if cur:
                       blocks.append(cur)
                   cur = [ln]
@@ -194,7 +194,7 @@ jobs:
               text = "\n".join(b).strip()
               m = re.search(r"-->\s*([^:\s]+):(\d+):(\d+)", text) or re.search(r"panicked at ([^:\s]+):(\d+):(\d+)", text)
               entry = {"annotation_level": "failure", "title": b[0].strip()[:200], "message": text[:1500]}
-              if not m:
+              if not m and "wait_for_lock_waiters exhausted" not in text:
                   continue
               if m:
                   entry["path"] = m.group(1)

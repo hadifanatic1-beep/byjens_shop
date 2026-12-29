@@ -312,11 +312,27 @@ async fn wait_for_lock_waiters(
     // TEMPORARY DIAGNOSTIC: shortened from 10s so the failure
     // snapshot runs before either side's 10s timeout fires.
     let deadline = std::time::Instant::now() + Duration::from_secs(3);
+    let mut polls = 0u32;
+    let mut checkout_errors = 0u32;
+    let mut last = String::new();
 
     loop {
-        let Ok(mut conn) = pool.get().await else {
-            return false;
+        let mut conn = match pool.get().await {
+            Ok(conn) => conn,
+            Err(error) => {
+                checkout_errors += 1;
+                last = format!("checkout err={error:?}");
+                if std::time::Instant::now() >= deadline {
+                    eprintln!(
+                        "wait_for_lock_waiters exhausted: polls={polls} checkout_errors={checkout_errors} last={last}"
+                    );
+                    return false;
+                }
+                tokio::time::sleep(Duration::from_millis(25)).await;
+                continue;
+            }
         };
+        polls += 1;
         let waiting = sql_query(
             "SELECT count(*) AS count FROM pg_stat_activity \\
              WHERE wait_event_type = 'Lock' \\
@@ -328,11 +344,18 @@ async fn wait_for_lock_waiters(
         .get_result::<CountRow>(&mut conn)
         .await;
 
+        last = match &waiting {
+            Ok(row) => format!("count={}", row.count),
+            Err(error) => format!("err={error:?}"),
+        };
         if matches!(waiting, Ok(row) if row.count >= min_waiters) {
             return true;
         }
 
         if std::time::Instant::now() >= deadline {
+            eprintln!(
+                "wait_for_lock_waiters exhausted: polls={polls} checkout_errors={checkout_errors} last={last}"
+            );
             return false;
         }
         tokio::time::sleep(Duration::from_millis(25)).await;
