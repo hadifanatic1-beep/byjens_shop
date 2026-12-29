@@ -58,7 +58,12 @@ async fn should_update_product_details_and_replace_attribute_values() {
     // the product's type first.
     let product_type_repository = PostgresProductTypeRepository::new(pool);
     product_type_repository
-        .attach_attribute(product.product_type_id(), select_attribute.id(), false, false)
+        .attach_attribute(
+            product.product_type_id(),
+            select_attribute.id(),
+            false,
+            false,
+        )
         .await
         .expect("select attribute attaches to product type");
 
