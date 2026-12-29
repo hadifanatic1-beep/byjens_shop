@@ -241,64 +241,6 @@ struct PidRow {
     pid: i32,
 }
 
-#[derive(diesel::QueryableByName)]
-struct LockActivityTextRow {
-    #[diesel(sql_type = diesel::sql_types::Text)]
-    line: String,
-}
-
-#[derive(diesel::QueryableByName)]
-struct DiagCountsRow {
-    #[diesel(sql_type = diesel::sql_types::BigInt)]
-    lock_waiters: i64,
-    #[diesel(sql_type = diesel::sql_types::BigInt)]
-    blocking: i64,
-    #[diesel(sql_type = diesel::sql_types::BigInt)]
-    by_relation: i64,
-}
-
-/// Temporary diagnostic: snapshot of lock-waiting sessions
-/// (and the blocker's own session) for panic messages.
-async fn lock_activity_snapshot(
-    pool: &byjens_shop::shared::database::DbPool,
-    blocker_pid: i32,
-) -> String {
-    let Ok(mut conn) = pool.get().await else {
-        return "    (no connection)".to_owned();
-    };
-    let row = sql_query(
-        "SELECT coalesce(string_agg(format('pid=%s wait=%s/%s state=%s blocking=%s query=%s', \
-         pid, wait_event_type, wait_event, state, pg_blocking_pids(pid), left(query, 200)), E'\\n    '), \
-         '(no lock-waiting sessions)') AS line \
-         FROM pg_stat_activity \
-         WHERE wait_event_type = 'Lock' OR pid = $1 OR query LIKE '%FOR UPDATE%'",
-    )
-    .bind::<sql_types::Integer, _>(blocker_pid)
-    .get_result::<LockActivityTextRow>(&mut conn)
-    .await;
-    let counts = sql_query(
-        "SELECT \
-         (SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock') AS lock_waiters, \
-         (SELECT count(*) FROM pg_stat_activity WHERE $1 = ANY (pg_blocking_pids(pid))) AS blocking, \
-         (SELECT count(*) FROM pg_stat_activity WHERE query LIKE $2) AS by_relation",
-    )
-    .bind::<sql_types::Integer, _>(blocker_pid)
-    .bind::<sql_types::Text, _>("%\"products\"%")
-    .get_result::<DiagCountsRow>(&mut conn)
-    .await;
-    let counts_line = match counts {
-        Ok(counts) => format!(
-            "    helper predicates: lock_waiters={} blocking={} by_relation={}",
-            counts.lock_waiters, counts.blocking, counts.by_relation
-        ),
-        Err(error) => format!("    helper predicates query failed: {error:?}"),
-    };
-    match row {
-        Ok(row) => format!("    {}\n{counts_line}", row.line),
-        Err(error) => format!("    (snapshot query failed: {error:?})\n{counts_line}"),
-    }
-}
-
 /// Waits until at least `min_waiters` sessions are blocked on a lock
 /// held by `blocker_pid` while running a query against `relation`.
 /// Mirrors the helper in the product-type activation tests.
@@ -309,34 +251,16 @@ async fn wait_for_lock_waiters(
     min_waiters: i64,
 ) -> bool {
     let pattern = format!("%\"{relation}\"%");
-    // TEMPORARY DIAGNOSTIC: shortened from 10s so the failure
-    // snapshot runs before either side's 10s timeout fires.
-    let deadline = std::time::Instant::now() + Duration::from_secs(3);
-    let mut polls = 0u32;
-    let mut checkout_errors = 0u32;
-    let mut last = String::new();
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
 
     loop {
-        let mut conn = match pool.get().await {
-            Ok(conn) => conn,
-            Err(error) => {
-                checkout_errors += 1;
-                last = format!("checkout err={error:?}");
-                if std::time::Instant::now() >= deadline {
-                    eprintln!(
-                        "wait_for_lock_waiters exhausted: polls={polls} checkout_errors={checkout_errors} last={last}"
-                    );
-                    return false;
-                }
-                tokio::time::sleep(Duration::from_millis(25)).await;
-                continue;
-            }
+        let Ok(mut conn) = pool.get().await else {
+            return false;
         };
-        polls += 1;
         let waiting = sql_query(
-            "SELECT count(*) AS count FROM pg_stat_activity \\
-             WHERE wait_event_type = 'Lock' \\
-               AND $1 = ANY (pg_blocking_pids(pid)) \\
+            "SELECT count(*) AS count FROM pg_stat_activity \
+             WHERE wait_event_type = 'Lock' \
+               AND $1 = ANY (pg_blocking_pids(pid)) \
                AND query LIKE $2",
         )
         .bind::<sql_types::Integer, _>(blocker_pid)
@@ -344,18 +268,11 @@ async fn wait_for_lock_waiters(
         .get_result::<CountRow>(&mut conn)
         .await;
 
-        last = match &waiting {
-            Ok(row) => format!("count={}", row.count),
-            Err(error) => format!("err={error:?}"),
-        };
         if matches!(waiting, Ok(row) if row.count >= min_waiters) {
             return true;
         }
 
         if std::time::Instant::now() >= deadline {
-            eprintln!(
-                "wait_for_lock_waiters exhausted: polls={polls} checkout_errors={checkout_errors} last={last}"
-            );
             return false;
         }
         tokio::time::sleep(Duration::from_millis(25)).await;
@@ -378,8 +295,8 @@ async fn wait_for_relation_waiter(
             return false;
         };
         let waiting = sql_query(
-            "SELECT count(*) AS count FROM pg_stat_activity \\
-             WHERE wait_event_type = 'Lock' \\
+            "SELECT count(*) AS count FROM pg_stat_activity \
+             WHERE wait_event_type = 'Lock' \
                AND query LIKE $1",
         )
         .bind::<sql_types::Text, _>(&pattern)
@@ -516,12 +433,9 @@ async fn update_reports_no_variants_when_first_variant_creation_is_queued_behind
 
     let update_queued = wait_for_lock_waiters(&pool, blocker_pid, "products", 1).await;
     if !update_queued {
-        let snapshot = lock_activity_snapshot(&pool, blocker_pid).await;
         sql_query("COMMIT").execute(&mut blocker).await.ok();
-        let outcome = update_handle.await;
-        panic!(
-            "product update must queue on the product row lock inside its transaction\n    lock activity:\n{snapshot}\n    update outcome after release: {outcome:?}"
-        );
+        let _ = update_handle.await;
+        panic!("product update must queue on the product row lock inside its transaction");
     }
 
     // Queue the first variant creation behind the update: it
@@ -634,12 +548,9 @@ async fn update_reports_variants_when_last_variant_deletion_is_queued_behind_it(
 
     let update_queued = wait_for_lock_waiters(&pool, blocker_pid, "products", 1).await;
     if !update_queued {
-        let snapshot = lock_activity_snapshot(&pool, blocker_pid).await;
         sql_query("COMMIT").execute(&mut blocker).await.ok();
-        let outcome = update_handle.await;
-        panic!(
-            "product update must queue on the product row lock inside its transaction\n    lock activity:\n{snapshot}\n    update outcome after release: {outcome:?}"
-        );
+        let _ = update_handle.await;
+        panic!("product update must queue on the product row lock inside its transaction");
     }
 
     let delete_repository = variant_repository.clone();
