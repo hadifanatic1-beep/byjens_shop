@@ -24,8 +24,6 @@ use uuid::Uuid;
 
 use common::database::test_database_url;
 
-
-
 const PHASE_B_MIGRATION_DIR: &str = "2026-12-29-120000_create_product_type_axis_config_versions";
 
 #[derive(Debug, QueryableByName)]
