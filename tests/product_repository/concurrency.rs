@@ -241,6 +241,37 @@ struct PidRow {
     pid: i32,
 }
 
+#[derive(diesel::QueryableByName)]
+struct LockActivityTextRow {
+    #[diesel(sql_type = diesel::sql_types::Text)]
+    line: String,
+}
+
+/// Temporary diagnostic: snapshot of lock-waiting sessions
+/// (and the blocker's own session) for panic messages.
+async fn lock_activity_snapshot(
+    pool: &byjens_shop::shared::database::DbPool,
+    blocker_pid: i32,
+) -> String {
+    let Ok(mut conn) = pool.get().await else {
+        return "    (no connection)".to_owned();
+    };
+    let row = sql_query(
+        "SELECT coalesce(string_agg(format('pid=%s wait=%s/%s state=%s blocking=%s query=%s', \
+         pid, wait_event_type, wait_event, state, pg_blocking_pids(pid), left(query, 200)), E'\n    '), \
+         '(no lock-waiting sessions)') AS line \
+         FROM pg_stat_activity \
+         WHERE wait_event_type = 'Lock' OR pid = $1 OR query LIKE '%FOR UPDATE%'",
+    )
+    .bind::<sql_types::Integer, _>(blocker_pid)
+    .get_result::<LockActivityTextRow>(&mut conn)
+    .await;
+    match row {
+        Ok(row) => format!("    {}", row.line),
+        Err(error) => format!("    (snapshot query failed: {error:?})"),
+    }
+}
+
 /// Waits until at least `min_waiters` sessions are blocked on a lock
 /// held by `blocker_pid` while running a query against `relation`.
 /// Mirrors the helper in the product-type activation tests.
@@ -251,7 +282,7 @@ async fn wait_for_lock_waiters(
     min_waiters: i64,
 ) -> bool {
     let pattern = format!("%\"{relation}\"%");
-    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    let deadline = std::time::Instant::now() + Duration::from_secs(3);
 
     loop {
         let Ok(mut conn) = pool.get().await else {
@@ -559,10 +590,13 @@ async fn update_reports_variants_when_last_variant_deletion_is_queued_behind_it(
 
     let both_queued = wait_for_lock_waiters(&pool, blocker_pid, "products", 2).await;
     if !both_queued {
+        let snapshot = lock_activity_snapshot(&pool, blocker_pid).await;
         sql_query("COMMIT").execute(&mut blocker).await.ok();
-        let _ = update_handle.await;
-        let _ = delete_handle.await;
-        panic!("variant deletion must queue on the product row lock behind the update");
+        let update_outcome = update_handle.await;
+        let delete_outcome = delete_handle.await;
+        panic!(
+            "variant deletion must queue on the product row lock behind the update\n    lock activity:\n{snapshot}\n    update outcome: {update_outcome:?}\n    delete outcome: {delete_outcome:?}"
+        );
     }
 
     sql_query("COMMIT")
