@@ -9,7 +9,10 @@ use crate::{
         state::ProductTypeState,
     },
     shared::{
-        http::{error::ApiError, extractors::{ApiPath, ValidatedJson}},
+        http::{
+            error::ApiError,
+            extractors::{ApiPath, ValidatedJson},
+        },
         kernel::AttributeId,
     },
 };

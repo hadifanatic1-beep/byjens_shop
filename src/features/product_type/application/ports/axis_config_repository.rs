@@ -1,9 +1,7 @@
 use chrono::{DateTime, Utc};
 
 use crate::{
-    features::product_type::domain::{
-        AxisConfig, AxisConfigError, AxisConfigVersionId,
-    },
+    features::product_type::domain::{AxisConfig, AxisConfigError, AxisConfigVersionId},
     shared::kernel::{AttributeId, ProductTypeId},
 };
 

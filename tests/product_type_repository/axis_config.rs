@@ -91,9 +91,7 @@ async fn wait_for_lock_waiter(pool: &DbPool, blocker_pid: i32, relation: &str) -
 /// Creates a draft (not yet active) select attribute with one
 /// option, inserted directly so its lifecycle is controlled by
 /// the test. Caller cleans up with `delete_attribute_rows`.
-async fn create_draft_select_attribute(
-    repository: &PostgresAttributeRepository,
-) -> Attribute {
+async fn create_draft_select_attribute(repository: &PostgresAttributeRepository) -> Attribute {
     let unique_id = Uuid::new_v4().simple().to_string();
     let now = Utc::now();
 
@@ -762,7 +760,9 @@ async fn seal_rejects_draft_attribute_and_rolls_back() {
         .expect("attribute loads")
         .expect("attribute exists");
     let expected_updated_at = stored_attribute.updated_at();
-    stored_attribute.activate(Utc::now()).expect("attribute activates");
+    stored_attribute
+        .activate(Utc::now())
+        .expect("attribute activates");
     attribute_repository
         .update(stored_attribute, expected_updated_at)
         .await
@@ -821,7 +821,9 @@ async fn seal_rejects_archived_attribute_and_rolls_back() {
         .expect("attribute loads")
         .expect("attribute exists");
     let expected_updated_at = stored_attribute.updated_at();
-    stored_attribute.archive(Utc::now()).expect("attribute archives");
+    stored_attribute
+        .archive(Utc::now())
+        .expect("attribute archives");
     attribute_repository
         .update(stored_attribute, expected_updated_at)
         .await
@@ -1035,13 +1037,14 @@ async fn concurrent_seals_exactly_one_wins() {
         .count();
     let already_sealed = [&first_result, &second_result]
         .iter()
-        .filter(|result| {
-            matches!(result, Err(AxisConfigRepositoryError::VersionAlreadySealed))
-        })
+        .filter(|result| matches!(result, Err(AxisConfigRepositoryError::VersionAlreadySealed)))
         .count();
 
     assert_eq!(successes, 1, "exactly one seal must win");
-    assert_eq!(already_sealed, 1, "the loser must observe the sealed version");
+    assert_eq!(
+        already_sealed, 1,
+        "the loser must observe the sealed version"
+    );
     assert_eq!(
         current_pointer(&product_type_repository, product_type.id()).await,
         Some(draft.id().value())
@@ -1162,5 +1165,8 @@ async fn seal_waits_for_attribute_archive_and_then_rejects() {
         matches!(result, AxisConfigRepositoryError::AxisAttributeNotActive),
         "expected AxisAttributeNotActive, got {result:?}"
     );
-    assert_eq!(pointer, None, "failed seal must not move the current pointer");
+    assert_eq!(
+        pointer, None,
+        "failed seal must not move the current pointer"
+    );
 }

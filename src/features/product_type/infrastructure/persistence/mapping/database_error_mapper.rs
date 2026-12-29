@@ -129,9 +129,7 @@ pub fn map_axis_diesel_error(error: DieselError) -> AxisConfigRepositoryError {
                         "Foreign key constraint violation"
                     );
 
-                    AxisConfigRepositoryError::Storage(
-                        "Foreign key constraint violation".into(),
-                    )
+                    AxisConfigRepositoryError::Storage("Foreign key constraint violation".into())
                 }
             }
         }

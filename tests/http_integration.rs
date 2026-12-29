@@ -767,12 +767,26 @@ async fn axis_config_lifecycle_over_http() {
     let base = format!("/product-types/{}", product_type.id().value());
 
     // Before any seal there is no current version.
-    let (status, body) = send(&app, "GET", &format!("{base}/axis-config/current"), None, true).await;
+    let (status, body) = send(
+        &app,
+        "GET",
+        &format!("{base}/axis-config/current"),
+        None,
+        true,
+    )
+    .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
     assert_eq!(body["code"], "PRODUCT_TYPE_AXIS_CONFIG_NOT_FOUND");
 
     // Create the draft.
-    let (status, body) = send(&app, "POST", &format!("{base}/axis-config/draft"), None, true).await;
+    let (status, body) = send(
+        &app,
+        "POST",
+        &format!("{base}/axis-config/draft"),
+        None,
+        true,
+    )
+    .await;
     assert_eq!(status, StatusCode::CREATED);
     assert_eq!(body["code"], "PRODUCT_TYPE_AXIS_CONFIG_DRAFT_CREATED");
     assert_eq!(body["body"]["status"], "draft");
@@ -783,7 +797,14 @@ async fn axis_config_lifecycle_over_http() {
         .to_owned();
 
     // Still no current version: creating a draft never moves the pointer.
-    let (status, _) = send(&app, "GET", &format!("{base}/axis-config/current"), None, true).await;
+    let (status, _) = send(
+        &app,
+        "GET",
+        &format!("{base}/axis-config/current"),
+        None,
+        true,
+    )
+    .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 
     // Add the axis.
@@ -816,7 +837,14 @@ async fn axis_config_lifecycle_over_http() {
     );
 
     // Current now resolves to the sealed version.
-    let (status, body) = send(&app, "GET", &format!("{base}/axis-config/current"), None, true).await;
+    let (status, body) = send(
+        &app,
+        "GET",
+        &format!("{base}/axis-config/current"),
+        None,
+        true,
+    )
+    .await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(body["body"]["version_id"], version_id);
 
@@ -833,7 +861,14 @@ async fn axis_config_lifecycle_over_http() {
     assert_eq!(body["body"]["status"], "sealed");
 
     // History list.
-    let (status, body) = send(&app, "GET", &format!("{base}/axis-config/versions"), None, true).await;
+    let (status, body) = send(
+        &app,
+        "GET",
+        &format!("{base}/axis-config/versions"),
+        None,
+        true,
+    )
+    .await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(body["body"]["items"].as_array().expect("items").len(), 1);
     assert_eq!(body["body"]["items"][0]["status"], "sealed");
@@ -850,7 +885,10 @@ async fn axis_config_lifecycle_over_http() {
     )
     .await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
-    assert_eq!(body["code"], "PRODUCT_TYPE_ATTRIBUTE_REFERENCED_BY_AXIS_CONFIG");
+    assert_eq!(
+        body["code"],
+        "PRODUCT_TYPE_ATTRIBUTE_REFERENCED_BY_AXIS_CONFIG"
+    );
 
     product_type_fixtures.cleanup().await.expect("cleanup");
     attribute_fixtures.cleanup().await.expect("cleanup");
@@ -902,7 +940,14 @@ async fn axis_config_error_mapping_over_http() {
 
     let base = format!("/product-types/{}", product_type.id().value());
 
-    let (status, body) = send(&app, "POST", &format!("{base}/axis-config/draft"), None, true).await;
+    let (status, body) = send(
+        &app,
+        "POST",
+        &format!("{base}/axis-config/draft"),
+        None,
+        true,
+    )
+    .await;
     assert_eq!(status, StatusCode::CREATED);
     let version_id = body["body"]["version_id"]
         .as_str()
@@ -911,9 +956,19 @@ async fn axis_config_error_mapping_over_http() {
     let axes_uri = format!("{base}/axis-config/versions/{version_id}/axes");
 
     // A second draft for the same product type conflicts.
-    let (status, body) = send(&app, "POST", &format!("{base}/axis-config/draft"), None, true).await;
+    let (status, body) = send(
+        &app,
+        "POST",
+        &format!("{base}/axis-config/draft"),
+        None,
+        true,
+    )
+    .await;
     assert_eq!(status, StatusCode::CONFLICT);
-    assert_eq!(body["code"], "PRODUCT_TYPE_AXIS_CONFIG_DRAFT_ALREADY_EXISTS");
+    assert_eq!(
+        body["code"],
+        "PRODUCT_TYPE_AXIS_CONFIG_DRAFT_ALREADY_EXISTS"
+    );
 
     // Unlinked attribute cannot become an axis.
     let (status, body) = send(
@@ -1033,7 +1088,13 @@ async fn axis_config_error_mapping_over_http() {
 
     let (status, body) = send(&app, "POST", &seal_uri, None, true).await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(body["body"]["axis_attribute_ids"].as_array().expect("axes").len(), 2);
+    assert_eq!(
+        body["body"]["axis_attribute_ids"]
+            .as_array()
+            .expect("axes")
+            .len(),
+        2
+    );
 
     // Sealed versions are immutable over HTTP too.
     let (status, body) = send(&app, "POST", &seal_uri, None, true).await;

@@ -300,10 +300,9 @@ impl From<AxisConfigError> for ApiError {
                 "Attribute is not an axis in this axis configuration version",
             ),
 
-            other => Self::unprocessable_entity(
-                "PRODUCT_TYPE_AXIS_CONFIG_INVALID",
-                other.to_string(),
-            ),
+            other => {
+                Self::unprocessable_entity("PRODUCT_TYPE_AXIS_CONFIG_INVALID", other.to_string())
+            }
         }
     }
 }
@@ -364,12 +363,10 @@ impl From<AxisConfigRepositoryError> for ApiError {
                 "Axis attributes must be select attributes",
             ),
 
-            AxisConfigRepositoryError::AxisAttributeNoActiveOptions => {
-                Self::unprocessable_entity(
-                    "PRODUCT_TYPE_AXIS_ATTRIBUTE_NO_ACTIVE_OPTIONS",
-                    "A select axis attribute must have at least one active option",
-                )
-            }
+            AxisConfigRepositoryError::AxisAttributeNoActiveOptions => Self::unprocessable_entity(
+                "PRODUCT_TYPE_AXIS_ATTRIBUTE_NO_ACTIVE_OPTIONS",
+                "A select axis attribute must have at least one active option",
+            ),
 
             AxisConfigRepositoryError::Domain(source) => source.into(),
 

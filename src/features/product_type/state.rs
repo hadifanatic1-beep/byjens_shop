@@ -2,11 +2,13 @@ use std::sync::Arc;
 
 use crate::features::product_type::application::{
     ActivateProductType, AddAxisToAxisConfig, ArchiveProductType, AttachAttributeToProductType,
-    CreateAxisConfigDraft, CreateProductType, DetachAttributeFromProductType,
-    GetAxisConfigVersion, GetCurrentAxisConfigVersion, GetProductTypeByCode, GetProductTypeById,
-    ListAxisConfigVersions, ListProductTypeAttributes, ListProductTypes, RemoveAxisFromAxisConfig,
-    SealAxisConfigVersion, UpdateProductTypeDetails,
-    ports::{AttributeCatalog, AxisConfigRepository, ProductTypeReadRepository, ProductTypeRepository},
+    CreateAxisConfigDraft, CreateProductType, DetachAttributeFromProductType, GetAxisConfigVersion,
+    GetCurrentAxisConfigVersion, GetProductTypeByCode, GetProductTypeById, ListAxisConfigVersions,
+    ListProductTypeAttributes, ListProductTypes, RemoveAxisFromAxisConfig, SealAxisConfigVersion,
+    UpdateProductTypeDetails,
+    ports::{
+        AttributeCatalog, AxisConfigRepository, ProductTypeReadRepository, ProductTypeRepository,
+    },
 };
 
 #[derive(Clone)]

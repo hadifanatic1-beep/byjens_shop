@@ -1,9 +1,7 @@
 use crate::{
     features::product_type::{
         application::ports::AxisConfigRepositoryError,
-        domain::{
-            AxisConfig, AxisConfigStatus, AxisConfigVersionId, AxisConfigVersionNo,
-        },
+        domain::{AxisConfig, AxisConfigStatus, AxisConfigVersionId, AxisConfigVersionNo},
         infrastructure::persistence::models::AxisConfigVersionRow,
     },
     shared::kernel::{AttributeId, ProductTypeId},
@@ -31,9 +29,8 @@ pub fn map_axis_config_row(
     row: AxisConfigVersionRow,
     attribute_ids: Vec<AttributeId>,
 ) -> Result<AxisConfig, AxisConfigRepositoryError> {
-    let version_no = AxisConfigVersionNo::new(row.version_no).map_err(|error| {
-        AxisConfigRepositoryError::InvalidStoredData(error.to_string())
-    })?;
+    let version_no = AxisConfigVersionNo::new(row.version_no)
+        .map_err(|error| AxisConfigRepositoryError::InvalidStoredData(error.to_string()))?;
 
     let status = axis_config_status_from_db(&row.status)?;
 
@@ -46,7 +43,5 @@ pub fn map_axis_config_row(
         row.created_at,
         row.sealed_at,
     )
-    .map_err(|error| {
-        AxisConfigRepositoryError::InvalidStoredData(error.to_string())
-    })
+    .map_err(|error| AxisConfigRepositoryError::InvalidStoredData(error.to_string()))
 }

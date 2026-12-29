@@ -41,18 +41,12 @@ pub fn product_type_routes() -> Router<AppState> {
             "/{id}/attributes/{attribute_id}",
             post(attach_attribute_to_product_type).delete(detach_attribute_from_product_type),
         )
-        .route(
-            "/{id}/axis-config/draft",
-            post(create_axis_config_draft),
-        )
+        .route("/{id}/axis-config/draft", post(create_axis_config_draft))
         .route(
             "/{id}/axis-config/current",
             get(get_current_axis_config_version),
         )
-        .route(
-            "/{id}/axis-config/versions",
-            get(list_axis_config_versions),
-        )
+        .route("/{id}/axis-config/versions", get(list_axis_config_versions))
         .route(
             "/{id}/axis-config/versions/{version_id}",
             get(get_axis_config_version),

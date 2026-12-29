@@ -28,7 +28,10 @@ use crate::{
         attribute_options, attributes, product_type_attributes,
         product_type_axis_config_version_axes, product_type_axis_config_versions, product_types,
     },
-    shared::{database::DbPool, kernel::{AttributeId, ProductTypeId}},
+    shared::{
+        database::DbPool,
+        kernel::{AttributeId, ProductTypeId},
+    },
 };
 
 #[derive(Clone)]
@@ -80,8 +83,7 @@ impl AxisConfigRepository for PostgresAxisConfigRepository {
                     return Err(AxisConfigRepositoryError::DraftAlreadyExists.into());
                 }
 
-                let highest_version_no =
-                    next_version_no(conn, product_type_id).await?;
+                let highest_version_no = next_version_no(conn, product_type_id).await?;
 
                 let version_id = AxisConfigVersionId::new();
                 let row = NewAxisConfigVersionRow {
@@ -122,14 +124,11 @@ impl AxisConfigRepository for PostgresAxisConfigRepository {
             .transaction::<_, TransactionError, _>(async |conn| {
                 let product_type = lock_product_type_row(conn, product_type_id).await?;
 
-                if parse_product_type_status(&product_type.status)?
-                    == ProductTypeStatus::Archived
-                {
+                if parse_product_type_status(&product_type.status)? == ProductTypeStatus::Archived {
                     return Err(AxisConfigRepositoryError::ProductTypeArchived.into());
                 }
 
-                let version_row =
-                    lock_version_row(conn, product_type_id, version_id).await?;
+                let version_row = lock_version_row(conn, product_type_id, version_id).await?;
 
                 // The link must exist for this product type. The
                 // composite FK on the axes table enforces the same
@@ -140,12 +139,9 @@ impl AxisConfigRepository for PostgresAxisConfigRepository {
                 let linked = diesel::select(diesel::dsl::exists(
                     product_type_attributes::table
                         .filter(
-                            product_type_attributes::product_type_id
-                                .eq(product_type_id.value()),
+                            product_type_attributes::product_type_id.eq(product_type_id.value()),
                         )
-                        .filter(
-                            product_type_attributes::attribute_id.eq(attribute_id.value()),
-                        ),
+                        .filter(product_type_attributes::attribute_id.eq(attribute_id.value())),
                 ))
                 .get_result::<bool>(conn)
                 .await?;
@@ -194,14 +190,11 @@ impl AxisConfigRepository for PostgresAxisConfigRepository {
             .transaction::<_, TransactionError, _>(async |conn| {
                 let product_type = lock_product_type_row(conn, product_type_id).await?;
 
-                if parse_product_type_status(&product_type.status)?
-                    == ProductTypeStatus::Archived
-                {
+                if parse_product_type_status(&product_type.status)? == ProductTypeStatus::Archived {
                     return Err(AxisConfigRepositoryError::ProductTypeArchived.into());
                 }
 
-                let version_row =
-                    lock_version_row(conn, product_type_id, version_id).await?;
+                let version_row = lock_version_row(conn, product_type_id, version_id).await?;
 
                 let axes = load_axis_ids(conn, version_id).await?;
                 let mut config = map_axis_config_row(version_row, axes)?;
@@ -210,14 +203,15 @@ impl AxisConfigRepository for PostgresAxisConfigRepository {
                     .map_err(map_axis_domain_error)?;
 
                 diesel::delete(
-                    product_type_axis_config_version_axes::table.filter(
-                        product_type_axis_config_version_axes::axis_config_version_id
-                            .eq(version_id.value()),
-                    )
-                    .filter(
-                        product_type_axis_config_version_axes::attribute_id
-                            .eq(attribute_id.value()),
-                    ),
+                    product_type_axis_config_version_axes::table
+                        .filter(
+                            product_type_axis_config_version_axes::axis_config_version_id
+                                .eq(version_id.value()),
+                        )
+                        .filter(
+                            product_type_axis_config_version_axes::attribute_id
+                                .eq(attribute_id.value()),
+                        ),
                 )
                 .execute(conn)
                 .await?;
@@ -254,12 +248,9 @@ impl AxisConfigRepository for PostgresAxisConfigRepository {
                     return Err(AxisConfigRepositoryError::ProductTypeArchived.into());
                 }
 
-                let version_row =
-                    lock_version_row(conn, product_type_id, version_id).await?;
+                let version_row = lock_version_row(conn, product_type_id, version_id).await?;
 
-                if axis_config_status_from_db(&version_row.status)?
-                    != AxisConfigStatus::Draft
-                {
+                if axis_config_status_from_db(&version_row.status)? != AxisConfigStatus::Draft {
                     return Err(AxisConfigRepositoryError::VersionAlreadySealed.into());
                 }
 
@@ -283,23 +274,21 @@ impl AxisConfigRepository for PostgresAxisConfigRepository {
                 // refuses archived types and non-monotonic
                 // timestamps even though the row was already
                 // checked above.
-                let mut product_type = map_product_type_row(product_type_row).map_err(
-                    |error| AxisConfigRepositoryError::InvalidStoredData(error.to_string()),
-                )?;
+                let mut product_type = map_product_type_row(product_type_row).map_err(|error| {
+                    AxisConfigRepositoryError::InvalidStoredData(error.to_string())
+                })?;
                 product_type
                     .publish_axis_config_version(version_id, publish_time)
                     .map_err(map_product_type_domain_error)?;
 
-                diesel::update(
-                    product_type_axis_config_versions::table.find(version_id.value()),
-                )
-                .set((
-                    product_type_axis_config_versions::status
-                        .eq(axis_config_status_to_db(AxisConfigStatus::Sealed)),
-                    product_type_axis_config_versions::sealed_at.eq(seal_time),
-                ))
-                .execute(conn)
-                .await?;
+                diesel::update(product_type_axis_config_versions::table.find(version_id.value()))
+                    .set((
+                        product_type_axis_config_versions::status
+                            .eq(axis_config_status_to_db(AxisConfigStatus::Sealed)),
+                        product_type_axis_config_versions::sealed_at.eq(seal_time),
+                    ))
+                    .execute(conn)
+                    .await?;
 
                 // The current pointer moves in the same
                 // transaction: seal and publish are atomic, and
@@ -368,8 +357,7 @@ async fn load_axis_ids(
 ) -> Result<Vec<AttributeId>, TransactionError> {
     let rows = product_type_axis_config_version_axes::table
         .filter(
-            product_type_axis_config_version_axes::axis_config_version_id
-                .eq(version_id.value()),
+            product_type_axis_config_version_axes::axis_config_version_id.eq(version_id.value()),
         )
         .order(product_type_axis_config_version_axes::sort_order.asc())
         .select(product_type_axis_config_version_axes::attribute_id)
@@ -387,11 +375,10 @@ async fn next_version_no(
     product_type_id: ProductTypeId,
 ) -> Result<AxisConfigVersionNo, TransactionError> {
     let highest = product_type_axis_config_versions::table
-        .filter(
-            product_type_axis_config_versions::product_type_id
-                .eq(product_type_id.value()),
-        )
-        .select(diesel::dsl::max(product_type_axis_config_versions::version_no))
+        .filter(product_type_axis_config_versions::product_type_id.eq(product_type_id.value()))
+        .select(diesel::dsl::max(
+            product_type_axis_config_versions::version_no,
+        ))
         .first::<Option<i32>>(conn)
         .await?;
 
@@ -414,8 +401,7 @@ async fn next_sort_order(
 ) -> Result<i32, TransactionError> {
     let highest = product_type_axis_config_version_axes::table
         .filter(
-            product_type_axis_config_version_axes::axis_config_version_id
-                .eq(version_id.value()),
+            product_type_axis_config_version_axes::axis_config_version_id.eq(version_id.value()),
         )
         .select(diesel::dsl::max(
             product_type_axis_config_version_axes::sort_order,
@@ -495,12 +481,9 @@ async fn validate_sealable_attributes(
     Ok(())
 }
 
-fn parse_product_type_status(
-    stored: &str,
-) -> Result<ProductTypeStatus, AxisConfigRepositoryError> {
-    product_type_status_from_db(stored).map_err(|error| {
-        AxisConfigRepositoryError::InvalidStoredData(error.to_string())
-    })
+fn parse_product_type_status(stored: &str) -> Result<ProductTypeStatus, AxisConfigRepositoryError> {
+    product_type_status_from_db(stored)
+        .map_err(|error| AxisConfigRepositoryError::InvalidStoredData(error.to_string()))
 }
 
 fn map_axis_domain_error(error: AxisConfigError) -> AxisConfigRepositoryError {

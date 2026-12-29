@@ -3,8 +3,8 @@ use chrono::{DateTime, Utc};
 use super::{
     error::ProductTypeError,
     value_objects::{
-        AxisConfigVersionId, ProductTypeCode, ProductTypeId, ProductTypeStatus,
-        ProductTypeTitleEn, ProductTypeTitleFa,
+        AxisConfigVersionId, ProductTypeCode, ProductTypeId, ProductTypeStatus, ProductTypeTitleEn,
+        ProductTypeTitleFa,
     },
 };
 

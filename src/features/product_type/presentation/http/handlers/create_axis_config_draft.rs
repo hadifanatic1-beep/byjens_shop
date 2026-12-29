@@ -3,14 +3,10 @@ use uuid::Uuid;
 
 use crate::{
     features::product_type::{
-        application::CreateAxisConfigDraftCommand,
-        domain::ProductTypeId,
-        presentation::http::responses::AxisConfigResponse,
-        state::ProductTypeState,
+        application::CreateAxisConfigDraftCommand, domain::ProductTypeId,
+        presentation::http::responses::AxisConfigResponse, state::ProductTypeState,
     },
-    shared::{
-        http::{error::ApiError, extractors::ApiPath, response::ApiResponse},
-    },
+    shared::http::{error::ApiError, extractors::ApiPath, response::ApiResponse},
 };
 
 pub async fn create_axis_config_draft(
