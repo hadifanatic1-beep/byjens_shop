@@ -16,6 +16,7 @@ use uuid::Uuid;
 use byjens_shop::{
     features::{
         attribute::{
+            application::ports::AttributeRepository,
             domain::{
                 Attribute, AttributeCode, AttributeDataType, AttributeId, AttributeOptionCode,
                 AttributeOptionId, AttributeOptionTitleEn, AttributeOptionTitleFa,
@@ -1015,16 +1016,18 @@ async fn concurrent_seals_exactly_one_wins() {
         .await
         .expect("axis adds");
 
+    let product_type_id = product_type.id();
+    let version_id = draft.id();
     let first_repo = Arc::clone(&axis_repository);
     let first = tokio::spawn(async move {
         first_repo
-            .seal_and_publish(product_type.id(), draft.id(), Utc::now())
+            .seal_and_publish(product_type_id, version_id, Utc::now())
             .await
     });
     let second_repo = Arc::clone(&axis_repository);
     let second = tokio::spawn(async move {
         second_repo
-            .seal_and_publish(product_type.id(), draft.id(), Utc::now())
+            .seal_and_publish(product_type_id, version_id, Utc::now())
             .await
     });
 
