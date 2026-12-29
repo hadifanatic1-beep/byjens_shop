@@ -257,11 +257,11 @@ async fn lock_activity_snapshot(
         return "    (no connection)".to_owned();
     };
     let row = sql_query(
-        "SELECT coalesce(string_agg(format('pid=%s wait_event=%s state=%s query=%s', \
-         pid, wait_event, state, left(query, 160)), E'\\n    '), \
+        "SELECT coalesce(string_agg(format('pid=%s wait=%s/%s state=%s blocking=%s query=%s', \
+         pid, wait_event_type, wait_event, state, pg_blocking_pids(pid), left(query, 200)), E'\\n    '), \
          '(no lock-waiting sessions)') AS line \
          FROM pg_stat_activity \
-         WHERE wait_event_type = 'Lock' OR pid = $1",
+         WHERE wait_event_type = 'Lock' OR pid = $1 OR query LIKE '%FOR UPDATE%'",
     )
     .bind::<sql_types::Integer, _>(blocker_pid)
     .get_result::<LockActivityTextRow>(&mut conn)
@@ -282,7 +282,9 @@ async fn wait_for_lock_waiters(
     min_waiters: i64,
 ) -> bool {
     let pattern = format!("%\"{relation}\"%");
-    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    // TEMPORARY DIAGNOSTIC: shortened from 10s so the failure
+    // snapshot runs before either side's 10s timeout fires.
+    let deadline = std::time::Instant::now() + Duration::from_secs(3);
 
     loop {
         let Ok(mut conn) = pool.get().await else {
