@@ -15,18 +15,24 @@ use crate::{
         application::{
             dtos::ProductTypeListFilter,
             ports::{ProductTypeReadRepository, ProductTypeReadRepositoryError},
-            read_models::{ProductTypeAttributeLink, ProductTypeListItem, ProductTypeSnapshot},
+            read_models::{
+                AxisConfigSnapshot, AxisConfigVersionSummary, ProductTypeAttributeLink,
+                ProductTypeListItem, ProductTypeSnapshot,
+            },
         },
-        domain::ProductTypeId,
+        domain::{AxisConfigStatus, AxisConfigVersionId, AxisConfigVersionNo, ProductTypeId},
         infrastructure::persistence::{
             mapping::{
                 database_error_mapper::map_read_storage_error,
                 product_type_status::{product_type_status_from_db, product_type_status_to_db},
             },
-            models::ProductTypeRow,
+            models::{AxisConfigVersionRow, ProductTypeRow},
         },
     },
-    schema::{product_type_attributes, product_types},
+    schema::{
+        product_type_attributes, product_type_axis_config_version_axes,
+        product_type_axis_config_versions, product_types,
+    },
     shared::{database::DbPool, kernel::AttributeId, pagination::PaginatedResult},
 };
 
@@ -118,6 +124,108 @@ impl PostgresProductTypeReadRepository {
             attributes_count,
             created_at: row.created_at,
             updated_at: row.updated_at,
+        })
+    }
+
+    async fn load_axis_counts(
+        conn: &mut AsyncPgConnection,
+        version_ids: &[Uuid],
+    ) -> Result<HashMap<Uuid, i64>, ProductTypeReadRepositoryError> {
+        if version_ids.is_empty() {
+            return Ok(HashMap::new());
+        }
+
+        let rows = sql_query(
+            r"
+            SELECT
+                axis_config_version_id,
+                COUNT(attribute_id) AS total_count
+            FROM product_type_axis_config_version_axes
+            WHERE axis_config_version_id = ANY($1)
+            GROUP BY axis_config_version_id
+            ",
+        )
+        .bind::<Array<SqlUuid>, _>(version_ids.to_vec())
+        .load::<AxisConfigAxisCountsRow>(conn)
+        .await
+        .map_err(map_read_storage_error)?;
+
+        Ok(rows
+            .into_iter()
+            .map(|row| (row.axis_config_version_id, row.total_count))
+            .collect())
+    }
+
+    async fn load_axis_ids(
+        conn: &mut AsyncPgConnection,
+        version_id: AxisConfigVersionId,
+    ) -> Result<Vec<AttributeId>, ProductTypeReadRepositoryError> {
+        let rows = product_type_axis_config_version_axes::table
+            .filter(
+                product_type_axis_config_version_axes::axis_config_version_id
+                    .eq(version_id.value()),
+            )
+            .order(product_type_axis_config_version_axes::sort_order.asc())
+            .select(product_type_axis_config_version_axes::attribute_id)
+            .load::<Uuid>(conn)
+            .await
+            .map_err(map_read_storage_error)?;
+
+        Ok(rows.into_iter().map(AttributeId::from_uuid).collect())
+    }
+
+    fn map_axis_snapshot(
+        row: AxisConfigVersionRow,
+        attribute_ids: Vec<AttributeId>,
+    ) -> Result<AxisConfigSnapshot, ProductTypeReadRepositoryError> {
+        let version_no = AxisConfigVersionNo::new(row.version_no).map_err(|error| {
+            ProductTypeReadRepositoryError::InvalidStoredData(error.to_string())
+        })?;
+        let status = AxisConfigStatus::parse(&row.status).ok_or_else(|| {
+            ProductTypeReadRepositoryError::InvalidStoredData(format!(
+                "unknown axis config version status '{}'",
+                row.status
+            ))
+        })?;
+
+        Ok(AxisConfigSnapshot {
+            version_id: AxisConfigVersionId::from_uuid(row.id),
+            product_type_id: ProductTypeId::from_uuid(row.product_type_id),
+            version_no,
+            status,
+            attribute_ids,
+            created_at: row.created_at,
+            sealed_at: row.sealed_at,
+        })
+    }
+
+    fn map_axis_summary(
+        row: AxisConfigVersionRow,
+        axis_count: i64,
+    ) -> Result<AxisConfigVersionSummary, ProductTypeReadRepositoryError> {
+        let version_no = AxisConfigVersionNo::new(row.version_no).map_err(|error| {
+            ProductTypeReadRepositoryError::InvalidStoredData(error.to_string())
+        })?;
+        let status = AxisConfigStatus::parse(&row.status).ok_or_else(|| {
+            ProductTypeReadRepositoryError::InvalidStoredData(format!(
+                "unknown axis config version status '{}'",
+                row.status
+            ))
+        })?;
+        let axis_count = usize::try_from(axis_count).map_err(|_| {
+            ProductTypeReadRepositoryError::InvalidStoredData(
+                "Invalid axis config axis count".to_owned(),
+            )
+        })?;
+
+        Ok(AxisConfigVersionSummary {
+            version_id: AxisConfigVersionId::from_uuid(row.id),
+            product_type_id: ProductTypeId::from_uuid(row.product_type_id),
+            version_no,
+            status,
+            axis_count,
+            created_at: row.created_at,
+            sealed_at: row.sealed_at,
         })
     }
 
@@ -241,12 +349,152 @@ impl ProductTypeReadRepository for PostgresProductTypeReadRepository {
 
         result.map_err(map_read_transaction_error)
     }
+
+    async fn find_axis_config_version(
+        &self,
+        product_type_id: ProductTypeId,
+        version_id: AxisConfigVersionId,
+    ) -> Result<Option<AxisConfigSnapshot>, ProductTypeReadRepositoryError> {
+        let mut connection = self.pool.get().await.map_err(map_read_storage_error)?;
+
+        let result = connection
+            .build_transaction()
+            .repeatable_read()
+            .read_only()
+            .run::<_, ReadTransactionError, _>(async |conn| {
+                let row = product_type_axis_config_versions::table
+                    .find(version_id.value())
+                    .select(AxisConfigVersionRow::as_select())
+                    .first::<AxisConfigVersionRow>(conn)
+                    .await
+                    .optional()?;
+
+                let Some(row) = row else {
+                    return Ok(None);
+                };
+
+                // A version of another product type is not
+                // visible through this product type.
+                if row.product_type_id != product_type_id.value() {
+                    return Ok(None);
+                }
+
+                let attribute_ids = Self::load_axis_ids(conn, version_id).await?;
+
+                Ok(Some(Self::map_axis_snapshot(row, attribute_ids)?))
+            })
+            .await;
+
+        result.map_err(map_read_transaction_error)
+    }
+
+    async fn find_current_axis_config(
+        &self,
+        product_type_id: ProductTypeId,
+    ) -> Result<Option<AxisConfigSnapshot>, ProductTypeReadRepositoryError> {
+        let mut connection = self.pool.get().await.map_err(map_read_storage_error)?;
+
+        let result = connection
+            .build_transaction()
+            .repeatable_read()
+            .read_only()
+            .run::<_, ReadTransactionError, _>(async |conn| {
+                let current_version_id = product_types::table
+                    .find(product_type_id.value())
+                    .select(product_types::current_axis_config_version_id)
+                    .first::<Option<Uuid>>(conn)
+                    .await
+                    .optional()?;
+
+                let Some(Some(current_version_id)) = current_version_id else {
+                    return Ok(None);
+                };
+
+                let version_id = AxisConfigVersionId::from_uuid(current_version_id);
+                let row = product_type_axis_config_versions::table
+                    .find(current_version_id)
+                    .select(AxisConfigVersionRow::as_select())
+                    .first::<AxisConfigVersionRow>(conn)
+                    .await
+                    .optional()?;
+
+                let Some(row) = row else {
+                    return Ok(None);
+                };
+
+                let attribute_ids = Self::load_axis_ids(conn, version_id).await?;
+
+                Ok(Some(Self::map_axis_snapshot(row, attribute_ids)?))
+            })
+            .await;
+
+        result.map_err(map_read_transaction_error)
+    }
+
+    async fn list_axis_config_versions(
+        &self,
+        product_type_id: ProductTypeId,
+    ) -> Result<Option<Vec<AxisConfigVersionSummary>>, ProductTypeReadRepositoryError> {
+        let mut connection = self.pool.get().await.map_err(map_read_storage_error)?;
+
+        let result = connection
+            .build_transaction()
+            .repeatable_read()
+            .read_only()
+            .run::<_, ReadTransactionError, _>(async |conn| {
+                let exists = diesel::select(diesel::dsl::exists(
+                    product_types::table.find(product_type_id.value()),
+                ))
+                .get_result::<bool>(conn)
+                .await?;
+
+                if !exists {
+                    return Ok(None);
+                }
+
+                let rows = product_type_axis_config_versions::table
+                    .filter(
+                        product_type_axis_config_versions::product_type_id
+                            .eq(product_type_id.value()),
+                    )
+                    .order(product_type_axis_config_versions::version_no.asc())
+                    .select(AxisConfigVersionRow::as_select())
+                    .load::<AxisConfigVersionRow>(conn)
+                    .await?;
+
+                let version_ids: Vec<Uuid> = rows.iter().map(|row| row.id).collect();
+
+                let counts = Self::load_axis_counts(conn, &version_ids).await?;
+
+                let summaries = rows
+                    .into_iter()
+                    .map(|row| {
+                        let axis_count = counts.get(&row.id).copied().unwrap_or_default();
+                        Self::map_axis_summary(row, axis_count)
+                    })
+                    .collect::<Result<Vec<_>, _>>()?;
+
+                Ok(Some(summaries))
+            })
+            .await;
+
+        result.map_err(map_read_transaction_error)
+    }
 }
 
 #[derive(Debug, QueryableByName)]
 struct ProductTypeAttributeCountsRow {
     #[diesel(sql_type = SqlUuid)]
     product_type_id: Uuid,
+
+    #[diesel(sql_type = BigInt)]
+    total_count: i64,
+}
+
+#[derive(Debug, QueryableByName)]
+struct AxisConfigAxisCountsRow {
+    #[diesel(sql_type = SqlUuid)]
+    axis_config_version_id: Uuid,
 
     #[diesel(sql_type = BigInt)]
     total_count: i64,

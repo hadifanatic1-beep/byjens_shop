@@ -3,7 +3,8 @@ use chrono::{DateTime, Utc};
 use super::{
     error::ProductTypeError,
     value_objects::{
-        ProductTypeCode, ProductTypeId, ProductTypeStatus, ProductTypeTitleEn, ProductTypeTitleFa,
+        AxisConfigVersionId, ProductTypeCode, ProductTypeId, ProductTypeStatus, ProductTypeTitleEn,
+        ProductTypeTitleFa,
     },
 };
 
@@ -17,6 +18,10 @@ pub struct ProductType {
     title_en: ProductTypeTitleEn,
     description: Option<String>,
     status: ProductTypeStatus,
+    /// The sealed axis configuration version new products bind to.
+    /// `None` until the first version is sealed. Creating a draft
+    /// never moves this pointer; sealing does, atomically.
+    current_axis_config_version_id: Option<AxisConfigVersionId>,
     created_at: DateTime<Utc>,
     updated_at: DateTime<Utc>,
 }
@@ -39,6 +44,7 @@ impl ProductType {
             title_en,
             description,
             status: ProductTypeStatus::Draft,
+            current_axis_config_version_id: None,
             created_at: now,
             updated_at: now,
         })
@@ -52,6 +58,7 @@ impl ProductType {
         title_en: ProductTypeTitleEn,
         description: Option<String>,
         status: ProductTypeStatus,
+        current_axis_config_version_id: Option<AxisConfigVersionId>,
         created_at: DateTime<Utc>,
         updated_at: DateTime<Utc>,
     ) -> Result<Self, ProductTypeError> {
@@ -68,6 +75,7 @@ impl ProductType {
             title_en,
             description,
             status,
+            current_axis_config_version_id,
             created_at,
             updated_at,
         })
@@ -133,6 +141,30 @@ impl ProductType {
         self.validate_update_time(now)?;
 
         self.status = ProductTypeStatus::Archived;
+        self.updated_at = now;
+
+        Ok(())
+    }
+
+    // --------------------------------------------------
+    // Axis configuration
+    // --------------------------------------------------
+
+    /// Points this product type at a newly sealed axis
+    /// configuration version. The caller must have sealed the
+    /// version (owned by this product type) in the same
+    /// transaction; ownership and sealed-ness are revalidated
+    /// there under row locks. Draft creation never calls this, so
+    /// the current version only moves on seal-and-publish.
+    pub fn publish_axis_config_version(
+        &mut self,
+        version_id: AxisConfigVersionId,
+        now: DateTime<Utc>,
+    ) -> Result<(), ProductTypeError> {
+        self.ensure_not_archived()?;
+        self.validate_update_time(now)?;
+
+        self.current_axis_config_version_id = Some(version_id);
         self.updated_at = now;
 
         Ok(())
@@ -221,6 +253,10 @@ impl ProductType {
 
     pub fn status(&self) -> ProductTypeStatus {
         self.status
+    }
+
+    pub fn current_axis_config_version_id(&self) -> Option<AxisConfigVersionId> {
+        self.current_axis_config_version_id
     }
 
     pub fn created_at(&self) -> DateTime<Utc> {

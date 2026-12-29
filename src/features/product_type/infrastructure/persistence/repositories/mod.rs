@@ -1,5 +1,7 @@
+mod postgres_axis_config_repository;
 mod postgres_product_type_read_repository;
 mod postgres_product_type_repository;
 
+pub use postgres_axis_config_repository::PostgresAxisConfigRepository;
 pub use postgres_product_type_read_repository::PostgresProductTypeReadRepository;
 pub use postgres_product_type_repository::PostgresProductTypeRepository;

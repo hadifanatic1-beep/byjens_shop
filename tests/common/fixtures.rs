@@ -490,18 +490,81 @@ impl<'a> ProductTypeFixtures<'a> {
     pub async fn cleanup(self) -> TestResult<()> {
         let mut connection = self.pool.get().await?;
 
-        for product_type_id in &self.created_ids {
-            sql_query("DELETE FROM product_type_attributes WHERE product_type_id = $1")
+        // Sealed axis configuration history is immutable by
+        // design (triggers reject deletes), so test cleanup
+        // disables those triggers for the duration of the deletes
+        // and always re-enables them afterwards. The current
+        // pointer is cleared first because its FK restricts
+        // deleting the referenced version; axis rows go before
+        // versions, and versions before links, following the
+        // RESTRICT foreign keys.
+        sql_query(
+            "ALTER TABLE product_type_axis_config_versions \
+             DISABLE TRIGGER trg_product_type_axis_config_versions_immutable",
+        )
+        .execute(&mut connection)
+        .await?;
+        sql_query(
+            "ALTER TABLE product_type_axis_config_version_axes \
+             DISABLE TRIGGER trg_product_type_axis_config_version_axes_immutable_if_sealed",
+        )
+        .execute(&mut connection)
+        .await?;
+
+        let cleanup_result: TestResult<()> = async {
+            for product_type_id in &self.created_ids {
+                sql_query(
+                    "UPDATE product_types \
+                     SET current_axis_config_version_id = NULL WHERE id = $1",
+                )
                 .bind::<sql_types::Uuid, _>(product_type_id.value())
                 .execute(&mut connection)
                 .await?;
 
-            sql_query("DELETE FROM product_types WHERE id = $1")
+                sql_query(
+                    "DELETE FROM product_type_axis_config_version_axes \
+                     WHERE product_type_id = $1",
+                )
                 .bind::<sql_types::Uuid, _>(product_type_id.value())
                 .execute(&mut connection)
                 .await?;
+
+                sql_query(
+                    "DELETE FROM product_type_axis_config_versions \
+                     WHERE product_type_id = $1",
+                )
+                .bind::<sql_types::Uuid, _>(product_type_id.value())
+                .execute(&mut connection)
+                .await?;
+
+                sql_query("DELETE FROM product_type_attributes WHERE product_type_id = $1")
+                    .bind::<sql_types::Uuid, _>(product_type_id.value())
+                    .execute(&mut connection)
+                    .await?;
+
+                sql_query("DELETE FROM product_types WHERE id = $1")
+                    .bind::<sql_types::Uuid, _>(product_type_id.value())
+                    .execute(&mut connection)
+                    .await?;
+            }
+
+            Ok(())
         }
+        .await;
 
-        Ok(())
+        sql_query(
+            "ALTER TABLE product_type_axis_config_versions \
+             ENABLE TRIGGER trg_product_type_axis_config_versions_immutable",
+        )
+        .execute(&mut connection)
+        .await?;
+        sql_query(
+            "ALTER TABLE product_type_axis_config_version_axes \
+             ENABLE TRIGGER trg_product_type_axis_config_version_axes_immutable_if_sealed",
+        )
+        .execute(&mut connection)
+        .await?;
+
+        cleanup_result
     }
 }

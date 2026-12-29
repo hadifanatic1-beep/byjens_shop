@@ -48,6 +48,12 @@ pub enum ProductTypeRepositoryError {
     #[error("Only select attributes can be variant axes")]
     VariantAxisRequiresSelectAttribute,
 
+    /// The link is referenced by an axis configuration version
+    /// (draft or sealed). Axis history is permanent, so such a
+    /// link can never be detached.
+    #[error("Attribute is referenced by an axis configuration version and cannot be detached")]
+    AttributeReferencedByAxisConfig,
+
     #[error(transparent)]
     Domain(#[from] ProductTypeError),
 

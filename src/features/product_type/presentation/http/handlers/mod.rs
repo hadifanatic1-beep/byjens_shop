@@ -1,11 +1,18 @@
 pub mod activate_product_type;
+pub mod add_axis_to_axis_config;
 pub mod archive_product_type;
 pub mod attach_attribute_to_product_type;
+pub mod create_axis_config_draft;
 pub mod create_product_type;
 pub mod detach_attribute_from_product_type;
 mod error_mapping;
+pub mod get_axis_config_version;
+pub mod get_current_axis_config_version;
 pub mod get_product_type_by_code;
 pub mod get_product_type_by_id;
+pub mod list_axis_config_versions;
 pub mod list_product_type_attributes;
 pub mod list_product_types;
+pub mod remove_axis_from_axis_config;
+pub mod seal_axis_config_version;
 pub mod update_product_type_details;
