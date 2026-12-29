@@ -875,22 +875,7 @@ async fn axis_config_lifecycle_over_http() {
     assert_eq!(body["body"]["items"][0]["axis_count"], 1);
 
     // The referenced link is historical now: detach is rejected
-    // with a meaningful API error. Repository-level split check
-    // first (diagnostic): the same call must already produce the
-    // mapped error variant before HTTP is involved.
-    let repo_detach = product_type_repository
-        .detach_attribute(product_type.id(), attribute.id())
-        .await;
-    assert!(
-        matches!(
-            repo_detach,
-            Err(
-                byjens_shop::features::product_type::application::ports::ProductTypeRepositoryError::AttributeReferencedByAxisConfig
-            )
-        ),
-        "repo-level detach must map the FK violation, got: {repo_detach:?}"
-    );
-
+    // with a meaningful API error.
     let (status, body) = send(
         &app,
         "DELETE",
