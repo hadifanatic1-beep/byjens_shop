@@ -24,6 +24,8 @@ use uuid::Uuid;
 
 use common::database::test_database_url;
 
+const MIGRATIONS: diesel_migrations::EmbeddedMigrations = embed_migrations!("migrations");
+
 const PHASE_B_MIGRATION_DIR: &str = "2026-12-29-120000_create_product_type_axis_config_versions";
 
 #[derive(Debug, QueryableByName)]
@@ -197,7 +199,7 @@ fn migration_file(name: &str) -> String {
 fn scratch_database_without_phase_b() -> (String, PgConnection) {
     let (name, mut conn) = create_scratch_database();
 
-    conn.run_pending_migrations(embed_migrations!("migrations"))
+    conn.run_pending_migrations(MIGRATIONS)
         .expect("all migrations apply to the empty scratch database");
 
     run_sql_file_in_transaction(&mut conn, &migration_file("down.sql"))
