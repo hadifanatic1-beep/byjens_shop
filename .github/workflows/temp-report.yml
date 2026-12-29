@@ -35,6 +35,8 @@ jobs:
       TEST_DATABASE_URL: postgres://byjens_shop:ci-test-password@localhost:5432/byjens_shop_test
     steps:
       - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.head_ref }}
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
@@ -49,7 +51,7 @@ jobs:
             git config user.email "temp-fmt-bot@users.noreply.github.com"
             git add -A
             git commit -m "style: apply cargo fmt (temporary)"
-            git push
+            git push origin "HEAD:${{ github.head_ref }}"
             echo "fmt fixes pushed"
           fi
       - name: Install libpq and Diesel CLI
