@@ -6,10 +6,10 @@ use thiserror::Error;
 use crate::{
     features::product::{
         application::{
-            ProductDetails,
+            ProductDetails, attach_enriched_variants_degraded,
             ports::{
-                AttributeCatalog, AttributeCatalogError, ProductRepository, ProductRepositoryError,
-                ProductTypeCatalog, ProductTypeCatalogError,
+                AttributeCatalog, ProductRepository, ProductRepositoryError, ProductTypeCatalog,
+                ProductTypeCatalogError, ProductVariantRepository,
             },
             use_cases::attribute_value_validation::{
                 ProductAttributeValueValidationError, build_product_attribute_value,
@@ -22,6 +22,7 @@ use crate::{
 
 pub struct SetProductAttributeValue {
     repository: Arc<dyn ProductRepository>,
+    variant_repository: Arc<dyn ProductVariantRepository>,
     attribute_catalog: Arc<dyn AttributeCatalog>,
     product_type_catalog: Arc<dyn ProductTypeCatalog>,
 }
@@ -29,11 +30,13 @@ pub struct SetProductAttributeValue {
 impl SetProductAttributeValue {
     pub fn new(
         repository: Arc<dyn ProductRepository>,
+        variant_repository: Arc<dyn ProductVariantRepository>,
         attribute_catalog: Arc<dyn AttributeCatalog>,
         product_type_catalog: Arc<dyn ProductTypeCatalog>,
     ) -> Self {
         Self {
             repository,
+            variant_repository,
             attribute_catalog,
             product_type_catalog,
         }
@@ -85,7 +88,13 @@ impl SetProductAttributeValue {
 
         product.set_attribute_value(value);
 
-        let updated = self
+        // `has_variants` comes back from the update transaction:
+        // it was read on the transaction's connection after the
+        // product row lock was taken (the lock variant
+        // creation/deletion serialize on), so it is authoritative
+        // at this commit's linearization point even if loading
+        // variants for the response then fails after commit.
+        let (updated, has_variants) = self
             .repository
             .update(product, &variant_axis_ids)
             .await
@@ -127,9 +136,18 @@ impl SetProductAttributeValue {
                 other => SetProductAttributeValueError::Unexpected(other),
             })?;
 
-        ProductDetails::from_product(updated, self.attribute_catalog.as_ref())
-            .await
-            .map_err(SetProductAttributeValueError::AttributeDetailsUnavailable)
+        // The write has committed; enriching the response is
+        // best-effort and must not fail a committed write.
+        let mut details =
+            ProductDetails::from_product_degraded(updated, self.attribute_catalog.as_ref()).await;
+        attach_enriched_variants_degraded(
+            &mut details,
+            self.variant_repository.as_ref(),
+            self.attribute_catalog.as_ref(),
+            has_variants,
+        )
+        .await;
+        Ok(details)
     }
 }
 
@@ -165,9 +183,6 @@ pub enum SetProductAttributeValueError {
 
     #[error("Unexpected error while setting product attribute value")]
     Unexpected(#[source] ProductRepositoryError),
-
-    #[error("Failed to load attribute details")]
-    AttributeDetailsUnavailable(#[source] AttributeCatalogError),
 }
 
 #[cfg(test)]
@@ -181,11 +196,12 @@ mod tests {
     use crate::features::product::{
         application::{
             MockAttributeCatalog, MockProductRepository, MockProductTypeCatalog,
-            ProductAttributeValueDetails,
+            MockProductVariantRepository, ProductAttributeValueDetails, ProductMode,
             ports::{
                 AttributeCatalogDetails, AttributeCatalogError, AttributeCatalogOptionDetails,
                 AttributeValueRejection, ProductRepositoryError, ProductTypeAttributeLink,
-                ProductTypeSnapshot, ProductTypeStatus, ValidatedAttributeValue,
+                ProductTypeSnapshot, ProductTypeStatus, ProductVariantRepositoryError,
+                ValidatedAttributeValue,
             },
         },
         domain::{Product, ProductAttributeValue},
@@ -227,6 +243,18 @@ mod tests {
                 }))
             });
         catalog
+    }
+
+    /// Variant repository stub for mutation tests: the use case
+    /// attaches variants to its response after committing, so
+    /// success paths load them once; error paths never load.
+    fn variant_repository_without_variants() -> MockProductVariantRepository {
+        let mut repository = MockProductVariantRepository::new();
+        repository
+            .expect_list_by_product()
+            .times(0..)
+            .returning(|_| Ok(Vec::new()));
+        repository
     }
 
     #[tokio::test]
@@ -280,11 +308,12 @@ mod tests {
             .returning(move |product, _axis_ids| {
                 assert_eq!(product.attribute_values().len(), 1);
                 assert_eq!(product.attribute_values()[0].option_id(), Some(option_id));
-                Ok(product)
+                Ok((product, false))
             });
 
         let use_case = SetProductAttributeValue::new(
             Arc::new(repository),
+            Arc::new(variant_repository_without_variants()),
             Arc::new(attribute_catalog),
             Arc::new(active_product_type_catalog(vec![attribute_id])),
         );
@@ -307,6 +336,152 @@ mod tests {
             panic!("expected the resolved value to be the selected option");
         };
         assert_eq!(option.code, "red");
+    }
+
+    #[tokio::test]
+    async fn should_succeed_with_degraded_details_when_catalog_enrichment_fails_after_commit() {
+        let product = product();
+        let product_id = product.id();
+        let committed_title_fa = product.title_fa().clone();
+
+        let attribute_id = AttributeId::new();
+        let option_id = AttributeOptionId::new();
+
+        let mut repository = MockProductRepository::new();
+        let mut attribute_catalog = MockAttributeCatalog::new();
+
+        repository
+            .expect_find_by_id()
+            .with(eq(product_id))
+            .times(1)
+            .returning(move |_| Ok(Some(product.clone())));
+
+        attribute_catalog
+            .expect_validate_attribute_value()
+            .with(eq(attribute_id), always())
+            .times(1)
+            .returning(move |_, _| Ok(ValidatedAttributeValue::OptionValue(option_id)));
+
+        // The write commits (update below), then the catalog
+        // fails while enriching the response. The mutation must
+        // still succeed — a 500 here would misreport a committed
+        // write as failed and invite a duplicate retry.
+        attribute_catalog
+            .expect_attribute_details()
+            .times(1)
+            .returning(|_| Err(AttributeCatalogError::Storage("catalog unavailable".into())));
+
+        repository
+            .expect_update()
+            .times(1)
+            .returning(move |product, _axis_ids| {
+                assert_eq!(product.attribute_values().len(), 1);
+                Ok((product, false))
+            });
+
+        let use_case = SetProductAttributeValue::new(
+            Arc::new(repository),
+            Arc::new(variant_repository_without_variants()),
+            Arc::new(attribute_catalog),
+            Arc::new(active_product_type_catalog(vec![attribute_id])),
+        );
+
+        let result = use_case
+            .execute(SetProductAttributeValueCommand {
+                product_id,
+                attribute_id,
+                option_id: Some(option_id),
+                value: None,
+            })
+            .await;
+
+        let details = result.expect("committed write must not fail on enrichment");
+        assert_eq!(details.id, product_id);
+        assert_eq!(details.title_fa, committed_title_fa);
+        assert_eq!(details.mode, ProductMode::Simple);
+        assert!(
+            details.attributes.is_empty(),
+            "nested display details are omitted in the degraded response"
+        );
+    }
+
+    #[tokio::test]
+    async fn should_report_variable_mode_when_variant_load_fails_after_commit() {
+        // The product is Variable (existence reported by the
+        // update transaction under the product row lock).
+        // Catalog enrichment AND the variant load both
+        // fail after commit: the write must still succeed with
+        // degraded nested data, and mode must stay Variable —
+        // never falsely Simple from the empty embedded list.
+        let product = product();
+        let product_id = product.id();
+        let committed_title_fa = product.title_fa().clone();
+
+        let attribute_id = AttributeId::new();
+        let option_id = AttributeOptionId::new();
+
+        let mut repository = MockProductRepository::new();
+        let mut attribute_catalog = MockAttributeCatalog::new();
+
+        repository
+            .expect_find_by_id()
+            .with(eq(product_id))
+            .times(1)
+            .returning(move |_| Ok(Some(product.clone())));
+
+        attribute_catalog
+            .expect_validate_attribute_value()
+            .with(eq(attribute_id), always())
+            .times(1)
+            .returning(move |_, _| Ok(ValidatedAttributeValue::OptionValue(option_id)));
+
+        attribute_catalog
+            .expect_attribute_details()
+            .times(1)
+            .returning(|_| Err(AttributeCatalogError::Storage("catalog unavailable".into())));
+
+        repository
+            .expect_update()
+            .times(1)
+            .returning(move |product, _axis_ids| {
+                assert_eq!(product.attribute_values().len(), 1);
+                assert_eq!(product.attribute_values()[0].option_id(), Some(option_id));
+                Ok((product, true))
+            });
+
+        let mut variant_repository = MockProductVariantRepository::new();
+        variant_repository
+            .expect_list_by_product()
+            .with(eq(product_id))
+            .times(1)
+            .returning(|_| {
+                Err(ProductVariantRepositoryError::Storage(
+                    "variant load failed".into(),
+                ))
+            });
+
+        let use_case = SetProductAttributeValue::new(
+            Arc::new(repository),
+            Arc::new(variant_repository),
+            Arc::new(attribute_catalog),
+            Arc::new(active_product_type_catalog(vec![attribute_id])),
+        );
+
+        let result = use_case
+            .execute(SetProductAttributeValueCommand {
+                product_id,
+                attribute_id,
+                option_id: Some(option_id),
+                value: None,
+            })
+            .await;
+
+        let details = result.expect("committed write must not fail on enrichment");
+        assert_eq!(details.id, product_id);
+        assert_eq!(details.title_fa, committed_title_fa);
+        assert_eq!(details.mode, ProductMode::Variable);
+        assert!(details.attributes.is_empty());
+        assert!(details.variants.is_empty());
     }
 
     #[tokio::test]
@@ -344,11 +519,12 @@ mod tests {
             .returning(move |product, _axis_ids| {
                 assert_eq!(product.attribute_values().len(), 1);
                 assert_eq!(product.attribute_values()[0].option_id(), Some(option_id));
-                Ok(product)
+                Ok((product, false))
             });
 
         let use_case = SetProductAttributeValue::new(
             Arc::new(repository),
+            Arc::new(variant_repository_without_variants()),
             Arc::new(attribute_catalog),
             Arc::new(active_product_type_catalog(vec![attribute_id])),
         );
@@ -377,6 +553,7 @@ mod tests {
 
         let use_case = SetProductAttributeValue::new(
             Arc::new(repository),
+            Arc::new(variant_repository_without_variants()),
             Arc::new(attribute_catalog),
             Arc::new(MockProductTypeCatalog::new()),
         );
@@ -419,6 +596,7 @@ mod tests {
 
         let use_case = SetProductAttributeValue::new(
             Arc::new(repository),
+            Arc::new(variant_repository_without_variants()),
             Arc::new(attribute_catalog),
             Arc::new(active_product_type_catalog(vec![linked_attribute_id])),
         );
@@ -466,6 +644,7 @@ mod tests {
 
         let use_case = SetProductAttributeValue::new(
             Arc::new(repository),
+            Arc::new(variant_repository_without_variants()),
             Arc::new(attribute_catalog),
             Arc::new(active_product_type_catalog(vec![attribute_id])),
         );
@@ -514,6 +693,7 @@ mod tests {
 
         let use_case = SetProductAttributeValue::new(
             Arc::new(repository),
+            Arc::new(variant_repository_without_variants()),
             Arc::new(attribute_catalog),
             Arc::new(active_product_type_catalog(vec![attribute_id])),
         );
@@ -563,6 +743,7 @@ mod tests {
 
         let use_case = SetProductAttributeValue::new(
             Arc::new(repository),
+            Arc::new(variant_repository_without_variants()),
             Arc::new(attribute_catalog),
             Arc::new(active_product_type_catalog(vec![attribute_id])),
         );
@@ -612,11 +793,12 @@ mod tests {
             .times(1)
             .returning(|product, _axis_ids| {
                 assert_eq!(product.attribute_values()[0].value(), Some("true"));
-                Ok(product)
+                Ok((product, false))
             });
 
         let use_case = SetProductAttributeValue::new(
             Arc::new(repository),
+            Arc::new(variant_repository_without_variants()),
             Arc::new(attribute_catalog),
             Arc::new(active_product_type_catalog(vec![attribute_id])),
         );
@@ -659,6 +841,7 @@ mod tests {
 
         let use_case = SetProductAttributeValue::new(
             Arc::new(repository),
+            Arc::new(variant_repository_without_variants()),
             Arc::new(attribute_catalog),
             Arc::new(active_product_type_catalog(vec![attribute_id])),
         );

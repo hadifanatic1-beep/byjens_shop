@@ -23,8 +23,12 @@ pub struct ProductResponse {
     pub stock_quantity: i64,
     pub images: Vec<ProductImageResponse>,
     pub attributes: Vec<ProductAttributeResponse>,
-    /// Derived from the embedded variants: "simple" when the
-    /// product has none, "variable" otherwise.
+    /// Authoritative mode carried by the application DTO:
+    /// "simple" when the product has no variants, "variable"
+    /// otherwise. In a degraded mutation response `variants`
+    /// may be empty while mode is still "variable" (the
+    /// embedded list failed to load after commit); mode is the
+    /// truthful field, the embedded list is best-effort there.
     pub mode: String,
     pub variants: Vec<ProductVariantResponse>,
     pub created_at: DateTime<Utc>,
@@ -54,11 +58,7 @@ impl From<ProductDetails> for ProductResponse {
                 .iter()
                 .map(ProductAttributeResponse::from)
                 .collect(),
-            mode: if product.variants.is_empty() {
-                "simple".to_owned()
-            } else {
-                "variable".to_owned()
-            },
+            mode: product.mode.as_str().to_owned(),
             variants: product
                 .variants
                 .into_iter()

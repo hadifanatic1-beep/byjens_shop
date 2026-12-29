@@ -2,7 +2,11 @@ use std::net::SocketAddr;
 
 use anyhow::{Context, Result};
 
-use crate::shared::database::DEFAULT_POOL_MAX_SIZE;
+use crate::shared::database::{
+    DEFAULT_IDLE_IN_TRANSACTION_TIMEOUT_SECS, DEFAULT_LOCK_TIMEOUT_SECS,
+    DEFAULT_POOL_CREATE_TIMEOUT_SECS, DEFAULT_POOL_MAX_SIZE, DEFAULT_POOL_RECYCLE_TIMEOUT_SECS,
+    DEFAULT_POOL_WAIT_TIMEOUT_SECS, DEFAULT_STATEMENT_TIMEOUT_SECS,
+};
 
 /// Runtime environment, selected with `APP_ENV`. Unset means
 /// production: authentication fails closed unless the operator has
@@ -39,6 +43,25 @@ pub struct Config {
     /// without an admin API key. Never honored in production.
     pub allow_unauthenticated_writes: bool,
     pub db_pool_max_size: usize,
+    /// PostgreSQL `statement_timeout` for pooled connections, in
+    /// seconds (`DB_STATEMENT_TIMEOUT_SECS`); `0` disables it.
+    pub db_statement_timeout_secs: u64,
+    /// PostgreSQL `lock_timeout` for pooled connections, in
+    /// seconds (`DB_LOCK_TIMEOUT_SECS`); `0` disables it.
+    pub db_lock_timeout_secs: u64,
+    /// PostgreSQL `idle_in_transaction_session_timeout` for
+    /// pooled connections, in seconds
+    /// (`DB_IDLE_IN_TRANSACTION_TIMEOUT_SECS`); `0` disables it.
+    pub db_idle_in_transaction_timeout_secs: u64,
+    /// Deadpool checkout wait timeout, in seconds
+    /// (`DB_POOL_WAIT_TIMEOUT_SECS`); `0` waits without a bound.
+    pub db_pool_wait_timeout_secs: u64,
+    /// Deadpool connection-create timeout, in seconds
+    /// (`DB_POOL_CREATE_TIMEOUT_SECS`); `0` waits without a bound.
+    pub db_pool_create_timeout_secs: u64,
+    /// Deadpool recycle timeout, in seconds
+    /// (`DB_POOL_RECYCLE_TIMEOUT_SECS`); `0` waits without a bound.
+    pub db_pool_recycle_timeout_secs: u64,
     pub request_timeout_secs: u64,
     pub cors_allowed_origins: Vec<String>,
 }
@@ -66,6 +89,23 @@ impl Config {
         )?;
 
         let db_pool_max_size = parse_env_or("DB_POOL_MAX_SIZE", DEFAULT_POOL_MAX_SIZE)?;
+        let db_statement_timeout_secs =
+            parse_env_or("DB_STATEMENT_TIMEOUT_SECS", DEFAULT_STATEMENT_TIMEOUT_SECS)?;
+        let db_lock_timeout_secs = parse_env_or("DB_LOCK_TIMEOUT_SECS", DEFAULT_LOCK_TIMEOUT_SECS)?;
+        let db_idle_in_transaction_timeout_secs = parse_env_or(
+            "DB_IDLE_IN_TRANSACTION_TIMEOUT_SECS",
+            DEFAULT_IDLE_IN_TRANSACTION_TIMEOUT_SECS,
+        )?;
+        let db_pool_wait_timeout_secs =
+            parse_env_or("DB_POOL_WAIT_TIMEOUT_SECS", DEFAULT_POOL_WAIT_TIMEOUT_SECS)?;
+        let db_pool_create_timeout_secs = parse_env_or(
+            "DB_POOL_CREATE_TIMEOUT_SECS",
+            DEFAULT_POOL_CREATE_TIMEOUT_SECS,
+        )?;
+        let db_pool_recycle_timeout_secs = parse_env_or(
+            "DB_POOL_RECYCLE_TIMEOUT_SECS",
+            DEFAULT_POOL_RECYCLE_TIMEOUT_SECS,
+        )?;
         let request_timeout_secs = parse_env_or("REQUEST_TIMEOUT_SECS", 30u64)?;
 
         let cors_allowed_origins = std::env::var("CORS_ALLOWED_ORIGINS")
@@ -83,6 +123,12 @@ impl Config {
             admin_api_key,
             allow_unauthenticated_writes,
             db_pool_max_size,
+            db_statement_timeout_secs,
+            db_lock_timeout_secs,
+            db_idle_in_transaction_timeout_secs,
+            db_pool_wait_timeout_secs,
+            db_pool_create_timeout_secs,
+            db_pool_recycle_timeout_secs,
             request_timeout_secs,
             cors_allowed_origins,
         })

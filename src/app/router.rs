@@ -4,7 +4,7 @@ use axum::{
     Json, Router,
     extract::{DefaultBodyLimit, Request, State},
     http::{
-        HeaderValue, Method, StatusCode,
+        HeaderName, HeaderValue, Method, StatusCode,
         header::{AUTHORIZATION, CONTENT_TYPE},
     },
     middleware::{self, Next},
@@ -72,7 +72,15 @@ pub fn app_router(state: AppState) -> Router {
                         Method::DELETE,
                         Method::OPTIONS,
                     ])
-                    .allow_headers([AUTHORIZATION, CONTENT_TYPE]),
+                    .allow_headers([
+                        AUTHORIZATION,
+                        CONTENT_TYPE,
+                        // Accepted by the auth middleware as an
+                        // alternative to `Authorization: Bearer …`;
+                        // browsers must be allowed to send it in
+                        // cross-origin preflight requests.
+                        HeaderName::from_static("x-api-key"),
+                    ]),
             );
         }
     }
@@ -216,6 +224,13 @@ mod tests {
     };
 
     fn test_state(admin_api_key: Option<String>) -> AppState {
+        test_state_with_cors(admin_api_key, Vec::new())
+    }
+
+    fn test_state_with_cors(
+        admin_api_key: Option<String>,
+        cors_allowed_origins: Vec<String>,
+    ) -> AppState {
         // The read repository is never called by these tests (they only
         // exercise `/health` and the auth short-circuit, which runs before
         // any handler). A pool over an unreachable URL is therefore enough
@@ -248,7 +263,7 @@ mod tests {
                 admin_api_key,
                 db_pool: None,
                 request_timeout_secs: 30,
-                cors_allowed_origins: Vec::new(),
+                cors_allowed_origins,
             },
         )
     }
@@ -356,5 +371,77 @@ mod tests {
             .unwrap();
 
         assert_ne!(response.status(), StatusCode::UNAUTHORIZED);
+    }
+
+    #[tokio::test]
+    async fn cors_preflight_permits_x_api_key_header() {
+        // Browsers send a preflight before a cross-origin request
+        // carrying a non-simple header. The auth middleware accepts
+        // `x-api-key`, so the CORS layer must allow it too —
+        // otherwise browser clients using that header are blocked
+        // before the request ever reaches auth.
+        let app = app_router(test_state_with_cors(
+            Some("secret-key".to_owned()),
+            vec!["https://shop.example".to_owned()],
+        ));
+
+        let response = app
+            .oneshot(
+                Request::options("/products")
+                    .header("origin", "https://shop.example")
+                    .header("access-control-request-method", "POST")
+                    .header("access-control-request-headers", "x-api-key, content-type")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+
+        assert_eq!(response.status(), StatusCode::OK);
+
+        let allow_headers = response
+            .headers()
+            .get("access-control-allow-headers")
+            .expect("preflight advertises allowed headers")
+            .to_str()
+            .expect("allow-headers is visible ASCII");
+
+        let allow_headers = allow_headers.to_lowercase();
+        assert!(
+            allow_headers.contains("x-api-key"),
+            "x-api-key must be permitted by preflight, got: {allow_headers}"
+        );
+        assert!(
+            allow_headers.contains("authorization"),
+            "Bearer auth header must remain permitted, got: {allow_headers}"
+        );
+    }
+
+    #[tokio::test]
+    async fn cors_preflight_rejects_unconfigured_origin() {
+        let app = app_router(test_state_with_cors(
+            Some("secret-key".to_owned()),
+            vec!["https://shop.example".to_owned()],
+        ));
+
+        let response = app
+            .oneshot(
+                Request::options("/products")
+                    .header("origin", "https://evil.example")
+                    .header("access-control-request-method", "POST")
+                    .header("access-control-request-headers", "x-api-key")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+
+        assert!(
+            response
+                .headers()
+                .get("access-control-allow-origin")
+                .is_none(),
+            "unconfigured origins must not receive an allow-origin grant"
+        );
     }
 }

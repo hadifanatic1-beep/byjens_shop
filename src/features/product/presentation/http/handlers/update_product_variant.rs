@@ -24,8 +24,6 @@ pub async fn update_product_variant(
 
     let variant = state.update_product_variant.execute(command).await?;
 
-    let variant = super::variant_enrichment::enrich_variant(&state, variant).await?;
-
     let response = ApiResponse::new(ProductVariantResponse::from(variant))
         .with_message("Product variant updated successfully")
         .with_code("PRODUCT_VARIANT_UPDATED");

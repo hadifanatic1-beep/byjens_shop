@@ -4,9 +4,11 @@ pub mod use_cases;
 
 pub use dtos::{
     ProductAttributeDetails, ProductAttributeOptionDetails, ProductAttributeValueDetails,
-    ProductAttributeValueInput, ProductDetails, ProductImageInput, ProductListFilter,
+    ProductAttributeValueInput, ProductDetails, ProductImageInput, ProductListFilter, ProductMode,
     ProductVariantDetails, ProductVariantOptionDetails, VariantAttributeDetails,
-    VariantOptionDetails, enrich_product_variants,
+    VariantEnrichmentError, VariantOptionDetails, attach_enriched_variants,
+    attach_enriched_variants_degraded, attach_enriched_variants_to_products,
+    enrich_product_variants, enrich_product_variants_degraded,
 };
 pub use ports::{
     AttributeCatalog, AttributeCatalogError, AttributeValueCandidate, AttributeValueRejection,

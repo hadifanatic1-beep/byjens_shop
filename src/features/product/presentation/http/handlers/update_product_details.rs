@@ -23,8 +23,6 @@ pub async fn update_product_details(
 
     let product = state.update_product_details.execute(command).await?;
 
-    let product = super::variant_enrichment::attach_product_variants(&state, product).await?;
-
     let response = ApiResponse::new(ProductResponse::from(product))
         .with_message("Product details updated successfully")
         .with_code("PRODUCT_DETAILS_UPDATED");

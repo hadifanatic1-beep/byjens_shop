@@ -10,6 +10,10 @@ axum = "0.8.9"
 diesel = { version = "2.4.1", features = ["postgres", "uuid", "chrono"] }
 diesel-async = { version = "0.10.0", features = ["postgres", "deadpool"] }
 diesel_migrations = { version = "2", features = ["postgres"] }
+# Direct dependency (same version diesel-async already resolves):
+# the pool timeout policy needs `Runtime::Tokio1`, which
+# diesel-async's deadpool re-exports do not surface.
+deadpool = { version = "0.13", features = ["rt_tokio_1"] }
 
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = { version = "1.0.157", features = ["preserve_order"] }

@@ -22,10 +22,6 @@ pub struct ProductState {
     pub set_product_attribute_value: Arc<SetProductAttributeValue>,
     pub update_product_details: Arc<UpdateProductDetails>,
     pub update_product_variant: Arc<UpdateProductVariant>,
-    /// Exposed for presentation-layer enrichment of variant
-    /// responses (nested attribute/option details); use cases keep
-    /// their own clones.
-    pub attribute_catalog: Arc<dyn AttributeCatalog>,
 }
 
 impl ProductState {
@@ -53,37 +49,52 @@ impl ProductState {
             ))),
             get_product_by_id: Arc::new(GetProductById::new(
                 Arc::clone(&repository),
+                Arc::clone(&variant_repository),
                 Arc::clone(&attribute_catalog),
             )),
             get_product_by_slug: Arc::new(GetProductBySlug::new(
                 Arc::clone(&repository),
+                Arc::clone(&variant_repository),
                 Arc::clone(&attribute_catalog),
             )),
-            get_product_variant: Arc::new(GetProductVariant::new(Arc::clone(&variant_repository))),
-            list_product_variants: Arc::new(ListProductVariants::new(Arc::clone(
-                &variant_repository,
-            ))),
+            get_product_variant: Arc::new(GetProductVariant::new(
+                Arc::clone(&variant_repository),
+                Arc::clone(&attribute_catalog),
+            )),
+            list_product_variants: Arc::new(ListProductVariants::new(
+                Arc::clone(&variant_repository),
+                Arc::clone(&attribute_catalog),
+            )),
             list_products: Arc::new(ListProducts::new(
                 Arc::clone(&repository),
+                Arc::clone(&variant_repository),
                 Arc::clone(&attribute_catalog),
             )),
             remove_product_attribute_value: Arc::new(RemoveProductAttributeValue::new(
                 Arc::clone(&repository),
+                Arc::clone(&variant_repository),
                 Arc::clone(&attribute_catalog),
                 Arc::clone(&product_type_catalog),
             )),
             set_product_attribute_value: Arc::new(SetProductAttributeValue::new(
                 Arc::clone(&repository),
+                Arc::clone(&variant_repository),
                 Arc::clone(&attribute_catalog),
                 Arc::clone(&product_type_catalog),
             )),
             update_product_details: Arc::new(UpdateProductDetails::new(
-                repository,
+                Arc::clone(&repository),
+                Arc::clone(&variant_repository),
                 Arc::clone(&attribute_catalog),
-                product_type_catalog,
+                Arc::clone(&product_type_catalog),
             )),
-            update_product_variant: Arc::new(UpdateProductVariant::new(variant_repository)),
-            attribute_catalog,
+            update_product_variant: Arc::new(UpdateProductVariant::new(
+                variant_repository,
+                attribute_catalog,
+            )),
+            // `repository` and `product_type_catalog` are only
+            // cloned above; the owned handles are intentionally
+            // dropped here (each use case holds its own clone).
         }
     }
 }

@@ -99,11 +99,23 @@ pub trait ProductRepository: Send + Sync {
     /// revalidated (link membership, attribute/option lifecycle)
     /// under their row locks; unchanged historical values are
     /// rewritten as-is.
+    /// Applies the update inside a transaction that locks the
+    /// product type row, then the product row (the same order
+    /// variant creation takes). Returns the updated product
+    /// together with whether it has variants — computed inside
+    /// the transaction, on the transaction's connection, after
+    /// the product row lock is held. Variant creation and
+    /// deletion serialize on that same product row lock, so no
+    /// variant can appear or disappear between the check and
+    /// the commit: the flag is authoritative for `ProductMode`
+    /// at this update's serialization (linearization) point,
+    /// which is what mutation responses must report even when
+    /// post-commit variant enrichment then fails.
     async fn update(
         &self,
         product: Product,
         variant_axis_ids: &[AttributeId],
-    ) -> Result<Product, ProductRepositoryError>;
+    ) -> Result<(Product, bool), ProductRepositoryError>;
 
     async fn delete(&self, id: ProductId) -> Result<(), ProductRepositoryError>;
 
