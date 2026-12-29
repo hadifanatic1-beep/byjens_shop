@@ -247,6 +247,16 @@ struct LockActivityTextRow {
     line: String,
 }
 
+#[derive(diesel::QueryableByName)]
+struct DiagCountsRow {
+    #[diesel(sql_type = diesel::sql_types::BigInt)]
+    lock_waiters: i64,
+    #[diesel(sql_type = diesel::sql_types::BigInt)]
+    blocking: i64,
+    #[diesel(sql_type = diesel::sql_types::BigInt)]
+    by_relation: i64,
+}
+
 /// Temporary diagnostic: snapshot of lock-waiting sessions
 /// (and the blocker's own session) for panic messages.
 async fn lock_activity_snapshot(
@@ -266,9 +276,26 @@ async fn lock_activity_snapshot(
     .bind::<sql_types::Integer, _>(blocker_pid)
     .get_result::<LockActivityTextRow>(&mut conn)
     .await;
+    let counts = sql_query(
+        "SELECT \
+         (SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock') AS lock_waiters, \
+         (SELECT count(*) FROM pg_stat_activity WHERE $1 = ANY (pg_blocking_pids(pid))) AS blocking, \
+         (SELECT count(*) FROM pg_stat_activity WHERE query LIKE $2) AS by_relation",
+    )
+    .bind::<sql_types::Integer, _>(blocker_pid)
+    .bind::<sql_types::Text, _>("%\"products\"%")
+    .get_result::<DiagCountsRow>(&mut conn)
+    .await;
+    let counts_line = match counts {
+        Ok(counts) => format!(
+            "    helper predicates: lock_waiters={} blocking={} by_relation={}",
+            counts.lock_waiters, counts.blocking, counts.by_relation
+        ),
+        Err(error) => format!("    helper predicates query failed: {error:?}"),
+    };
     match row {
-        Ok(row) => format!("    {}", row.line),
-        Err(error) => format!("    (snapshot query failed: {error:?})"),
+        Ok(row) => format!("    {}\n{counts_line}", row.line),
+        Err(error) => format!("    (snapshot query failed: {error:?})\n{counts_line}"),
     }
 }
 
