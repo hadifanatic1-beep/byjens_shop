@@ -52,6 +52,7 @@ jobs:
           import re, os, json, urllib.request
           log_name = os.environ.get("DIAG_LOG", "clippy.log")
           lines = open(log_name, errors="replace").read().splitlines()
+          lines = [re.sub(r"\x1b\[[0-9;]*m", "", ln) for ln in lines]
           blocks = []
           cur = None
           for ln in lines:
@@ -82,6 +83,9 @@ jobs:
               anns.append(entry)
               if len(anns) >= 80:
                   break
+          if not anns and blocks:
+              joined = "\n\n".join("\n".join(b) for b in blocks[:5])[:1500]
+              anns.append({"annotation_level": "failure", "title": "diagnostics without location", "message": joined, "path": ".github/workflows/ci.yml", "start_line": 1, "end_line": 1})
           posted = 0
           try:
               repo = os.environ["GITHUB_REPOSITORY"]
@@ -107,7 +111,7 @@ jobs:
                   posted += len(anns[i:i+50])
           except Exception as ex:
               print(f"::error::diagapi failed: {ex!r}")
-          print(f"::error::diagprobe blocks={len(anns)} posted={posted}")
+          print(f"::error::diagprobe rawblocks={len(blocks)} anns={len(anns)} posted={posted}")
           PYEOF
           exit $status
 
@@ -179,6 +183,7 @@ jobs:
           import re, os, json, urllib.request
           log_name = os.environ.get("DIAG_LOG", "test.log")
           lines = open(log_name, errors="replace").read().splitlines()
+          lines = [re.sub(r"\x1b\[[0-9;]*m", "", ln) for ln in lines]
           blocks = []
           cur = None
           for ln in lines:
@@ -209,6 +214,9 @@ jobs:
               anns.append(entry)
               if len(anns) >= 80:
                   break
+          if not anns and blocks:
+              joined = "\n\n".join("\n".join(b) for b in blocks[:5])[:1500]
+              anns.append({"annotation_level": "failure", "title": "diagnostics without location", "message": joined, "path": ".github/workflows/ci.yml", "start_line": 1, "end_line": 1})
           posted = 0
           try:
               repo = os.environ["GITHUB_REPOSITORY"]
@@ -234,6 +242,6 @@ jobs:
                   posted += len(anns[i:i+50])
           except Exception as ex:
               print(f"::error::diagapi failed: {ex!r}")
-          print(f"::error::diagprobe blocks={len(anns)} posted={posted}")
+          print(f"::error::diagprobe rawblocks={len(blocks)} anns={len(anns)} posted={posted}")
           PYEOF
           exit $status
