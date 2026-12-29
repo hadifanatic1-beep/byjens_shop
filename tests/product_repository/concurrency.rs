@@ -517,7 +517,10 @@ async fn update_reports_variants_when_last_variant_deletion_is_queued_behind_it(
         create_axis_product(&mut fixtures, &product_repository, &product_type_repository).await;
     let product_id = setup.product.id();
 
-    let variant = first_variant(&setup);
+    let mut variant = first_variant(&setup);
+    // Zero stock so the queued deletion below is allowed by
+    // the variant stock policy.
+    variant.change_stock_quantity(0).expect("valid stock");
     let variant_id = variant.id();
     variant_repository
         .insert(variant)
