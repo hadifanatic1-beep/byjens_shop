@@ -241,37 +241,6 @@ struct PidRow {
     pid: i32,
 }
 
-#[derive(diesel::QueryableByName)]
-struct LockActivityTextRow {
-    #[diesel(sql_type = diesel::sql_types::Text)]
-    line: String,
-}
-
-/// Temporary diagnostic: snapshot of lock-waiting sessions
-/// (and the blocker's own session) for panic messages.
-async fn lock_activity_snapshot(
-    pool: &byjens_shop::shared::database::DbPool,
-    blocker_pid: i32,
-) -> String {
-    let Ok(mut conn) = pool.get().await else {
-        return "    (no connection)".to_owned();
-    };
-    let row = sql_query(
-        "SELECT coalesce(string_agg(format('pid=%s wait=%s/%s state=%s blocking=%s query=%s', \
-         pid, wait_event_type, wait_event, state, pg_blocking_pids(pid), left(query, 200)), E'\n    '), \
-         '(no lock-waiting sessions)') AS line \
-         FROM pg_stat_activity \
-         WHERE wait_event_type = 'Lock' OR pid = $1 OR query LIKE '%FOR UPDATE%'",
-    )
-    .bind::<sql_types::Integer, _>(blocker_pid)
-    .get_result::<LockActivityTextRow>(&mut conn)
-    .await;
-    match row {
-        Ok(row) => format!("    {}", row.line),
-        Err(error) => format!("    (snapshot query failed: {error:?})"),
-    }
-}
-
 /// Waits until at least `min_waiters` sessions are blocked on a lock
 /// held by `blocker_pid` while running a query against `relation`.
 /// Mirrors the helper in the product-type activation tests.
@@ -282,7 +251,7 @@ async fn wait_for_lock_waiters(
     min_waiters: i64,
 ) -> bool {
     let pattern = format!("%\"{relation}\"%");
-    let deadline = std::time::Instant::now() + Duration::from_secs(3);
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
 
     loop {
         let Ok(mut conn) = pool.get().await else {
@@ -310,13 +279,18 @@ async fn wait_for_lock_waiters(
     }
 }
 
-/// Waits until some session is blocked on a lock while running a
-/// query against `relation` (blocker unspecified — used when the
-/// blocker is the concurrently-running update transaction whose
-/// backend pid the test does not know).
+/// Waits until at least `min_waiters` sessions are blocked on a
+/// lock while running a query against `relation` (blocking pid
+/// unspecified). Used when the blocker is a concurrently-running
+/// transaction whose backend pid the test does not know, and
+/// when several sessions queue on the same row lock: beyond the
+/// first waiter, `pg_blocking_pids` points at the queue
+/// predecessor rather than the original lock holder, so a
+/// holder-specific predicate cannot observe the whole queue.
 async fn wait_for_relation_waiter(
     pool: &byjens_shop::shared::database::DbPool,
     relation: &str,
+    min_waiters: i64,
 ) -> bool {
     let pattern = format!("%\"{relation}\"%");
     let deadline = std::time::Instant::now() + Duration::from_secs(10);
@@ -334,7 +308,7 @@ async fn wait_for_relation_waiter(
         .get_result::<CountRow>(&mut conn)
         .await;
 
-        if matches!(waiting, Ok(row) if row.count > 0) {
+        if matches!(waiting, Ok(row) if row.count >= min_waiters) {
             return true;
         }
 
@@ -475,7 +449,7 @@ async fn update_reports_no_variants_when_first_variant_creation_is_queued_behind
     let variant = first_variant(&setup);
     let insert_handle = tokio::spawn(async move { insert_repository.insert(variant).await });
 
-    let insert_queued = wait_for_relation_waiter(&pool, "product_types").await;
+    let insert_queued = wait_for_relation_waiter(&pool, "product_types", 1).await;
     if !insert_queued {
         sql_query("COMMIT").execute(&mut blocker).await.ok();
         let _ = update_handle.await;
@@ -588,15 +562,17 @@ async fn update_reports_variants_when_last_variant_deletion_is_queued_behind_it(
     let delete_handle =
         tokio::spawn(async move { delete_repository.delete(product_id, variant_id).await });
 
-    let both_queued = wait_for_lock_waiters(&pool, blocker_pid, "products", 2).await;
+    // Both the update and the deletion queue on the product row
+    // lock. Only the first waiter reports the blocker as its
+    // blocking pid; the second reports the first waiter (its
+    // queue predecessor), so count lock-waiting sessions on the
+    // relation without a pid predicate.
+    let both_queued = wait_for_relation_waiter(&pool, "products", 2).await;
     if !both_queued {
-        let snapshot = lock_activity_snapshot(&pool, blocker_pid).await;
         sql_query("COMMIT").execute(&mut blocker).await.ok();
-        let update_outcome = update_handle.await;
-        let delete_outcome = delete_handle.await;
-        panic!(
-            "variant deletion must queue on the product row lock behind the update\n    lock activity:\n{snapshot}\n    update outcome: {update_outcome:?}\n    delete outcome: {delete_outcome:?}"
-        );
+        let _ = update_handle.await;
+        let _ = delete_handle.await;
+        panic!("variant deletion must queue on the product row lock behind the update");
     }
 
     sql_query("COMMIT")
