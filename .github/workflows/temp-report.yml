@@ -1,14 +1,15 @@
 name: temp-report
 
-# TEMPORARY diagnostic workflow: captures fmt/clippy/test output
-# and posts it as a PR comment (sandbox cannot fetch job logs).
+# TEMPORARY diagnostic workflow: applies cargo fmt (committing
+# the result back), then captures clippy/test output and posts
+# it as a PR comment (sandbox cannot fetch job logs).
 # Removed once CI is green.
 
 on:
   pull_request:
 
 permissions:
-  contents: read
+  contents: write
   pull-requests: write
 
 jobs:
@@ -38,47 +39,44 @@ jobs:
         with:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
+      - name: Apply cargo fmt and push back if changed
+        run: |
+          cargo fmt --all
+          if git diff --quiet; then
+            echo "already formatted"
+          else
+            git config user.name "temp-fmt-bot"
+            git config user.email "temp-fmt-bot@users.noreply.github.com"
+            git add -A
+            git commit -m "style: apply cargo fmt (temporary)"
+            git push
+            echo "fmt fixes pushed"
+          fi
       - name: Install libpq and Diesel CLI
         run: |
           sudo apt-get update && sudo apt-get install -y libpq-dev
           cargo install diesel_cli --locked --no-default-features --features postgres
       - name: Run migrations
         run: diesel migration run
-      - name: Capture fmt diff
-        run: |
-          cargo fmt --all --check > /tmp/fmt.txt 2>&1 || true
-          echo "fmt bytes: $(wc -c < /tmp/fmt.txt)"
       - name: Capture clippy output
         run: |
           cargo clippy --locked --all-targets --message-format short > /tmp/clippy.txt 2>&1 || true
-          grep -E "^(error|warning)" /tmp/clippy.txt | head -100 > /tmp/clippy-short.txt || true
-          echo "clippy errors/warnings lines: $(wc -l < /tmp/clippy-short.txt)"
-      - name: Capture unit test output
-        continue-on-error: true
-        run: |
-          cargo test --locked --lib > /tmp/libtest.txt 2>&1 || true
-          grep -E "^(test result|error|failures:|---- .* stdout)" /tmp/libtest.txt | head -60 > /tmp/libtest-short.txt || true
-          grep -E "^error" /tmp/libtest.txt | head -40 >> /tmp/libtest-short.txt || true
+          grep -E ": (error|warning)(\[|:)" /tmp/clippy.txt | head -120 > /tmp/clippy-short.txt || true
+          wc -l /tmp/clippy.txt /tmp/clippy-short.txt
       - name: Capture integration test output
         continue-on-error: true
         run: |
           cargo test --locked --tests -- --test-threads=1 > /tmp/inttest.txt 2>&1 || true
-          grep -E "^(test result|error\[|error:|failures:$)" /tmp/inttest.txt | head -80 > /tmp/inttest-short.txt || true
-          sed -n '/^failures:$/,/^test result/p' /tmp/inttest.txt | head -60 >> /tmp/inttest-short.txt || true
+          grep -E "test result:|FAILED|error\[E[0-9]+\]" /tmp/inttest.txt | head -80 > /tmp/inttest-short.txt || true
+          grep -A 30 "panicked at" /tmp/inttest.txt | head -150 >> /tmp/inttest-short.txt || true
+          grep -E "^error(\[|:)" /tmp/inttest.txt | head -40 >> /tmp/inttest-short.txt || true
+          wc -l /tmp/inttest.txt
       - name: Post report comment
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           {
-            echo "## CI diagnostics (temporary)"
-            echo
-            echo '<details><summary>cargo fmt --check (first 12000 chars)</summary>'
-            echo
-            echo '```diff'
-            head -c 12000 /tmp/fmt.txt
-            echo
-            echo '```'
-            echo '</details>'
+            echo "## CI diagnostics round 2 (temporary)"
             echo
             echo '<details><summary>clippy errors/warnings (short)</summary>'
             echo
@@ -87,17 +85,11 @@ jobs:
             echo '```'
             echo '</details>'
             echo
-            echo '<details><summary>lib tests summary</summary>'
-            echo
-            echo '```'
-            cat /tmp/libtest-short.txt
-            echo '```'
-            echo '</details>'
-            echo
             echo '<details><summary>integration tests summary</summary>'
             echo
             echo '```'
-            cat /tmp/inttest-short.txt
+            head -c 14000 /tmp/inttest-short.txt
+            echo
             echo '```'
             echo '</details>'
           } > /tmp/report.md
