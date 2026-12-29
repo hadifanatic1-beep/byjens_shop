@@ -1467,21 +1467,17 @@ async fn pointer_to_draft_then_cleared_in_same_transaction_commits() {
     // and clearing the pointer again before COMMIT is valid.
     let mut conn = pool.get().await.expect("pool connection");
     sql_query("BEGIN").execute(&mut conn).await.expect("begin");
-    sql_query(
-        "UPDATE product_types SET current_axis_config_version_id = $1 WHERE id = $2",
-    )
-    .bind::<sql_types::Uuid, _>(draft.id().value())
-    .bind::<sql_types::Uuid, _>(product_type.id().value())
-    .execute(&mut conn)
-    .await
-    .expect("pointer update runs");
-    sql_query(
-        "UPDATE product_types SET current_axis_config_version_id = NULL WHERE id = $1",
-    )
-    .bind::<sql_types::Uuid, _>(product_type.id().value())
-    .execute(&mut conn)
-    .await
-    .expect("pointer clear runs");
+    sql_query("UPDATE product_types SET current_axis_config_version_id = $1 WHERE id = $2")
+        .bind::<sql_types::Uuid, _>(draft.id().value())
+        .bind::<sql_types::Uuid, _>(product_type.id().value())
+        .execute(&mut conn)
+        .await
+        .expect("pointer update runs");
+    sql_query("UPDATE product_types SET current_axis_config_version_id = NULL WHERE id = $1")
+        .bind::<sql_types::Uuid, _>(product_type.id().value())
+        .execute(&mut conn)
+        .await
+        .expect("pointer clear runs");
     sql_query("COMMIT")
         .execute(&mut conn)
         .await
@@ -1530,22 +1526,18 @@ async fn pointer_to_draft_then_replaced_with_sealed_in_same_transaction_commits(
     // final state is judged, so this commits.
     let mut conn = pool.get().await.expect("pool connection");
     sql_query("BEGIN").execute(&mut conn).await.expect("begin");
-    sql_query(
-        "UPDATE product_types SET current_axis_config_version_id = $1 WHERE id = $2",
-    )
-    .bind::<sql_types::Uuid, _>(second_draft.id().value())
-    .bind::<sql_types::Uuid, _>(product_type.id().value())
-    .execute(&mut conn)
-    .await
-    .expect("pointer update to draft runs");
-    sql_query(
-        "UPDATE product_types SET current_axis_config_version_id = $1 WHERE id = $2",
-    )
-    .bind::<sql_types::Uuid, _>(first_sealed.id().value())
-    .bind::<sql_types::Uuid, _>(product_type.id().value())
-    .execute(&mut conn)
-    .await
-    .expect("pointer replacement with sealed runs");
+    sql_query("UPDATE product_types SET current_axis_config_version_id = $1 WHERE id = $2")
+        .bind::<sql_types::Uuid, _>(second_draft.id().value())
+        .bind::<sql_types::Uuid, _>(product_type.id().value())
+        .execute(&mut conn)
+        .await
+        .expect("pointer update to draft runs");
+    sql_query("UPDATE product_types SET current_axis_config_version_id = $1 WHERE id = $2")
+        .bind::<sql_types::Uuid, _>(first_sealed.id().value())
+        .bind::<sql_types::Uuid, _>(product_type.id().value())
+        .execute(&mut conn)
+        .await
+        .expect("pointer replacement with sealed runs");
     sql_query("COMMIT")
         .execute(&mut conn)
         .await
@@ -1584,29 +1576,23 @@ async fn final_pointer_reset_to_draft_still_fails_at_commit() {
     // the invariant is judged on the persisted end state.
     let mut conn = pool.get().await.expect("pool connection");
     sql_query("BEGIN").execute(&mut conn).await.expect("begin");
-    sql_query(
-        "UPDATE product_types SET current_axis_config_version_id = $1 WHERE id = $2",
-    )
-    .bind::<sql_types::Uuid, _>(draft.id().value())
-    .bind::<sql_types::Uuid, _>(product_type.id().value())
-    .execute(&mut conn)
-    .await
-    .expect("first pointer update runs");
-    sql_query(
-        "UPDATE product_types SET current_axis_config_version_id = NULL WHERE id = $1",
-    )
-    .bind::<sql_types::Uuid, _>(product_type.id().value())
-    .execute(&mut conn)
-    .await
-    .expect("pointer clear runs");
-    sql_query(
-        "UPDATE product_types SET current_axis_config_version_id = $1 WHERE id = $2",
-    )
-    .bind::<sql_types::Uuid, _>(draft.id().value())
-    .bind::<sql_types::Uuid, _>(product_type.id().value())
-    .execute(&mut conn)
-    .await
-    .expect("second pointer update runs");
+    sql_query("UPDATE product_types SET current_axis_config_version_id = $1 WHERE id = $2")
+        .bind::<sql_types::Uuid, _>(draft.id().value())
+        .bind::<sql_types::Uuid, _>(product_type.id().value())
+        .execute(&mut conn)
+        .await
+        .expect("first pointer update runs");
+    sql_query("UPDATE product_types SET current_axis_config_version_id = NULL WHERE id = $1")
+        .bind::<sql_types::Uuid, _>(product_type.id().value())
+        .execute(&mut conn)
+        .await
+        .expect("pointer clear runs");
+    sql_query("UPDATE product_types SET current_axis_config_version_id = $1 WHERE id = $2")
+        .bind::<sql_types::Uuid, _>(draft.id().value())
+        .bind::<sql_types::Uuid, _>(product_type.id().value())
+        .execute(&mut conn)
+        .await
+        .expect("second pointer update runs");
     let commit = sql_query("COMMIT").execute(&mut conn).await;
     assert!(
         commit.is_err(),
