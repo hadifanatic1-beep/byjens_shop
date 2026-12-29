@@ -54,10 +54,13 @@ use byjens_shop::{
         },
         product_type::{
             application::ports::{
-                AttributeCatalog as ProductTypeAttributeCatalog, ProductTypeReadRepository,
-                ProductTypeRepository,
+                AttributeCatalog as ProductTypeAttributeCatalog, AxisConfigRepository,
+                ProductTypeReadRepository, ProductTypeRepository,
             },
-            infrastructure::{PostgresProductTypeReadRepository, PostgresProductTypeRepository},
+            infrastructure::{
+                PostgresAxisConfigRepository, PostgresProductTypeReadRepository,
+                PostgresProductTypeRepository,
+            },
             state::{ProductTypeReaderState, ProductTypeState},
         },
     },
@@ -135,8 +138,13 @@ fn build_app(pool: DbPool) -> Router {
     let product_type_attribute_catalog: Arc<dyn ProductTypeAttributeCatalog> = Arc::new(
         ProductTypeAttributeCatalogAdapter::new(Arc::clone(&attribute_read_repository)),
     );
-    let product_type_state =
-        ProductTypeState::new(product_type_repository, product_type_attribute_catalog);
+    let axis_config_repository: Arc<dyn AxisConfigRepository> =
+        Arc::new(PostgresAxisConfigRepository::new(pool.clone()));
+    let product_type_state = ProductTypeState::new(
+        product_type_repository,
+        product_type_attribute_catalog,
+        axis_config_repository,
+    );
     let product_type_reader_state = ProductTypeReaderState::new(product_type_read_repository);
 
     let state = AppState::new(
@@ -168,7 +176,8 @@ async fn send(
         "GET" => Request::get(uri),
         "POST" => Request::post(uri),
         "PUT" => Request::put(uri),
-        _ => unreachable!("test helper supports GET/POST/PUT"),
+        "DELETE" => Request::delete(uri),
+        _ => unreachable!("test helper supports GET/POST/PUT/DELETE"),
     };
 
     if authenticated {
@@ -722,4 +731,383 @@ async fn variant_responses_include_nested_attribute_and_option_details() {
     .expect("product cleanup");
     product_type_fixtures.cleanup().await.expect("cleanup");
     attribute_fixtures.cleanup().await.expect("cleanup");
+}
+
+// --------------------------------------------------
+// Axis configuration versions (Phase B)
+// --------------------------------------------------
+
+#[tokio::test]
+async fn axis_config_lifecycle_over_http() {
+    let pool = common::database::setup()
+        .await
+        .expect("Failed to connect to test database");
+    let app = build_app(pool.clone());
+
+    let product_type_repository = PostgresProductTypeRepository::new(pool.clone());
+    let attribute_repository = PostgresAttributeRepository::new(pool.clone());
+    let mut product_type_fixtures =
+        ProductTypeFixtures::new(&product_type_repository, pool.clone());
+    let mut attribute_fixtures = AttributeFixtures::new(&attribute_repository, pool.clone());
+
+    let product_type = product_type_fixtures
+        .create_product_type()
+        .await
+        .expect("draft product type creates");
+    let (attribute, _option_ids) = attribute_fixtures
+        .create_active_select_attribute()
+        .await
+        .expect("active select attribute creates");
+
+    product_type_repository
+        .attach_attribute(product_type.id(), attribute.id(), false, false)
+        .await
+        .expect("attribute attaches");
+
+    let base = format!("/product-types/{}", product_type.id().value());
+
+    // Before any seal there is no current version.
+    let (status, body) = send(
+        &app,
+        "GET",
+        &format!("{base}/axis-config/current"),
+        None,
+        true,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(body["code"], "PRODUCT_TYPE_AXIS_CONFIG_NOT_FOUND");
+
+    // Create the draft.
+    let (status, body) = send(
+        &app,
+        "POST",
+        &format!("{base}/axis-config/draft"),
+        None,
+        true,
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(body["code"], "PRODUCT_TYPE_AXIS_CONFIG_DRAFT_CREATED");
+    assert_eq!(body["body"]["status"], "draft");
+    assert_eq!(body["body"]["version_no"], 1);
+    let version_id = body["body"]["version_id"]
+        .as_str()
+        .expect("version id present")
+        .to_owned();
+
+    // Still no current version: creating a draft never moves the pointer.
+    let (status, _) = send(
+        &app,
+        "GET",
+        &format!("{base}/axis-config/current"),
+        None,
+        true,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    // Add the axis.
+    let axis_uri = format!("{base}/axis-config/versions/{version_id}/axes");
+    let (status, _) = send(
+        &app,
+        "POST",
+        &axis_uri,
+        Some(json!({ "attribute_id": attribute.id().value() })),
+        true,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+
+    // Seal publishes atomically.
+    let (status, body) = send(
+        &app,
+        "POST",
+        &format!("{base}/axis-config/versions/{version_id}/seal"),
+        None,
+        true,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["code"], "PRODUCT_TYPE_AXIS_CONFIG_SEALED");
+    assert_eq!(body["body"]["status"], "sealed");
+    assert_eq!(
+        body["body"]["axis_attribute_ids"][0],
+        attribute.id().value().to_string()
+    );
+
+    // Current now resolves to the sealed version.
+    let (status, body) = send(
+        &app,
+        "GET",
+        &format!("{base}/axis-config/current"),
+        None,
+        true,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["body"]["version_id"], version_id);
+
+    // Specific version read.
+    let (status, body) = send(
+        &app,
+        "GET",
+        &format!("{base}/axis-config/versions/{version_id}"),
+        None,
+        true,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["body"]["status"], "sealed");
+
+    // History list.
+    let (status, body) = send(
+        &app,
+        "GET",
+        &format!("{base}/axis-config/versions"),
+        None,
+        true,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["body"]["items"].as_array().expect("items").len(), 1);
+    assert_eq!(body["body"]["items"][0]["status"], "sealed");
+    assert_eq!(body["body"]["items"][0]["axis_count"], 1);
+
+    // The referenced link is historical now: detach is rejected
+    // with a meaningful API error.
+    let (status, body) = send(
+        &app,
+        "DELETE",
+        &format!("{base}/attributes/{}", attribute.id().value()),
+        None,
+        true,
+    )
+    .await;
+    assert_eq!(
+        status,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "detach response body: {body}"
+    );
+    assert_eq!(
+        body["code"],
+        "PRODUCT_TYPE_ATTRIBUTE_REFERENCED_BY_AXIS_CONFIG"
+    );
+
+    product_type_fixtures.cleanup().await.expect("cleanup");
+    attribute_fixtures.cleanup().await.expect("cleanup");
+}
+
+#[tokio::test]
+async fn axis_config_error_mapping_over_http() {
+    let pool = common::database::setup()
+        .await
+        .expect("Failed to connect to test database");
+    let app = build_app(pool.clone());
+
+    let product_type_repository = PostgresProductTypeRepository::new(pool.clone());
+    let attribute_repository = PostgresAttributeRepository::new(pool.clone());
+    let mut product_type_fixtures =
+        ProductTypeFixtures::new(&product_type_repository, pool.clone());
+    let mut attribute_fixtures = AttributeFixtures::new(&attribute_repository, pool.clone());
+
+    let product_type = product_type_fixtures
+        .create_product_type()
+        .await
+        .expect("draft product type creates");
+    let other_type = product_type_fixtures
+        .create_product_type()
+        .await
+        .expect("second draft product type creates");
+
+    let (linked_attribute, _option_ids) = attribute_fixtures
+        .create_active_select_attribute()
+        .await
+        .expect("linked attribute creates");
+    let (unlinked_attribute, _option_ids) = attribute_fixtures
+        .create_active_select_attribute()
+        .await
+        .expect("unlinked attribute creates");
+    let text_attribute = attribute_fixtures
+        .create_active_text_attribute()
+        .await
+        .expect("text attribute creates");
+
+    product_type_repository
+        .attach_attribute(product_type.id(), linked_attribute.id(), false, false)
+        .await
+        .expect("select attribute attaches");
+    product_type_repository
+        .attach_attribute(product_type.id(), text_attribute.id(), false, false)
+        .await
+        .expect("text attribute attaches");
+
+    let base = format!("/product-types/{}", product_type.id().value());
+
+    let (status, body) = send(
+        &app,
+        "POST",
+        &format!("{base}/axis-config/draft"),
+        None,
+        true,
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let version_id = body["body"]["version_id"]
+        .as_str()
+        .expect("version id present")
+        .to_owned();
+    let axes_uri = format!("{base}/axis-config/versions/{version_id}/axes");
+
+    // A second draft for the same product type conflicts.
+    let (status, body) = send(
+        &app,
+        "POST",
+        &format!("{base}/axis-config/draft"),
+        None,
+        true,
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(
+        body["code"],
+        "PRODUCT_TYPE_AXIS_CONFIG_DRAFT_ALREADY_EXISTS"
+    );
+
+    // Unlinked attribute cannot become an axis.
+    let (status, body) = send(
+        &app,
+        "POST",
+        &axes_uri,
+        Some(json!({ "attribute_id": unlinked_attribute.id().value() })),
+        true,
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(body["code"], "PRODUCT_TYPE_ATTRIBUTE_NOT_LINKED");
+
+    // Non-select attribute cannot become an axis.
+    let (status, body) = send(
+        &app,
+        "POST",
+        &axes_uri,
+        Some(json!({ "attribute_id": text_attribute.id().value() })),
+        true,
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(body["code"], "PRODUCT_TYPE_AXIS_ATTRIBUTE_NOT_SELECT");
+
+    // Happy path add, then duplicate add conflicts.
+    let (status, _) = send(
+        &app,
+        "POST",
+        &axes_uri,
+        Some(json!({ "attribute_id": linked_attribute.id().value() })),
+        true,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+
+    let (status, body) = send(
+        &app,
+        "POST",
+        &axes_uri,
+        Some(json!({ "attribute_id": linked_attribute.id().value() })),
+        true,
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(body["code"], "PRODUCT_TYPE_AXIS_CONFIG_DUPLICATE_AXIS");
+
+    // Removing an axis that is not in the draft is a 404.
+    let (status, body) = send(
+        &app,
+        "DELETE",
+        &format!("{axes_uri}/{}", text_attribute.id().value()),
+        None,
+        true,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(body["code"], "PRODUCT_TYPE_AXIS_CONFIG_AXIS_NOT_FOUND");
+
+    // Another product type cannot see this version.
+    let (status, body) = send(
+        &app,
+        "GET",
+        &format!(
+            "/product-types/{}/axis-config/versions/{version_id}",
+            other_type.id().value()
+        ),
+        None,
+        true,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(body["code"], "PRODUCT_TYPE_AXIS_CONFIG_VERSION_NOT_FOUND");
+
+    // A draft (inactive) select attribute may be added to a draft
+    // but blocks sealing until activated.
+    let (draft_attribute, _option_id, _created_at) =
+        create_draft_select_attribute(&attribute_repository)
+            .await
+            .expect("draft select attribute creates");
+    product_type_repository
+        .attach_attribute(product_type.id(), draft_attribute.id(), false, false)
+        .await
+        .expect("draft attribute attaches");
+
+    let (status, _) = send(
+        &app,
+        "POST",
+        &axes_uri,
+        Some(json!({ "attribute_id": draft_attribute.id().value() })),
+        true,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+
+    let seal_uri = format!("{base}/axis-config/versions/{version_id}/seal");
+    let (status, body) = send(&app, "POST", &seal_uri, None, true).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(body["code"], "PRODUCT_TYPE_AXIS_ATTRIBUTE_NOT_ACTIVE");
+
+    // Activating the attribute unblocks sealing; the failed seal
+    // left the draft editable (atomic rollback).
+    let draft_attribute_id = draft_attribute.id();
+    let mut stored_attribute = attribute_repository
+        .find_by_id(draft_attribute_id)
+        .await
+        .expect("attribute loads")
+        .expect("attribute exists");
+    let expected_updated_at = stored_attribute.updated_at();
+    stored_attribute
+        .activate(Utc::now())
+        .expect("attribute activates");
+    attribute_repository
+        .update(stored_attribute, expected_updated_at)
+        .await
+        .expect("attribute activation persists");
+
+    let (status, body) = send(&app, "POST", &seal_uri, None, true).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        body["body"]["axis_attribute_ids"]
+            .as_array()
+            .expect("axes")
+            .len(),
+        2
+    );
+
+    // Sealed versions are immutable over HTTP too.
+    let (status, body) = send(&app, "POST", &seal_uri, None, true).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(body["code"], "PRODUCT_TYPE_AXIS_CONFIG_SEALED");
+
+    product_type_fixtures.cleanup().await.expect("cleanup");
+    attribute_fixtures.cleanup().await.expect("cleanup");
+    delete_attribute(&pool, draft_attribute_id)
+        .await
+        .expect("draft attribute cleanup");
 }
