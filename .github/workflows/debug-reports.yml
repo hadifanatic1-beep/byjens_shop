@@ -16,7 +16,7 @@ jobs:
     name: CI failure report
     runs-on: ubuntu-latest
     permissions:
-      contents: read
+      contents: write
       pull-requests: write
     services:
       postgres:
@@ -47,7 +47,22 @@ jobs:
         run: cargo install diesel_cli --locked --no-default-features --features postgres
       - name: Run migrations
         run: diesel migration run
+      - name: Apply rustfmt and push back
+        run: |
+          cargo fmt --all
+          if ! git diff --quiet; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add -A
+            git commit -m "style: apply cargo fmt [skip ci]"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+            echo "Formatted and pushed."
+          else
+            echo "Already formatted."
+          fi
       - name: Collect check output
+        env:
+          CARGO_TERM_COLOR: never
         run: |
           set +e
           : > /tmp/report.md

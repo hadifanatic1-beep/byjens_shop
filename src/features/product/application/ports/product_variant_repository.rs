@@ -1,12 +1,7 @@
-use std::sync::Arc;
-
 use async_trait::async_trait;
 use thiserror::Error;
 
-use crate::features::product::{
-    application::ports::ProductTypeCatalog,
-    domain::{ProductId, ProductVariant, ProductVariantId},
-};
+use crate::features::product::domain::{ProductId, ProductVariant, ProductVariantId};
 use crate::shared::kernel::ProductTypeId;
 
 #[derive(Debug, Error)]

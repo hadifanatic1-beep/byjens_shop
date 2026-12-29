@@ -1,11 +1,11 @@
-use std::collections::HashMap;
 use std::sync::Arc;
 
 use thiserror::Error;
 
 use crate::features::category::{
     application::{
-        AttributeCatalog, AttributeCatalogStatus, CategoryFilterEntry, CategoryFilterRepository,
+        AttributeCatalog, AttributeCatalogError, AttributeCatalogStatus, CategoryFilterEntry,
+        CategoryFilterRepository,
         CategoryFilterRepositoryError, CategoryRepository, CategoryRepositoryError,
         ProductTypeCatalog, ProductTypeCatalogError,
     },
@@ -141,14 +141,16 @@ pub enum SeedCategoryFiltersFromProductTypeError {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::HashMap;
+
     use mockall::predicate::eq;
 
     use super::*;
     use crate::{
         features::category::{
             application::{
-                MockAttributeCatalog, MockCategoryFilterRepository, MockCategoryRepository,
-                MockProductTypeCatalog,
+                AttributeCatalogSnapshot, MockAttributeCatalog, MockCategoryFilterRepository,
+                MockCategoryRepository, MockProductTypeCatalog,
             },
             domain::Category,
         },
