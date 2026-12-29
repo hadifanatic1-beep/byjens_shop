@@ -259,9 +259,6 @@ mod tests {
             })
             .await;
 
-        assert!(matches!(
-            result,
-            Err(ActivateProductTypeError::Domain(_))
-        ));
+        assert!(matches!(result, Err(ActivateProductTypeError::Domain(_))));
     }
 }

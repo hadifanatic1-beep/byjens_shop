@@ -28,9 +28,7 @@ use crate::common::{
     fixtures::{AttributeFixtures, ProductTypeFixtures},
 };
 
-fn activation_use_case(
-    repository: &PostgresProductTypeRepository,
-) -> Arc<ActivateProductType> {
+fn activation_use_case(repository: &PostgresProductTypeRepository) -> Arc<ActivateProductType> {
     Arc::new(ActivateProductType::new(Arc::new(repository.clone())))
 }
 
@@ -64,7 +62,10 @@ async fn activation_waits_for_attribute_archive_and_then_rejects() {
     // uncommitted transaction: activation must wait for the
     // attribute lock, then observe the archived status.
     let mut blocker = pool.get().await.expect("blocker connection");
-    sql_query("BEGIN").execute(&mut blocker).await.expect("blocker begins");
+    sql_query("BEGIN")
+        .execute(&mut blocker)
+        .await
+        .expect("blocker begins");
     sql_query("SELECT id FROM attributes WHERE id = $1 FOR UPDATE")
         .bind::<sql_types::Uuid, _>(attribute.id().value())
         .execute(&mut blocker)
@@ -90,7 +91,10 @@ async fn activation_waits_for_attribute_archive_and_then_rejects() {
         "activation must wait on the attribute row lock"
     );
 
-    sql_query("COMMIT").execute(&mut blocker).await.expect("blocker commits");
+    sql_query("COMMIT")
+        .execute(&mut blocker)
+        .await
+        .expect("blocker commits");
 
     let result = activation
         .await
@@ -140,7 +144,10 @@ async fn activation_serializes_with_concurrent_attach_of_draft_required_attribut
     // link set — which now includes the draft required link —
     // instead of activating from a stale empty link list.
     let mut blocker = pool.get().await.expect("blocker connection");
-    sql_query("BEGIN").execute(&mut blocker).await.expect("blocker begins");
+    sql_query("BEGIN")
+        .execute(&mut blocker)
+        .await
+        .expect("blocker begins");
     sql_query("SELECT id FROM product_types WHERE id = $1 FOR UPDATE")
         .bind::<sql_types::Uuid, _>(product_type.id().value())
         .execute(&mut blocker)
@@ -171,7 +178,10 @@ async fn activation_serializes_with_concurrent_attach_of_draft_required_attribut
         "activation must wait on the product type row lock"
     );
 
-    sql_query("COMMIT").execute(&mut blocker).await.expect("blocker commits");
+    sql_query("COMMIT")
+        .execute(&mut blocker)
+        .await
+        .expect("blocker commits");
 
     let result = activation
         .await

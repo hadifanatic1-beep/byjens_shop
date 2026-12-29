@@ -426,7 +426,10 @@ async fn validate_linked_attributes(
         return Ok(());
     }
 
-    let mut attribute_ids: Vec<Uuid> = links.iter().map(|(attribute_id, _, _)| *attribute_id).collect();
+    let mut attribute_ids: Vec<Uuid> = links
+        .iter()
+        .map(|(attribute_id, _, _)| *attribute_id)
+        .collect();
     attribute_ids.sort_unstable();
     attribute_ids.dedup();
 
