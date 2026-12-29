@@ -75,10 +75,8 @@ async fn wait_for_lock_waiter(pool: &DbPool, blocker_pid: i32, relation: &str) -
         .get_result::<CountRow>(&mut conn)
         .await;
 
-        if let Ok(row) = waiting {
-            if row.count > 0 {
-                return true;
-            }
+        if matches!(waiting, Ok(row) if row.count > 0) {
+            return true;
         }
 
         if std::time::Instant::now() >= deadline {
