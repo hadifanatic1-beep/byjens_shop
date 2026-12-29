@@ -1,3 +1,5 @@
+use diesel::{sql_query, sql_types};
+use diesel_async::RunQueryDsl;
 use uuid::Uuid;
 
 use byjens_shop::{
@@ -24,7 +26,7 @@ use std::sync::Arc;
 
 use crate::common::{
     database,
-    fixtures::{AttributeFixtures, ProductTypeFixtures, product_variant_guard},
+    fixtures::{AttributeFixtures, ProductTypeFixtures},
 };
 
 fn entry(
@@ -151,7 +153,6 @@ async fn should_not_change_filters_when_product_type_attributes_change() {
     let pool = database::setup()
         .await
         .expect("Failed to connect to test database");
-    let guard = product_variant_guard(&pool);
 
     let category_repository = PostgresCategoryRepository::new(pool.clone());
     let filter_repository = PostgresCategoryFilterRepository::new(pool.clone());
@@ -174,13 +175,7 @@ async fn should_not_change_filters_when_product_type_attributes_change() {
         .expect("Failed to create later attribute");
 
     product_type_repository
-        .attach_attribute(
-            product_type.id(),
-            seeded_attribute.id(),
-            false,
-            false,
-            Arc::clone(&guard),
-        )
+        .attach_attribute(product_type.id(), seeded_attribute.id(), false, false,)
         .await
         .expect("Failed to attach seeded attribute");
 
@@ -195,17 +190,11 @@ async fn should_not_change_filters_when_product_type_attributes_change() {
 
     // The product type evolves: detach the seeded attribute, attach another.
     product_type_repository
-        .detach_attribute(product_type.id(), seeded_attribute.id(), Arc::clone(&guard))
+        .detach_attribute(product_type.id(), seeded_attribute.id())
         .await
         .expect("Failed to detach seeded attribute");
     product_type_repository
-        .attach_attribute(
-            product_type.id(),
-            later_attribute.id(),
-            false,
-            false,
-            Arc::clone(&guard),
-        )
+        .attach_attribute(product_type.id(), later_attribute.id(), false, false,)
         .await
         .expect("Failed to attach later attribute");
 
@@ -221,6 +210,136 @@ async fn should_not_change_filters_when_product_type_attributes_change() {
         .cleanup()
         .await
         .expect("Failed to cleanup test product types");
+    attribute_fixtures
+        .cleanup()
+        .await
+        .expect("Failed to cleanup test attributes");
+}
+
+#[tokio::test]
+async fn replace_filters_waits_on_category_row_lock() {
+    use diesel_async::AsyncConnection;
+
+    let pool = database::setup()
+        .await
+        .expect("Failed to connect to test database");
+
+    let category_repository = PostgresCategoryRepository::new(pool.clone());
+    let filter_repository = PostgresCategoryFilterRepository::new(pool.clone());
+    let attribute_repository = PostgresAttributeRepository::new(pool.clone());
+    let mut attribute_fixtures =
+        AttributeFixtures::new(&attribute_repository, pool.clone());
+
+    let category = create_category(&category_repository, None).await;
+    let attribute = attribute_fixtures
+        .create_active_text_attribute()
+        .await
+        .expect("active attribute creates");
+
+    // Hold the category row lock in a raw transaction: the
+    // replacement must wait (deterministically — the lock is
+    // acquired before the replacement task starts), then commit
+    // atomically once the blocker releases.
+    let mut blocker = pool.get().await.expect("blocker connection");
+    blocker.begin_transaction().await.expect("blocker begins");
+    sql_query("SELECT id FROM categories WHERE id = $1 FOR UPDATE")
+        .bind::<sql_types::Uuid, _>(category.id().value())
+        .execute(&mut blocker)
+        .await
+        .expect("category row locked");
+
+    let replacement_repository = PostgresCategoryFilterRepository::new(pool.clone());
+    let category_id = category.id();
+    let attribute_id = attribute.id();
+    let replace_handle = tokio::spawn(async move {
+        replacement_repository
+            .replace_filters(category_id, vec![entry(attribute_id, 1)])
+            .await
+    });
+
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    assert!(
+        !replace_handle.is_finished(),
+        "replace_filters must wait on the category row lock"
+    );
+
+    blocker.commit_transaction().await.expect("blocker commits");
+
+    replace_handle
+        .await
+        .expect("replace task completes")
+        .expect("replace succeeds after the lock releases");
+
+    let filters = filter_repository
+        .list_filters(category.id())
+        .await
+        .expect("Failed to list filters");
+    assert_eq!(filters, vec![entry(attribute.id(), 1)]);
+
+    delete_category(&category_repository, category.id()).await;
+    attribute_fixtures
+        .cleanup()
+        .await
+        .expect("Failed to cleanup test attributes");
+}
+
+#[tokio::test]
+async fn concurrent_replace_filters_never_mix_configurations() {
+    let pool = database::setup()
+        .await
+        .expect("Failed to connect to test database");
+
+    let category_repository = PostgresCategoryRepository::new(pool.clone());
+    let filter_repository = PostgresCategoryFilterRepository::new(pool.clone());
+    let attribute_repository = PostgresAttributeRepository::new(pool.clone());
+    let mut attribute_fixtures =
+        AttributeFixtures::new(&attribute_repository, pool.clone());
+
+    let category = create_category(&category_repository, None).await;
+    let first_attribute = attribute_fixtures
+        .create_active_text_attribute()
+        .await
+        .expect("first attribute creates");
+    let second_attribute = attribute_fixtures
+        .create_active_text_attribute()
+        .await
+        .expect("second attribute creates");
+
+    let first_repository = PostgresCategoryFilterRepository::new(pool.clone());
+    let second_repository = PostgresCategoryFilterRepository::new(pool.clone());
+    let category_id = category.id();
+
+    let (first_result, second_result) = tokio::join!(
+        first_repository.replace_filters(
+            category_id,
+            vec![entry(first_attribute.id(), 1), entry(second_attribute.id(), 2)],
+        ),
+        second_repository.replace_filters(category_id, vec![entry(second_attribute.id(), 1)]),
+    );
+
+    first_result.expect("first replacement succeeds");
+    second_result.expect("second replacement succeeds");
+
+    // Serialized by the category row lock: the final configuration
+    // is exactly one of the two complete configurations, never a
+    // mixture of both.
+    let filters = filter_repository
+        .list_filters(category.id())
+        .await
+        .expect("Failed to list filters");
+
+    let first_configuration = vec![
+        entry(first_attribute.id(), 1),
+        entry(second_attribute.id(), 2),
+    ];
+    let second_configuration = vec![entry(second_attribute.id(), 1)];
+
+    assert!(
+        filters == first_configuration || filters == second_configuration,
+        "final configuration must be one complete replacement, got: {filters:?}"
+    );
+
+    delete_category(&category_repository, category.id()).await;
     attribute_fixtures
         .cleanup()
         .await

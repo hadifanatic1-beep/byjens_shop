@@ -4,7 +4,7 @@ use chrono::{DateTime, Utc};
 
 use crate::{
     features::product_type::{
-        application::{ports::ProductVariantCatalog, read_models::ProductTypeAttributeLink},
+        application::read_models::ProductTypeAttributeLink,
         domain::{ProductType, ProductTypeCode, ProductTypeError},
     },
     shared::kernel::{AttributeId, ProductTypeId},
@@ -69,25 +69,24 @@ pub trait ProductTypeRepository: Send + Sync {
 
     /// Attaches an attribute link inside a transaction that first
     /// locks the product type row. For axis attachments the
-    /// `guard` is invoked under that lock to reject the change
-    /// while the type has product variants.
+    /// existence of variants for the type is checked on the
+    /// transaction's own connection under that lock, rejecting the
+    /// change while the type has product variants.
     async fn attach_attribute(
         &self,
         product_type_id: ProductTypeId,
         attribute_id: AttributeId,
         is_required: bool,
         is_variant_axis: bool,
-        guard: Arc<dyn ProductVariantCatalog>,
     ) -> Result<(), ProductTypeRepositoryError>;
 
     /// Detaches an attribute link under the product type row lock;
-    /// for axis links the `guard` is invoked under the lock (see
-    /// `attach_attribute`).
+    /// for axis links the variant-existence check runs on the
+    /// transaction's connection (see `attach_attribute`).
     async fn detach_attribute(
         &self,
         product_type_id: ProductTypeId,
         attribute_id: AttributeId,
-        guard: Arc<dyn ProductVariantCatalog>,
     ) -> Result<(), ProductTypeRepositoryError>;
 
     async fn list_attribute_links(

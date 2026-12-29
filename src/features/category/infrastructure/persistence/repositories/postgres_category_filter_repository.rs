@@ -9,7 +9,7 @@ use crate::{
         },
         domain::CategoryId,
     },
-    schema::category_attribute_filters,
+    schema::{categories, category_attribute_filters},
     shared::{database::DbPool, kernel::AttributeId},
 };
 
@@ -74,6 +74,24 @@ impl CategoryFilterRepository for PostgresCategoryFilterRepository {
             .map_err(|error| CategoryFilterRepositoryError::Storage(error.to_string()))?;
 
         conn.transaction::<(), TransactionError, _>(async |conn| {
+            // Serialize concurrent replacements for the same
+            // category on its row lock: the delete+insert below is
+            // then atomic per category (never a partial mixture of
+            // two configurations), and a missing category is
+            // reported instead of relying on the insert FK to fail.
+            let category_exists = categories::table
+                .find(category_id.value())
+                .for_update()
+                .select(categories::id)
+                .first::<uuid::Uuid>(conn)
+                .await
+                .optional()?
+                .is_some();
+
+            if !category_exists {
+                return Err(CategoryFilterRepositoryError::NotFound.into());
+            }
+
             diesel::delete(
                 category_attribute_filters::table
                     .filter(category_attribute_filters::category_id.eq(category_id.value())),
@@ -116,20 +134,38 @@ impl CategoryFilterRepository for PostgresCategoryFilterRepository {
             .await
             .map_err(|error| CategoryFilterRepositoryError::Storage(error.to_string()))?;
 
-        let affected = diesel::delete(
-            category_attribute_filters::table
-                .filter(category_attribute_filters::category_id.eq(category_id.value()))
-                .filter(category_attribute_filters::attribute_id.eq(attribute_id.value())),
-        )
-        .execute(&mut conn)
+        conn.transaction::<(), TransactionError, _>(async |conn| {
+            // Same per-category lock as replace_filters, so a
+            // removal cannot interleave with a replacement.
+            let category_exists = categories::table
+                .find(category_id.value())
+                .for_update()
+                .select(categories::id)
+                .first::<uuid::Uuid>(conn)
+                .await
+                .optional()?
+                .is_some();
+
+            if !category_exists {
+                return Err(CategoryFilterRepositoryError::NotFound.into());
+            }
+
+            let affected = diesel::delete(
+                category_attribute_filters::table
+                    .filter(category_attribute_filters::category_id.eq(category_id.value()))
+                    .filter(category_attribute_filters::attribute_id.eq(attribute_id.value())),
+            )
+            .execute(conn)
+            .await?;
+
+            if affected == 0 {
+                return Err(CategoryFilterRepositoryError::NotFound.into());
+            }
+
+            Ok(())
+        })
         .await
-        .map_err(map_diesel_error)?;
-
-        if affected == 0 {
-            return Err(CategoryFilterRepositoryError::NotFound);
-        }
-
-        Ok(())
+        .map_err(map_transaction_error)
     }
 }
 

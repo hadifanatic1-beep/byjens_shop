@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use async_trait::async_trait;
 use chrono::{Duration, Utc};
@@ -8,9 +8,7 @@ use uuid::Uuid;
 
 use crate::{
     features::product::{
-        application::ports::{
-            ProductTypeCatalog, ProductVariantRepository, ProductVariantRepositoryError,
-        },
+        application::ports::{ProductVariantRepository, ProductVariantRepositoryError},
         domain::{ProductId, ProductVariant, ProductVariantId},
         infrastructure::persistence::{
             mapping::{map_product_variant_rows, map_variant_diesel_error},
@@ -18,10 +16,13 @@ use crate::{
         },
     },
     schema::{
-        product_attribute_values, product_types, product_variants, products,
-        variant_attribute_options,
+        attribute_options, attributes, product_attribute_values, product_type_attributes,
+        product_types, product_variants, products, variant_attribute_options,
     },
-    shared::{database::DbPool, kernel::ProductTypeId},
+    shared::{
+        database::DbPool,
+        kernel::{AttributeId, AttributeOptionId, ProductTypeId},
+    },
 };
 
 #[derive(Clone)]
@@ -58,12 +59,88 @@ fn map_transaction_error(error: TransactionError) -> ProductVariantRepositoryErr
     }
 }
 
+/// Locks every combination attribute row (in id order, for a
+/// deterministic lock order) on the caller's transaction
+/// connection and revalidates lifecycle: each attribute must
+/// exist and be active, and each option must belong to its
+/// attribute and be active. Holding the attribute row lock
+/// serializes against attribute updates (which rewrite options
+/// under the same lock), so the option rows read afterwards are
+/// stable.
+async fn validate_combination_references(
+    conn: &mut AsyncPgConnection,
+    references: &[(AttributeId, AttributeOptionId)],
+) -> Result<(), TransactionError> {
+    if references.is_empty() {
+        return Ok(());
+    }
+
+    let mut attribute_uuids: Vec<Uuid> = references
+        .iter()
+        .map(|(attribute_id, _)| attribute_id.value())
+        .collect();
+    attribute_uuids.sort_unstable();
+    attribute_uuids.dedup();
+
+    let locked_statuses = attributes::table
+        .select((attributes::id, attributes::status))
+        .filter(attributes::id.eq_any(&attribute_uuids))
+        .order(attributes::id.asc())
+        .for_update()
+        .load::<(Uuid, String)>(conn)
+        .await?;
+
+    let status_by_id: HashMap<Uuid, &str> = locked_statuses
+        .iter()
+        .map(|(id, status)| (*id, status.as_str()))
+        .collect();
+
+    for (attribute_id, _) in references {
+        match status_by_id.get(&attribute_id.value()) {
+            None => {
+                return Err(ProductVariantRepositoryError::AttributeNotFound.into());
+            }
+            Some(status) if *status != "active" => {
+                return Err(ProductVariantRepositoryError::AttributeNotActive.into());
+            }
+            Some(_) => {}
+        }
+    }
+
+    let option_rows = attribute_options::table
+        .select((
+            attribute_options::attribute_id,
+            attribute_options::id,
+            attribute_options::is_active,
+        ))
+        .filter(attribute_options::attribute_id.eq_any(&attribute_uuids))
+        .load::<(Uuid, Uuid, bool)>(conn)
+        .await?;
+
+    for (attribute_id, option_id) in references {
+        let row = option_rows
+            .iter()
+            .find(|(attr, id, _)| *attr == attribute_id.value() && *id == option_id.value());
+
+        match row {
+            None => {
+                return Err(ProductVariantRepositoryError::AttributeOptionNotFound.into());
+            }
+            Some((_, _, is_active)) if !*is_active => {
+                return Err(ProductVariantRepositoryError::AttributeOptionNotActive.into());
+            }
+            Some(_) => {}
+        }
+    }
+
+    Ok(())
+}
+
 #[async_trait]
 impl ProductVariantRepository for PostgresProductVariantRepository {
     async fn insert(
         &self,
         variant: ProductVariant,
-        guard: std::sync::Arc<dyn ProductTypeCatalog>,
     ) -> Result<(), ProductVariantRepositoryError> {
         let mut conn = self.pool.get().await.map_err(map_pool_error)?;
 
@@ -81,13 +158,14 @@ impl ProductVariantRepository for PostgresProductVariantRepository {
                 // Lock order (Phase D protocol): product type row
                 // first, then the product row. Axis configuration
                 // changes and lifecycle transitions serialize on the
-                // same type-row lock, so the guard snapshot below is
-                // stable for the rest of this transaction.
-                let _ = product_types::table
+                // same type-row lock, so the status and links read
+                // on this connection below are stable for the rest
+                // of this transaction — no second pool checkout.
+                let (_, type_status) = product_types::table
                     .find(product_type_id.value())
                     .for_update()
-                    .select(product_types::id)
-                    .first::<Uuid>(conn)
+                    .select((product_types::id, product_types::status))
+                    .first::<(Uuid, String)>(conn)
                     .await
                     .optional()?
                     .ok_or(ProductVariantRepositoryError::Storage(
@@ -103,23 +181,23 @@ impl ProductVariantRepository for PostgresProductVariantRepository {
                     .optional()?
                     .ok_or(ProductVariantRepositoryError::NotFound)?;
 
-                let snapshot = guard
-                    .product_type_snapshot(product_type_id)
-                    .await
-                    .map_err(|error| ProductVariantRepositoryError::Storage(Box::new(error)))?
-                    .ok_or(ProductVariantRepositoryError::Storage(
-                        "Product type disappeared during variant creation".into(),
-                    ))?;
-
-                if !snapshot.status.is_active() {
+                if type_status != "active" {
                     return Err(ProductVariantRepositoryError::ProductTypeNotActive.into());
                 }
 
-                let axis_ids: HashSet<_> = snapshot
-                    .attributes
-                    .iter()
-                    .filter(|link| link.is_variant_axis)
-                    .map(|link| link.attribute_id)
+                let links = product_type_attributes::table
+                    .filter(product_type_attributes::product_type_id.eq(product_type_id.value()))
+                    .select((
+                        product_type_attributes::attribute_id,
+                        product_type_attributes::is_variant_axis,
+                    ))
+                    .load::<(Uuid, bool)>(conn)
+                    .await?;
+
+                let axis_ids: HashSet<AttributeId> = links
+                    .into_iter()
+                    .filter(|(_, is_variant_axis)| *is_variant_axis)
+                    .map(|(attribute_id, _)| AttributeId::from_uuid(attribute_id))
                     .collect();
 
                 let combination_attribute_ids: HashSet<_> = variant
@@ -166,6 +244,17 @@ impl ProductVariantRepository for PostgresProductVariantRepository {
                         return Err(ProductVariantRepositoryError::ProductHasStock.into());
                     }
                 }
+
+                // §2: lock the combination attribute rows (in id
+                // order) and revalidate attribute/option lifecycle
+                // on this connection before writing references.
+                let references: Vec<(AttributeId, AttributeOptionId)> = variant
+                    .combination()
+                    .iter()
+                    .map(|option| (option.attribute_id, option.option_id))
+                    .collect();
+
+                validate_combination_references(conn, &references).await?;
 
                 diesel::insert_into(product_variants::table)
                     .values((

@@ -1,4 +1,4 @@
-use std::{error::Error, sync::Arc};
+use std::error::Error;
 
 use chrono::Utc;
 use diesel::{sql_query, sql_types};
@@ -17,7 +17,7 @@ use byjens_shop::{
             infrastructure::persistence::PostgresAttributeRepository,
         },
         product::{
-            application::ports::{ProductRepository, ProductTypeCatalog},
+            application::ports::ProductRepository,
             domain::{
                 Product, ProductAttributeValue, ProductId, ProductVariant, ProductVariantId,
                 VariantAttributeOption,
@@ -27,20 +27,15 @@ use byjens_shop::{
             },
         },
         product_type::{
-            application::ports::{ProductTypeRepository, ProductVariantCatalog},
+            application::ports::ProductTypeRepository,
             domain::{
                 ProductType, ProductTypeCode, ProductTypeId, ProductTypeTitleEn, ProductTypeTitleFa,
             },
-            infrastructure::persistence::{
-                PostgresProductTypeReadRepository, PostgresProductTypeRepository,
-            },
+            infrastructure::persistence::PostgresProductTypeRepository,
         },
     },
-    integrations::product_product_type::ProductTypeCatalogAdapter,
     shared::database::DbPool,
 };
-
-use crate::common::fixtures::product_variant_guard;
 
 type TestResult<T> = Result<T, Box<dyn Error + Send + Sync>>;
 
@@ -52,8 +47,6 @@ pub struct VariantWorld {
     attribute_repository: PostgresAttributeRepository,
     pub product_repository: PostgresProductRepository,
     pub product_type_repository: PostgresProductTypeRepository,
-    pub type_catalog: Arc<dyn ProductTypeCatalog>,
-    pub variant_guard: Arc<dyn ProductVariantCatalog>,
     created_product_ids: Vec<ProductId>,
     created_product_type_ids: Vec<ProductTypeId>,
     created_attribute_ids: Vec<AttributeId>,
@@ -61,18 +54,11 @@ pub struct VariantWorld {
 
 impl VariantWorld {
     pub fn new(pool: DbPool) -> Self {
-        let type_catalog: Arc<dyn ProductTypeCatalog> = Arc::new(ProductTypeCatalogAdapter::new(
-            Arc::new(PostgresProductTypeReadRepository::new(pool.clone())),
-        ));
-        let variant_guard = product_variant_guard(&pool);
-
         Self {
             pool: pool.clone(),
             attribute_repository: PostgresAttributeRepository::new(pool.clone()),
             product_repository: PostgresProductRepository::new(pool.clone()),
             product_type_repository: PostgresProductTypeRepository::new(pool.clone()),
-            type_catalog,
-            variant_guard,
             created_product_ids: Vec::new(),
             created_product_type_ids: Vec::new(),
             created_attribute_ids: Vec::new(),
@@ -163,25 +149,13 @@ impl VariantWorld {
 
         for attribute_id in axis_attribute_ids {
             self.product_type_repository
-                .attach_attribute(
-                    product_type.id(),
-                    *attribute_id,
-                    false,
-                    true,
-                    Arc::clone(&self.variant_guard),
-                )
+                .attach_attribute(product_type.id(), *attribute_id, false, true,)
                 .await?;
         }
 
         for attribute_id in other_attribute_ids {
             self.product_type_repository
-                .attach_attribute(
-                    product_type.id(),
-                    *attribute_id,
-                    false,
-                    false,
-                    Arc::clone(&self.variant_guard),
-                )
+                .attach_attribute(product_type.id(), *attribute_id, false, false,)
                 .await?;
         }
 

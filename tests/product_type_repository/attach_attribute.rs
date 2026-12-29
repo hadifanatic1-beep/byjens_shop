@@ -14,7 +14,7 @@ use byjens_shop::features::{
 
 use crate::common::{
     database,
-    fixtures::{AttributeFixtures, ProductTypeFixtures, product_variant_guard},
+    fixtures::{AttributeFixtures, ProductTypeFixtures},
 };
 use std::sync::Arc;
 
@@ -23,7 +23,6 @@ async fn should_attach_and_detach_attribute() {
     let pool = database::setup()
         .await
         .expect("Failed to connect to test database");
-    let guard = product_variant_guard(&pool);
 
     let product_type_repository = PostgresProductTypeRepository::new(pool.clone());
     let read_repository = PostgresProductTypeReadRepository::new(pool.clone());
@@ -42,13 +41,7 @@ async fn should_attach_and_detach_attribute() {
         .expect("Failed to create attribute");
 
     product_type_repository
-        .attach_attribute(
-            product_type.id(),
-            attribute.id(),
-            true,
-            false,
-            Arc::clone(&guard),
-        )
+        .attach_attribute(product_type.id(), attribute.id(), true, false,)
         .await
         .expect("Failed to attach attribute");
 
@@ -83,7 +76,7 @@ async fn should_attach_and_detach_attribute() {
     );
 
     product_type_repository
-        .detach_attribute(product_type.id(), attribute.id(), Arc::clone(&guard))
+        .detach_attribute(product_type.id(), attribute.id())
         .await
         .expect("Failed to detach attribute");
 
@@ -109,7 +102,6 @@ async fn should_return_duplicate_error_when_attach_is_repeated() {
     let pool = database::setup()
         .await
         .expect("Failed to connect to test database");
-    let guard = product_variant_guard(&pool);
 
     let product_type_repository = PostgresProductTypeRepository::new(pool.clone());
     let attribute_repository = PostgresAttributeRepository::new(pool.clone());
@@ -127,24 +119,12 @@ async fn should_return_duplicate_error_when_attach_is_repeated() {
         .expect("Failed to create attribute");
 
     product_type_repository
-        .attach_attribute(
-            product_type.id(),
-            attribute.id(),
-            false,
-            false,
-            Arc::clone(&guard),
-        )
+        .attach_attribute(product_type.id(), attribute.id(), false, false,)
         .await
         .expect("Failed to attach attribute");
 
     let result = product_type_repository
-        .attach_attribute(
-            product_type.id(),
-            attribute.id(),
-            false,
-            false,
-            Arc::clone(&guard),
-        )
+        .attach_attribute(product_type.id(), attribute.id(), false, false,)
         .await;
 
     assert!(matches!(
@@ -167,7 +147,6 @@ async fn should_return_link_not_found_when_detaching_missing_attribute() {
     let pool = database::setup()
         .await
         .expect("Failed to connect to test database");
-    let guard = product_variant_guard(&pool);
 
     let product_type_repository = PostgresProductTypeRepository::new(pool.clone());
     let attribute_repository = PostgresAttributeRepository::new(pool.clone());
@@ -185,7 +164,7 @@ async fn should_return_link_not_found_when_detaching_missing_attribute() {
         .expect("Failed to create attribute");
 
     let result = product_type_repository
-        .detach_attribute(product_type.id(), attribute.id(), Arc::clone(&guard))
+        .detach_attribute(product_type.id(), attribute.id())
         .await;
 
     assert!(matches!(

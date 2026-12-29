@@ -4,9 +4,7 @@ use crate::features::product_type::application::{
     ActivateProductType, ArchiveProductType, AttachAttributeToProductType, CreateProductType,
     DetachAttributeFromProductType, GetProductTypeByCode, GetProductTypeById,
     ListProductTypeAttributes, ListProductTypes, UpdateProductTypeDetails,
-    ports::{
-        AttributeCatalog, ProductTypeReadRepository, ProductTypeRepository, ProductVariantCatalog,
-    },
+    ports::{AttributeCatalog, ProductTypeReadRepository, ProductTypeRepository},
 };
 
 #[derive(Clone)]
@@ -31,20 +29,20 @@ impl ProductTypeState {
     pub fn new(
         repository: Arc<dyn ProductTypeRepository>,
         attribute_catalog: Arc<dyn AttributeCatalog>,
-        variant_guard: Arc<dyn ProductVariantCatalog>,
     ) -> Self {
         Self {
-            activate_product_type: Arc::new(ActivateProductType::new(Arc::clone(&repository))),
+            activate_product_type: Arc::new(ActivateProductType::new(
+                Arc::clone(&repository),
+                Arc::clone(&attribute_catalog),
+            )),
             archive_product_type: Arc::new(ArchiveProductType::new(Arc::clone(&repository))),
             attach_attribute_to_product_type: Arc::new(AttachAttributeToProductType::new(
                 Arc::clone(&repository),
                 Arc::clone(&attribute_catalog),
-                Arc::clone(&variant_guard),
             )),
             create_product_type: Arc::new(CreateProductType::new(Arc::clone(&repository))),
             detach_attribute_from_product_type: Arc::new(DetachAttributeFromProductType::new(
                 Arc::clone(&repository),
-                variant_guard,
             )),
             get_product_type_by_code: Arc::new(GetProductTypeByCode::new(Arc::clone(&repository))),
             get_product_type_by_id: Arc::new(GetProductTypeById::new(Arc::clone(&repository))),

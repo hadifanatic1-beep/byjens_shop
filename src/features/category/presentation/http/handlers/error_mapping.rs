@@ -279,6 +279,11 @@ impl From<SetCategoryFiltersError> for ApiError {
                 "All filter attributes must be active",
             ),
 
+            SetCategoryFiltersError::UnsupportedAttributeType => Self::unprocessable_entity(
+                "CATEGORY_FILTER_ATTRIBUTE_TYPE_NOT_SUPPORTED",
+                "Only select attributes can be configured as category filters",
+            ),
+
             SetCategoryFiltersError::Unexpected(source) => {
                 ApiError::internal_server_error().with_internal_detail(source.to_string())
             }
@@ -350,6 +355,29 @@ impl From<SeedCategoryFiltersFromProductTypeError> for ApiError {
 
             SeedCategoryFiltersFromProductTypeError::CatalogUnavailable(source) => {
                 map_product_type_error(source)
+            }
+
+            SeedCategoryFiltersFromProductTypeError::AttributeCatalogUnavailable(source) => {
+                map_attribute_catalog_error(source)
+            }
+
+            SeedCategoryFiltersFromProductTypeError::AttributeNotFound => Self::not_found(
+                "ATTRIBUTE_NOT_FOUND",
+                "A linked attribute was not found",
+            ),
+
+            SeedCategoryFiltersFromProductTypeError::AttributeNotActive => {
+                Self::unprocessable_entity(
+                    "CATEGORY_FILTER_ATTRIBUTE_NOT_ACTIVE",
+                    "All filter attributes must be active",
+                )
+            }
+
+            SeedCategoryFiltersFromProductTypeError::UnsupportedAttributeType => {
+                Self::unprocessable_entity(
+                    "CATEGORY_FILTER_ATTRIBUTE_TYPE_NOT_SUPPORTED",
+                    "Only select attributes can be configured as category filters",
+                )
             }
         }
     }

@@ -2,6 +2,7 @@ mod common;
 
 mod product_repository {
     mod categories;
+    mod concurrency;
     mod create;
     mod delete;
     mod find_by_id;

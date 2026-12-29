@@ -22,6 +22,10 @@ pub struct ProductState {
     pub set_product_attribute_value: Arc<SetProductAttributeValue>,
     pub update_product_details: Arc<UpdateProductDetails>,
     pub update_product_variant: Arc<UpdateProductVariant>,
+    /// Exposed for presentation-layer enrichment of variant
+    /// responses (nested attribute/option details); use cases keep
+    /// their own clones.
+    pub attribute_catalog: Arc<dyn AttributeCatalog>,
 }
 
 impl ProductState {
@@ -75,10 +79,11 @@ impl ProductState {
             )),
             update_product_details: Arc::new(UpdateProductDetails::new(
                 repository,
-                attribute_catalog,
+                Arc::clone(&attribute_catalog),
                 product_type_catalog,
             )),
             update_product_variant: Arc::new(UpdateProductVariant::new(variant_repository)),
+            attribute_catalog,
         }
     }
 }

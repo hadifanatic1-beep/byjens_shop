@@ -148,6 +148,29 @@ impl From<ActivateProductTypeError> for ApiError {
                 Self::not_found("PRODUCT_TYPE_NOT_FOUND", PRODUCT_TYPE_NOT_FOUND_DETAIL)
             }
 
+            ActivateProductTypeError::LinkedAttributeNotFound => {
+                Self::unprocessable_entity(
+                    "PRODUCT_TYPE_LINKED_ATTRIBUTE_NOT_FOUND",
+                    "A linked attribute was not found",
+                )
+            }
+
+            ActivateProductTypeError::LinkedAttributeNotActive => {
+                Self::unprocessable_entity(
+                    "PRODUCT_TYPE_LINKED_ATTRIBUTE_NOT_ACTIVE",
+                    "Linked variant-axis and required attributes must be active",
+                )
+            }
+
+            ActivateProductTypeError::VariantAxisRequiresSelectAttribute => {
+                Self::unprocessable_entity(
+                    "PRODUCT_TYPE_ATTRIBUTE_NOT_SELECT",
+                    "Only select attributes can be variant axes",
+                )
+            }
+
+            ActivateProductTypeError::AttributeCatalogUnavailable(source) => source.into(),
+
             ActivateProductTypeError::Domain(source) => source.into(),
             ActivateProductTypeError::Repository(source) => source.into(),
         }

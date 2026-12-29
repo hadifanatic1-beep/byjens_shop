@@ -219,9 +219,7 @@ impl CreateProductVariant {
             other => CreateProductVariantError::Domain(other),
         })?;
 
-        self.variant_repository
-            .insert(variant.clone(), Arc::clone(&self.product_type_catalog))
-            .await
+        self.variant_repository.insert(variant.clone()).await
             .map_err(|error| match error {
                 ProductVariantRepositoryError::NotFound => {
                     CreateProductVariantError::ProductNotFound
@@ -243,6 +241,28 @@ impl CreateProductVariant {
                 }
                 ProductVariantRepositoryError::DuplicateSku => {
                     CreateProductVariantError::SkuAlreadyExists
+                }
+                // Transaction-time lifecycle revalidation failures
+                // surface with the same codes as catalog validation.
+                ProductVariantRepositoryError::AttributeNotFound => {
+                    CreateProductVariantError::InvalidOption(
+                        AttributeValueRejection::AttributeNotFound,
+                    )
+                }
+                ProductVariantRepositoryError::AttributeNotActive => {
+                    CreateProductVariantError::InvalidOption(
+                        AttributeValueRejection::AttributeNotActive,
+                    )
+                }
+                ProductVariantRepositoryError::AttributeOptionNotFound => {
+                    CreateProductVariantError::InvalidOption(
+                        AttributeValueRejection::AttributeOptionNotFound,
+                    )
+                }
+                ProductVariantRepositoryError::AttributeOptionNotActive => {
+                    CreateProductVariantError::InvalidOption(
+                        AttributeValueRejection::AttributeOptionNotActive,
+                    )
                 }
                 other => CreateProductVariantError::Repository(other),
             })?;
@@ -386,7 +406,7 @@ mod tests {
             .variant_repository
             .expect_insert()
             .times(1)
-            .returning(|_, _| Ok(()));
+            .returning(|_| Ok(()));
 
         let variant = fixture
             .use_case()
@@ -577,7 +597,7 @@ mod tests {
             .variant_repository
             .expect_insert()
             .times(1)
-            .returning(|_, _| Err(ProductVariantRepositoryError::DuplicateCombination));
+            .returning(|_| Err(ProductVariantRepositoryError::DuplicateCombination));
 
         let error = fixture
             .use_case()

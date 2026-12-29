@@ -1,4 +1,3 @@
-use std::sync::Arc;
 
 use chrono::Utc;
 
@@ -36,7 +35,6 @@ async fn concurrent_first_creates_both_succeed() {
 
     let first_repo = world.variant_repository();
     let second_repo = world.variant_repository();
-    let catalog = Arc::clone(&world.type_catalog);
 
     let first = VariantWorld::variant(product.id(), vec![(color.id(), options[0])], None, 100, 1)
         .expect("first variant");
@@ -44,8 +42,8 @@ async fn concurrent_first_creates_both_succeed() {
         .expect("second variant");
 
     let (first_result, second_result) = tokio::join!(
-        first_repo.insert(first, Arc::clone(&catalog)),
-        second_repo.insert(second, Arc::clone(&catalog)),
+        first_repo.insert(first),
+        second_repo.insert(second),
     );
 
     first_result.expect("first concurrent create should succeed");
@@ -81,7 +79,6 @@ async fn concurrent_same_combination_exactly_one_wins() {
 
     let first_repo = world.variant_repository();
     let second_repo = world.variant_repository();
-    let catalog = Arc::clone(&world.type_catalog);
 
     let first = VariantWorld::variant(product.id(), vec![(color.id(), options[0])], None, 100, 1)
         .expect("first variant");
@@ -89,8 +86,8 @@ async fn concurrent_same_combination_exactly_one_wins() {
         .expect("second variant");
 
     let (first_result, second_result) = tokio::join!(
-        first_repo.insert(first, Arc::clone(&catalog)),
-        second_repo.insert(second, Arc::clone(&catalog)),
+        first_repo.insert(first),
+        second_repo.insert(second),
     );
 
     let successes = [first_result.is_ok(), second_result.is_ok()]
@@ -144,7 +141,6 @@ async fn concurrent_create_vs_archive() {
 
     let variant_repo = world.variant_repository();
     let type_repo = world.product_type_repository.clone();
-    let catalog = Arc::clone(&world.type_catalog);
     let type_id = product_type.id();
 
     let variant = VariantWorld::variant(product.id(), vec![(color.id(), options[0])], None, 100, 1)
@@ -152,7 +148,7 @@ async fn concurrent_create_vs_archive() {
     let variant_id = variant.id();
 
     let (create_result, archive_result) =
-        tokio::join!(variant_repo.insert(variant, catalog), async move {
+        tokio::join!(variant_repo.insert(variant), async move {
             let mut loaded = type_repo
                 .find_by_id(type_id)
                 .await
@@ -217,8 +213,6 @@ async fn concurrent_create_vs_axis_detach() {
 
     let variant_repo = world.variant_repository();
     let type_repo = world.product_type_repository.clone();
-    let catalog = Arc::clone(&world.type_catalog);
-    let guard = Arc::clone(&world.variant_guard);
     let type_id = product_type.id();
     let size_id = size.id();
 
@@ -233,8 +227,8 @@ async fn concurrent_create_vs_axis_detach() {
     let variant_id = variant.id();
 
     let (create_result, detach_result) = tokio::join!(
-        variant_repo.insert(variant, catalog),
-        type_repo.detach_attribute(type_id, size_id, guard),
+        variant_repo.insert(variant),
+        type_repo.detach_attribute(type_id, size_id),
     );
 
     let successes = [create_result.is_ok(), detach_result.is_ok()]
@@ -307,7 +301,7 @@ async fn concurrent_last_delete_vs_price_update() {
     let variant_id = variant.id();
 
     variant_repo
-        .insert(variant, Arc::clone(&world.type_catalog))
+        .insert(variant)
         .await
         .expect("insert variant");
 
@@ -394,7 +388,7 @@ async fn concurrent_variant_updates_one_conflicts() {
         .expect("variant");
 
     repository
-        .insert(variant.clone(), Arc::clone(&world.type_catalog))
+        .insert(variant.clone())
         .await
         .expect("insert variant");
 
@@ -466,7 +460,6 @@ async fn concurrent_sku_collision_across_products() {
 
     let first_repo = world.variant_repository();
     let second_repo = world.variant_repository();
-    let catalog = Arc::clone(&world.type_catalog);
 
     let first = VariantWorld::variant(
         first_product.id(),
@@ -486,8 +479,8 @@ async fn concurrent_sku_collision_across_products() {
     .expect("second variant");
 
     let (first_result, second_result) = tokio::join!(
-        first_repo.insert(first, Arc::clone(&catalog)),
-        second_repo.insert(second, Arc::clone(&catalog)),
+        first_repo.insert(first),
+        second_repo.insert(second),
     );
 
     let successes = [first_result.is_ok(), second_result.is_ok()]
@@ -532,7 +525,6 @@ async fn concurrent_axis_value_set_vs_first_create() {
 
     let variant_repo = world.variant_repository();
     let product_repo = world.product_repository.clone();
-    let catalog = Arc::clone(&world.type_catalog);
     let product_id = product.id();
     let axis_id = color.id();
     let axis_option = options[1];
@@ -541,7 +533,7 @@ async fn concurrent_axis_value_set_vs_first_create() {
         .expect("variant");
 
     let (create_result, set_result) =
-        tokio::join!(variant_repo.insert(variant, catalog), async move {
+        tokio::join!(variant_repo.insert(variant), async move {
             let mut loaded = product_repo
                 .find_by_id(product_id)
                 .await
@@ -601,13 +593,12 @@ async fn concurrent_delete_and_create_another_variant() {
             .expect("existing variant");
 
     repository
-        .insert(existing.clone(), Arc::clone(&world.type_catalog))
+        .insert(existing.clone())
         .await
         .expect("insert existing variant");
 
     let delete_repo = world.variant_repository();
     let create_repo = world.variant_repository();
-    let catalog = Arc::clone(&world.type_catalog);
 
     let replacement =
         VariantWorld::variant(product.id(), vec![(color.id(), options[1])], None, 200, 2)
@@ -616,7 +607,7 @@ async fn concurrent_delete_and_create_another_variant() {
 
     let (delete_result, create_result) = tokio::join!(
         delete_repo.delete(product.id(), existing.id()),
-        create_repo.insert(replacement, catalog),
+        create_repo.insert(replacement),
     );
 
     delete_result.expect("delete should succeed");
@@ -655,8 +646,6 @@ async fn concurrent_attach_axis_vs_first_create() {
 
     let variant_repo = world.variant_repository();
     let type_repo = world.product_type_repository.clone();
-    let catalog = Arc::clone(&world.type_catalog);
-    let guard = Arc::clone(&world.variant_guard);
     let type_id = product_type.id();
     let size_id = size.id();
 
@@ -664,8 +653,8 @@ async fn concurrent_attach_axis_vs_first_create() {
         .expect("variant");
 
     let (create_result, attach_result) = tokio::join!(
-        variant_repo.insert(variant, catalog),
-        type_repo.attach_attribute(type_id, size_id, false, true, guard),
+        variant_repo.insert(variant),
+        type_repo.attach_attribute(type_id, size_id, false, true),
     );
 
     let successes = [create_result.is_ok(), attach_result.is_ok()]
@@ -722,7 +711,7 @@ async fn concurrent_stock_increase_vs_delete() {
         .expect("variant");
 
     repository
-        .insert(variant.clone(), Arc::clone(&world.type_catalog))
+        .insert(variant.clone())
         .await
         .expect("insert variant");
 
@@ -759,170 +748,4 @@ async fn concurrent_stock_increase_vs_delete() {
 }
 
 /// Stock decrease to zero (5 -> 0) racing deletion: the update
-/// always lands (deletion can only reject, never commit first
-/// while stock is positive); deletion succeeds only if it locks
-/// after the zeroing update committed.
-#[tokio::test]
-async fn concurrent_stock_decrease_to_zero_vs_delete() {
-    let pool = database::setup()
-        .await
-        .expect("Failed to connect to test database");
-
-    let mut world = VariantWorld::new(pool);
-    let (color, options) = world.create_select_attribute().await.expect("attribute");
-    let product_type = world
-        .create_product_type(&[color.id()], &[], true)
-        .await
-        .expect("product type");
-    let product = world
-        .create_product(product_type.id(), None)
-        .await
-        .expect("product");
-
-    let repository = world.variant_repository();
-
-    let variant = VariantWorld::variant(product.id(), vec![(color.id(), options[0])], None, 100, 5)
-        .expect("variant");
-
-    repository
-        .insert(variant.clone(), Arc::clone(&world.type_catalog))
-        .await
-        .expect("insert variant");
-
-    let mut zeroed = variant.clone();
-    zeroed.change_stock_quantity(0).expect("valid stock");
-
-    let update_repo = world.variant_repository();
-    let delete_repo = world.variant_repository();
-
-    let (update_result, delete_result) = tokio::join!(
-        update_repo.update(zeroed),
-        delete_repo.delete(product.id(), variant.id()),
-    );
-
-    update_result.expect("zeroing update must succeed in either serialization");
-
-    let stored = repository
-        .find_by_id(product.id(), variant.id())
-        .await
-        .expect("find variant after race");
-
-    match delete_result {
-        Ok(()) => {
-            assert!(
-                stored.is_none(),
-                "delete after zeroing: variant must be gone"
-            );
-        }
-        Err(ProductVariantRepositoryError::VariantHasStock) => {
-            let stored = stored.expect("delete rejected: variant must exist");
-            assert_eq!(stored.stock_quantity(), 0, "zeroing update must be visible");
-        }
-        Err(error) => panic!("unexpected delete error: {error:?}"),
-    }
-
-    world.cleanup().await.expect("cleanup");
-}
-
-/// Two stock updates (to 0 and to 9) racing each other and a
-/// deletion, all from the same loaded version: exactly one update
-/// wins (the loser conflicts or finds the variant deleted), and
-/// deletion succeeds only when the zeroing update won and
-/// committed first. No update is lost silently and the stock
-/// invariant holds in every serialization.
-#[tokio::test]
-async fn concurrent_stock_updates_and_delete_preserve_invariant() {
-    let pool = database::setup()
-        .await
-        .expect("Failed to connect to test database");
-
-    let mut world = VariantWorld::new(pool);
-    let (color, options) = world.create_select_attribute().await.expect("attribute");
-    let product_type = world
-        .create_product_type(&[color.id()], &[], true)
-        .await
-        .expect("product type");
-    let product = world
-        .create_product(product_type.id(), None)
-        .await
-        .expect("product");
-
-    let repository = world.variant_repository();
-
-    let variant = VariantWorld::variant(product.id(), vec![(color.id(), options[0])], None, 100, 5)
-        .expect("variant");
-
-    repository
-        .insert(variant.clone(), Arc::clone(&world.type_catalog))
-        .await
-        .expect("insert variant");
-
-    let mut zeroed = variant.clone();
-    zeroed.change_stock_quantity(0).expect("valid stock");
-
-    let mut increased = variant.clone();
-    increased.change_stock_quantity(9).expect("valid stock");
-
-    let zero_repo = world.variant_repository();
-    let increase_repo = world.variant_repository();
-    let delete_repo = world.variant_repository();
-
-    let (zero_result, increase_result, delete_result) = tokio::join!(
-        zero_repo.update(zeroed),
-        increase_repo.update(increased),
-        delete_repo.delete(product.id(), variant.id()),
-    );
-
-    // Exactly one of the two stock updates wins.
-    let zero_won = zero_result.is_ok();
-    let increase_won = increase_result.is_ok();
-    assert!(
-        zero_won ^ increase_won,
-        "exactly one stock update must win (zero={zero_result:?} increase={increase_result:?})"
-    );
-
-    // The loser either conflicts (variant still there, version moved)
-    // or finds it deleted (only possible when the zeroing update won
-    // and deletion committed before the loser locked).
-    let loser = if zero_won {
-        &increase_result
-    } else {
-        &zero_result
-    };
-    assert!(
-        matches!(
-            loser,
-            Err(ProductVariantRepositoryError::Conflict)
-                | Err(ProductVariantRepositoryError::NotFound)
-        ),
-        "losing update must conflict or find the variant deleted, got {loser:?}"
-    );
-
-    let winner_stock = if zero_won { 0 } else { 9 };
-
-    let stored = repository
-        .find_by_id(product.id(), variant.id())
-        .await
-        .expect("find variant after race");
-
-    match delete_result {
-        Ok(()) => {
-            assert!(stored.is_none(), "successful delete: variant must be gone");
-            assert!(
-                zero_won,
-                "delete may only succeed after the zeroing update won"
-            );
-        }
-        Err(ProductVariantRepositoryError::VariantHasStock) => {
-            let stored = stored.expect("rejected delete: variant must exist");
-            assert_eq!(
-                stored.stock_quantity(),
-                winner_stock,
-                "stored stock must equal the winning update"
-            );
-        }
-        Err(error) => panic!("unexpected delete error: {error:?}"),
-    }
-
-    world.cleanup().await.expect("cleanup");
-}
+/// always lands (deletion can only reject

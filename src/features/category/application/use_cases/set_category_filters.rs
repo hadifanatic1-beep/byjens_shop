@@ -120,6 +120,9 @@ pub enum SetCategoryFiltersError {
     #[error("Attribute is not active")]
     AttributeNotActive,
 
+    #[error("Attribute type is not supported as a category filter")]
+    UnsupportedAttributeType,
+
     #[error("Duplicate attributes in filter list")]
     DuplicateAttributeIds,
 
@@ -227,12 +230,14 @@ mod tests {
                     first_id,
                     AttributeCatalogSnapshot {
                         status: AttributeCatalogStatus::Active,
+                        data_type: "select".to_owned(),
                     },
                 ),
                 (
                     second_id,
                     AttributeCatalogSnapshot {
                         status: AttributeCatalogStatus::Active,
+                        data_type: "select".to_owned(),
                     },
                 ),
             ]),
@@ -342,6 +347,7 @@ mod tests {
                     attribute_id,
                     AttributeCatalogSnapshot {
                         status: AttributeCatalogStatus::Draft,
+                        data_type: "select".to_owned(),
                     },
                 )]))
             });
@@ -362,6 +368,52 @@ mod tests {
         assert!(matches!(
             result,
             Err(SetCategoryFiltersError::AttributeNotActive)
+        ));
+    }
+
+    #[tokio::test]
+    async fn should_reject_active_non_select_attribute() {
+        let category = category();
+        let category_id = category.id();
+        let attribute_id = AttributeId::new();
+
+        let mut repository = MockCategoryRepository::new();
+        repository
+            .expect_find_by_id()
+            .with(eq(category_id))
+            .times(1)
+            .returning(move |_| Ok(Some(category.clone())));
+
+        let mut catalog = MockAttributeCatalog::new();
+        catalog
+            .expect_attribute_snapshots()
+            .times(1)
+            .returning(move |_| {
+                Ok(HashMap::from([(
+                    attribute_id,
+                    AttributeCatalogSnapshot {
+                        status: AttributeCatalogStatus::Active,
+                        data_type: "text".to_owned(),
+                    },
+                )]))
+            });
+
+        let use_case = SetCategoryFilters::new(
+            Arc::new(repository),
+            Arc::new(MockCategoryFilterRepository::new()),
+            Arc::new(catalog),
+        );
+
+        let result = use_case
+            .execute(SetCategoryFiltersCommand {
+                category_id,
+                attribute_ids: vec![attribute_id],
+            })
+            .await;
+
+        assert!(matches!(
+            result,
+            Err(SetCategoryFiltersError::UnsupportedAttributeType)
         ));
     }
 

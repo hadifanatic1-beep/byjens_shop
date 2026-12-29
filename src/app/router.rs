@@ -117,8 +117,9 @@ async fn ready(State(state): State<AppState>) -> Response {
 
 /// Rejects mutating requests without a valid admin API key whenever
 /// `ADMIN_API_KEY` is configured. Read requests stay public either way.
-/// When no key is configured the warning logged at startup has already
-/// flagged the process as development-only.
+/// A missing key reaches this layer only in explicit local-development
+/// unauthenticated mode: `Config::load` fails closed in production and
+/// in development without the bypass opt-in (see `app::config`).
 async fn require_admin_for_writes(
     State(state): State<AppState>,
     request: Request,
@@ -209,7 +210,6 @@ mod tests {
             application::ports::{
                 MockAttributeCatalog as MockProductTypeAttributeCatalog,
                 MockProductTypeReadRepository, MockProductTypeRepository,
-                MockProductVariantCatalog,
             },
             state::{ProductTypeReaderState, ProductTypeState},
         },
@@ -242,7 +242,6 @@ mod tests {
             ProductTypeState::new(
                 Arc::new(MockProductTypeRepository::new()),
                 Arc::new(MockProductTypeAttributeCatalog::new()),
-                Arc::new(MockProductVariantCatalog::new()),
             ),
             ProductTypeReaderState::new(Arc::new(MockProductTypeReadRepository::new())),
             crate::app::AppStateOptions {
@@ -294,6 +293,62 @@ mod tests {
                 Request::post("/products")
                     .header("content-type", "application/json")
                     .header("authorization", "Bearer secret-key")
+                    .body(Body::from("{}"))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+
+        assert_ne!(response.status(), StatusCode::UNAUTHORIZED);
+    }
+
+    #[tokio::test]
+    async fn write_with_wrong_api_key_is_rejected() {
+        let app = app_router(test_state(Some("secret-key".to_owned())));
+
+        let response = app
+            .oneshot(
+                Request::post("/products")
+                    .header("content-type", "application/json")
+                    .header("authorization", "Bearer wrong-key")
+                    .body(Body::from("{}"))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    }
+
+    #[tokio::test]
+    async fn write_with_x_api_key_header_passes_the_auth_gate() {
+        let app = app_router(test_state(Some("secret-key".to_owned())));
+
+        let response = app
+            .oneshot(
+                Request::post("/products")
+                    .header("content-type", "application/json")
+                    .header("x-api-key", "secret-key")
+                    .body(Body::from("{}"))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+
+        assert_ne!(response.status(), StatusCode::UNAUTHORIZED);
+    }
+
+    #[tokio::test]
+    async fn write_without_key_passes_only_in_explicit_open_mode() {
+        // Router-level contract for the explicit local-development
+        // bypass: with no configured key (reachable only through
+        // Config's development opt-in) the gate lets writes through.
+        let app = app_router(test_state(None));
+
+        let response = app
+            .oneshot(
+                Request::post("/products")
+                    .header("content-type", "application/json")
                     .body(Body::from("{}"))
                     .unwrap(),
             )

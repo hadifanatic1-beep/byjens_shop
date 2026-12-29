@@ -7,7 +7,7 @@ use uuid::Uuid;
 use crate::{
     features::product_type::{
         application::{
-            ports::{ProductTypeRepository, ProductTypeRepositoryError, ProductVariantCatalog},
+            ports::{ProductTypeRepository, ProductTypeRepositoryError},
             read_models::ProductTypeAttributeLink,
         },
         domain::{
@@ -21,7 +21,7 @@ use crate::{
             models::{NewProductTypeRow, ProductTypeRow},
         },
     },
-    schema::{product_type_attributes, product_types},
+    schema::{product_type_attributes, product_types, product_variants, products},
     shared::{database::DbPool, kernel::AttributeId},
 };
 
@@ -191,7 +191,6 @@ impl ProductTypeRepository for PostgresProductTypeRepository {
         attribute_id: AttributeId,
         is_required: bool,
         is_variant_axis: bool,
-        guard: std::sync::Arc<dyn ProductVariantCatalog>,
     ) -> Result<(), ProductTypeRepositoryError> {
         let mut conn = self.pool.get().await.map_err(map_pool_error)?;
 
@@ -208,12 +207,11 @@ impl ProductTypeRepository for PostgresProductTypeRepository {
                     return Err(ProductTypeRepositoryError::ProductTypeArchived.into());
                 }
 
-                if is_variant_axis
-                    && guard
-                        .has_variants_for_product_type(product_type_id)
-                        .await
-                        .map_err(|error| ProductTypeRepositoryError::Storage(Box::new(error)))?
-                {
+                // Variant existence is checked on this transaction's
+                // own connection under the type lock (no second
+                // pool checkout): variant creation takes the same
+                // lock first, so the result is stable here.
+                if is_variant_axis && has_variants_for_product_type(conn, product_type_id).await? {
                     return Err(ProductTypeRepositoryError::ProductTypeHasVariants.into());
                 }
 
@@ -239,7 +237,6 @@ impl ProductTypeRepository for PostgresProductTypeRepository {
         &self,
         product_type_id: ProductTypeId,
         attribute_id: AttributeId,
-        guard: std::sync::Arc<dyn ProductVariantCatalog>,
     ) -> Result<(), ProductTypeRepositoryError> {
         let mut conn = self.pool.get().await.map_err(map_pool_error)?;
 
@@ -262,12 +259,9 @@ impl ProductTypeRepository for PostgresProductTypeRepository {
                     .optional()?
                     .ok_or(ProductTypeRepositoryError::AttributeLinkNotFound)?;
 
-                if is_variant_axis
-                    && guard
-                        .has_variants_for_product_type(product_type_id)
-                        .await
-                        .map_err(|error| ProductTypeRepositoryError::Storage(Box::new(error)))?
-                {
+                // Same-connection variant-existence check under the
+                // type lock (see attach_attribute).
+                if is_variant_axis && has_variants_for_product_type(conn, product_type_id).await? {
                     return Err(ProductTypeRepositoryError::ProductTypeHasVariants.into());
                 }
 
@@ -320,6 +314,24 @@ impl ProductTypeRepository for PostgresProductTypeRepository {
             )
             .collect())
     }
+}
+
+/// Whether any product of this type already has variants, read on
+/// the caller's transaction connection. The caller holds the
+/// product type row lock, which variant creation also takes
+/// first, so the answer cannot change mid-transaction.
+async fn has_variants_for_product_type(
+    conn: &mut diesel_async::AsyncPgConnection,
+    product_type_id: ProductTypeId,
+) -> Result<bool, TransactionError> {
+    diesel::select(diesel::dsl::exists(
+        product_variants::table
+            .inner_join(products::table)
+            .filter(products::product_type_id.eq(product_type_id.value())),
+    ))
+    .get_result::<bool>(conn)
+    .await
+    .map_err(TransactionError::from)
 }
 
 /// Locks the product type row (`FOR UPDATE`) and returns its
