@@ -242,15 +242,9 @@ struct PidRow {
 }
 
 #[derive(diesel::QueryableByName)]
-struct LockActivityRow {
-    #[diesel(sql_type = diesel::sql_types::Integer)]
-    pid: i32,
+struct LockActivityTextRow {
     #[diesel(sql_type = diesel::sql_types::Text)]
-    wait_event: Option<String>,
-    #[diesel(sql_type = diesel::sql_types::Text)]
-    state: Option<String>,
-    #[diesel(sql_type = diesel::sql_types::Text)]
-    activity_query: Option<String>,
+    line: String,
 }
 
 /// Temporary diagnostic: snapshot of lock-waiting sessions
@@ -262,27 +256,18 @@ async fn lock_activity_snapshot(
     let Ok(mut conn) = pool.get().await else {
         return "    (no connection)".to_owned();
     };
-    let rows = sql_query(
-        "SELECT pid, wait_event, state, left(query, 160) AS activity_query \
+    let row = sql_query(
+        "SELECT coalesce(string_agg(format('pid=%s wait_event=%s state=%s query=%s', \
+         pid, wait_event, state, left(query, 160)), E'\\n    '), \
+         '(no lock-waiting sessions)') AS line \
          FROM pg_stat_activity \
-         WHERE wait_event_type = 'Lock' OR pid = $1 \
-         ORDER BY pid",
+         WHERE wait_event_type = 'Lock' OR pid = $1",
     )
     .bind::<sql_types::Integer, _>(blocker_pid)
-    .get_results::<LockActivityRow>(&mut conn)
+    .get_result::<LockActivityTextRow>(&mut conn)
     .await;
-    match rows {
-        Ok(rows) if rows.is_empty() => "    (no lock-waiting sessions)".to_owned(),
-        Ok(rows) => rows
-            .iter()
-            .map(|row| {
-                format!(
-                    "    pid={} wait_event={:?} state={:?} query={:?}",
-                    row.pid, row.wait_event, row.state, row.activity_query
-                )
-            })
-            .collect::<Vec<_>>()
-            .join("\n"),
+    match row {
+        Ok(row) => format!("    {}", row.line),
         Err(error) => format!("    (snapshot query failed: {error:?})"),
     }
 }
