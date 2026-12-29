@@ -34,7 +34,7 @@ use crate::{
         product_type::{
             application::ports::{
                 AttributeCatalog as ProductTypeAttributeCatalog, ProductTypeReadRepository,
-                ProductTypeRepository, ProductVariantCatalog as ProductTypeVariantCatalog,
+                ProductTypeRepository,
             },
             infrastructure::{PostgresProductTypeReadRepository, PostgresProductTypeRepository},
             state::{ProductTypeReaderState, ProductTypeState},
@@ -46,7 +46,6 @@ use crate::{
         product_attribute::AttributeCatalogAdapter,
         product_product_type::ProductTypeCatalogAdapter,
         product_type_attribute::ProductTypeAttributeCatalogAdapter,
-        product_type_product::ProductVariantCatalogAdapter,
     },
     shared::database::{DbPool, create_pool_with_max_size},
 };
@@ -63,7 +62,14 @@ pub async fn run() -> Result<()> {
     let config = Config::load()?;
 
     if config.admin_api_key.is_none() {
-        tracing::warn!("ADMIN_API_KEY is not set: mutating endpoints are open (development only).");
+        // Only reachable with APP_ENV=development plus the explicit
+        // ALLOW_UNAUTHENTICATED_WRITES=true opt-in; Config::load
+        // fails closed in every other case.
+        tracing::warn!(
+            "Unauthenticated local development mode explicitly enabled \
+             (ALLOW_UNAUTHENTICATED_WRITES=true): mutating endpoints are open. \
+             Never use this in production."
+        );
     }
 
     let database_url = config.database_url.clone();
@@ -200,15 +206,8 @@ fn build_app(pool: DbPool, config: &Config) -> Router {
         ProductTypeAttributeCatalogAdapter::new(Arc::clone(&attribute_read_repository)),
     );
 
-    let product_variant_catalog: Arc<dyn ProductTypeVariantCatalog> = Arc::new(
-        ProductVariantCatalogAdapter::new(product_variant_repository),
-    );
-
-    let product_type_state = ProductTypeState::new(
-        product_type_repository,
-        product_type_attribute_catalog,
-        product_variant_catalog,
-    );
+    let product_type_state =
+        ProductTypeState::new(product_type_repository, product_type_attribute_catalog);
     let product_type_reader_state = ProductTypeReaderState::new(product_type_read_repository);
 
     let state = AppState::new(

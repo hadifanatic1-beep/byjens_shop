@@ -57,6 +57,14 @@ pub trait AttributeCatalog: Send + Sync {
         attribute_id: AttributeId,
     ) -> Result<Option<AttributeCatalogSnapshot>, AttributeCatalogError>;
 
+    /// Loads lifecycle and data-type facts for many attributes in
+    /// one batch. Attributes that no longer exist are absent from
+    /// the result.
+    async fn attribute_snapshots(
+        &self,
+        attribute_ids: &[AttributeId],
+    ) -> Result<HashMap<AttributeId, AttributeCatalogSnapshot>, AttributeCatalogError>;
+
     /// Loads display details for the given attributes. Attributes
     /// that no longer exist are absent from the result.
     async fn attribute_details(

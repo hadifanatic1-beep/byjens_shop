@@ -1,10 +1,8 @@
-use std::sync::Arc;
-
 use chrono::{DateTime, Utc};
 
 use crate::{
     features::product_type::{
-        application::{ports::ProductVariantCatalog, read_models::ProductTypeAttributeLink},
+        application::read_models::ProductTypeAttributeLink,
         domain::{ProductType, ProductTypeCode, ProductTypeError},
     },
     shared::kernel::{AttributeId, ProductTypeId},
@@ -35,6 +33,20 @@ pub enum ProductTypeRepositoryError {
 
     #[error("Product type has variants; its variant axis configuration cannot change")]
     ProductTypeHasVariants,
+
+    /// A currently linked attribute no longer exists.
+    #[error("A linked attribute was not found")]
+    LinkedAttributeNotFound,
+
+    /// A linked attribute blocks activation under the activation
+    /// policy: it is archived, or it is draft while required or a
+    /// variant axis.
+    #[error("A linked attribute is not active")]
+    LinkedAttributeNotActive,
+
+    /// A variant-axis link points at a non-select attribute.
+    #[error("Only select attributes can be variant axes")]
+    VariantAxisRequiresSelectAttribute,
 
     #[error(transparent)]
     Domain(#[from] ProductTypeError),
@@ -67,27 +79,51 @@ pub trait ProductTypeRepository: Send + Sync {
         expected_updated_at: DateTime<Utc>,
     ) -> Result<ProductType, ProductTypeRepositoryError>;
 
+    /// Atomically activates `product_type` (expected to already
+    /// carry the domain-level activation): in one transaction it
+    /// locks the product type row, re-reads the current attribute
+    /// links, locks every linked attribute row in id order, and
+    /// revalidates the activation policy against that locked
+    /// state before applying the status transition.
+    ///
+    /// Holding the product type row lock serializes against
+    /// concurrent attach/detach (which take the same lock first),
+    /// and holding the attribute row locks serializes against
+    /// concurrent attribute lifecycle updates (which take those
+    /// locks first) — so the validated link set and attribute
+    /// states are exactly the committed ones at the moment the
+    /// transition commits, with no second pool checkout.
+    ///
+    /// Policy: a missing or archived linked attribute always
+    /// blocks; a required or variant-axis attribute must be
+    /// active; a variant-axis attribute must be select; an
+    /// optional non-axis draft attribute may remain linked.
+    async fn activate(
+        &self,
+        product_type: ProductType,
+        expected_updated_at: DateTime<Utc>,
+    ) -> Result<ProductType, ProductTypeRepositoryError>;
+
     /// Attaches an attribute link inside a transaction that first
     /// locks the product type row. For axis attachments the
-    /// `guard` is invoked under that lock to reject the change
-    /// while the type has product variants.
+    /// existence of variants for the type is checked on the
+    /// transaction's own connection under that lock, rejecting the
+    /// change while the type has product variants.
     async fn attach_attribute(
         &self,
         product_type_id: ProductTypeId,
         attribute_id: AttributeId,
         is_required: bool,
         is_variant_axis: bool,
-        guard: Arc<dyn ProductVariantCatalog>,
     ) -> Result<(), ProductTypeRepositoryError>;
 
     /// Detaches an attribute link under the product type row lock;
-    /// for axis links the `guard` is invoked under the lock (see
-    /// `attach_attribute`).
+    /// for axis links the variant-existence check runs on the
+    /// transaction's connection (see `attach_attribute`).
     async fn detach_attribute(
         &self,
         product_type_id: ProductTypeId,
         attribute_id: AttributeId,
-        guard: Arc<dyn ProductVariantCatalog>,
     ) -> Result<(), ProductTypeRepositoryError>;
 
     async fn list_attribute_links(

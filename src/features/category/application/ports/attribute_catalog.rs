@@ -35,10 +35,14 @@ pub enum AttributeCatalogStatus {
     Archived,
 }
 
-/// Lifecycle facts for config-time validation of filter attributes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// Lifecycle and data-type facts for config-time validation of
+/// filter attributes. Only `select` attributes may be configured as
+/// category filters (Phase E v1 policy, enforced by the set-filters
+/// and seed use cases).
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AttributeCatalogSnapshot {
     pub status: AttributeCatalogStatus,
+    pub data_type: String,
 }
 
 #[derive(Debug, Error)]

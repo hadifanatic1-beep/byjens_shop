@@ -4,13 +4,40 @@ use anyhow::{Context, Result};
 
 use crate::shared::database::DEFAULT_POOL_MAX_SIZE;
 
+/// Runtime environment, selected with `APP_ENV`. Unset means
+/// production: authentication fails closed unless the operator has
+/// explicitly opted into the local-development bypass below.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AppEnvironment {
+    Development,
+    Production,
+}
+
+impl AppEnvironment {
+    fn parse(value: Option<String>) -> Result<Self> {
+        match value.as_deref().map(str::trim) {
+            None | Some("") | Some("production") => Ok(Self::Production),
+            Some("development") => Ok(Self::Development),
+            Some(other) => {
+                anyhow::bail!("APP_ENV must be 'development' or 'production', got '{other}'")
+            }
+        }
+    }
+}
+
 pub struct Config {
     pub database_url: String,
     pub server_address: SocketAddr,
-    /// Bearer token required for mutating requests. `None` means write
-    /// endpoints are open — the server warns about this at startup and it
-    /// is only acceptable for local development.
+    pub environment: AppEnvironment,
+    /// Bearer token required for mutating requests. `None` is only
+    /// reachable in explicit local-development unauthenticated mode
+    /// (`APP_ENV=development` together with
+    /// `ALLOW_UNAUTHENTICATED_WRITES=true`); production startup fails
+    /// without a key. See `validate_admin_api_key`.
     pub admin_api_key: Option<String>,
+    /// Explicit local-development opt-in that permits starting
+    /// without an admin API key. Never honored in production.
+    pub allow_unauthenticated_writes: bool,
     pub db_pool_max_size: usize,
     pub request_timeout_secs: u64,
     pub cors_allowed_origins: Vec<String>,
@@ -28,9 +55,15 @@ impl Config {
             .parse()
             .context("SERVER_ADDRESS must be a valid socket address")?;
 
-        let admin_api_key = std::env::var("ADMIN_API_KEY")
-            .ok()
-            .filter(|value| !value.trim().is_empty());
+        let environment = AppEnvironment::parse(std::env::var("APP_ENV").ok())?;
+
+        let allow_unauthenticated_writes = parse_bool_env("ALLOW_UNAUTHENTICATED_WRITES")?;
+
+        let admin_api_key = validate_admin_api_key(
+            environment,
+            allow_unauthenticated_writes,
+            std::env::var("ADMIN_API_KEY").ok(),
+        )?;
 
         let db_pool_max_size = parse_env_or("DB_POOL_MAX_SIZE", DEFAULT_POOL_MAX_SIZE)?;
         let request_timeout_secs = parse_env_or("REQUEST_TIMEOUT_SECS", 30u64)?;
@@ -46,11 +79,59 @@ impl Config {
         Ok(Self {
             database_url,
             server_address,
+            environment,
             admin_api_key,
+            allow_unauthenticated_writes,
             db_pool_max_size,
             request_timeout_secs,
             cors_allowed_origins,
         })
+    }
+}
+
+/// Fail-closed admin-key validation. A missing or whitespace-only
+/// key is an error in production, and in development unless the
+/// operator explicitly opted into unauthenticated local writes with
+/// `ALLOW_UNAUTHENTICATED_WRITES=true`. The key itself is never
+/// included in error messages.
+pub(crate) fn validate_admin_api_key(
+    environment: AppEnvironment,
+    allow_unauthenticated_writes: bool,
+    admin_api_key: Option<String>,
+) -> Result<Option<String>> {
+    let trimmed = admin_api_key
+        .map(|value| value.trim().to_owned())
+        .filter(|value| !value.is_empty());
+
+    match trimmed {
+        Some(key) => Ok(Some(key)),
+        None => match environment {
+            AppEnvironment::Production => {
+                anyhow::bail!(
+                    "ADMIN_API_KEY is required in production: refusing to start with \
+                     unauthenticated write endpoints"
+                );
+            }
+            AppEnvironment::Development if allow_unauthenticated_writes => Ok(None),
+            AppEnvironment::Development => {
+                anyhow::bail!(
+                    "ADMIN_API_KEY is not set: refusing to start. Set ADMIN_API_KEY, or \
+                     explicitly opt into unauthenticated local development with \
+                     APP_ENV=development and ALLOW_UNAUTHENTICATED_WRITES=true"
+                );
+            }
+        },
+    }
+}
+
+fn parse_bool_env(name: &str) -> Result<bool> {
+    match std::env::var(name) {
+        Err(_) => Ok(false),
+        Ok(value) => match value.trim().to_ascii_lowercase().as_str() {
+            "" | "false" | "0" | "no" => Ok(false),
+            "true" | "1" | "yes" => Ok(true),
+            _ => anyhow::bail!("{name} must be a boolean (true/false)"),
+        },
     }
 }
 
@@ -65,5 +146,70 @@ where
             .parse::<T>()
             .with_context(|| format!("{name} must be a valid number")),
         _ => Ok(default),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn production_requires_admin_api_key() {
+        assert!(validate_admin_api_key(AppEnvironment::Production, false, None).is_err());
+        assert!(
+            validate_admin_api_key(AppEnvironment::Production, false, Some(String::new())).is_err()
+        );
+        assert!(
+            validate_admin_api_key(AppEnvironment::Production, false, Some("   ".to_owned()))
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn production_never_honors_unauthenticated_bypass() {
+        assert!(validate_admin_api_key(AppEnvironment::Production, true, None).is_err());
+    }
+
+    #[test]
+    fn production_accepts_configured_admin_api_key() {
+        let key = validate_admin_api_key(
+            AppEnvironment::Production,
+            false,
+            Some("  secret-key  ".to_owned()),
+        )
+        .expect("configured key must be accepted");
+        assert_eq!(key.as_deref(), Some("secret-key"));
+    }
+
+    #[test]
+    fn development_without_explicit_bypass_requires_admin_api_key() {
+        assert!(validate_admin_api_key(AppEnvironment::Development, false, None).is_err());
+    }
+
+    #[test]
+    fn development_with_explicit_bypass_allows_missing_key() {
+        let key = validate_admin_api_key(AppEnvironment::Development, true, None)
+            .expect("explicit local bypass must be accepted");
+        assert_eq!(key, None);
+    }
+
+    #[test]
+    fn development_accepts_configured_admin_api_key() {
+        let key = validate_admin_api_key(AppEnvironment::Development, false, Some("k".to_owned()))
+            .expect("configured key must be accepted");
+        assert_eq!(key.as_deref(), Some("k"));
+    }
+
+    #[test]
+    fn app_environment_defaults_to_production_and_rejects_unknown_values() {
+        assert_eq!(
+            AppEnvironment::parse(None).expect("unset APP_ENV parses"),
+            AppEnvironment::Production
+        );
+        assert_eq!(
+            AppEnvironment::parse(Some("development".to_owned())).expect("development parses"),
+            AppEnvironment::Development
+        );
+        assert!(AppEnvironment::parse(Some("staging".to_owned())).is_err());
     }
 }

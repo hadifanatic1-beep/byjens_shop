@@ -31,10 +31,20 @@ RUN apt-get update \
 WORKDIR /app
 COPY --from=builder /app/target/release/byjens_shop /app/byjens_shop
 
+# Production by default inside the image: fail-closed admin auth
+# (ADMIN_API_KEY must be supplied at runtime) and bind all interfaces
+# so Docker port publishing can reach the server. The local
+# development default (127.0.0.1:3000) is unchanged outside Docker.
+ENV APP_ENV=production \
+    SERVER_ADDRESS=0.0.0.0:3000
+
 USER appuser
 EXPOSE 3000
 
+# Readiness (database-backed), not bare liveness: the container is
+# only healthy when the application can serve database-dependent
+# requests. GET /health remains the unauthenticated liveness probe.
 HEALTHCHECK --interval=30s --timeout=3s --retries=3 \
-    CMD curl -fs http://127.0.0.1:3000/health || exit 1
+    CMD curl -fs http://127.0.0.1:3000/ready || exit 1
 
 CMD ["/app/byjens_shop"]

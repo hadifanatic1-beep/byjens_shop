@@ -625,3 +625,48 @@ composite FKs) is retained.
 **No code has been changed for this proposal. Implementation starts only after your
 approval — please confirm or adjust D1–D10 (and Phase G), and I will execute phase by
 phase, each landing green before the next begins.**
+
+---
+
+## Implementation status (addendum)
+
+Phases A–D above are implemented and on `main`: enriched
+ProductType↔Attribute junction (required/variant-axis flags), explicit
+category filter configuration with seed-from-type, multi-category product
+membership (exact membership), and the ProductVariant core with the
+type-row → product-row locking protocol and stocked-variant deletion
+guards.
+
+A pre-Phase-E hardening pass then closed the consistency gaps the
+implementation phases left open:
+
+- **Product creation is transactionally consistent** with the product
+  type's current status/links/required attributes (type row locked and
+  re-read inside the insert transaction).
+- **Attribute/option lifecycle is enforced at reference creation**
+  (product insert, changed-value updates, variant insert) by locking the
+  referenced attribute rows on the writing transaction's own connection —
+  no nested pool checkout remains in variant creation or in
+  product-type attach/detach (variant-existence checks read on the same
+  connection under the type lock).
+- **Production fails closed without `ADMIN_API_KEY`**; unauthenticated
+  writes exist only via the explicit `APP_ENV=development` +
+  `ALLOW_UNAUTHENTICATED_WRITES=true` local opt-in.
+- **`ActivateProductType` batch-validates linked attributes**: missing or
+  archived links always block; axis and required links must be active;
+  draft optional links may remain (documented policy — creation-time
+  checks still refuse draft references).
+- **Category facet replacement is serialized** on the category row lock,
+  and new facet configuration (set + seed) is restricted to active
+  `select` attributes for Phase E v1.
+- **Variant responses** (embedded and standalone) nest attribute/option
+  details, batch-loaded without N+1, with historical reads preserved.
+- Docker readiness uses `/ready`; the image binds `0.0.0.0:3000`;
+  CI gained a RustSec dependency-audit job.
+- Product→category membership is an **unordered set** (no `sort_order`);
+  responses order by `(created_at, category_id)` for stability only.
+
+**Phase E (variant-aware filtering on `GET /products`) is planned but
+not implemented**, and its decision questions remain open. Phase F
+(dynamic facet counts) and Phase G (MultiSelect) likewise remain future
+work; nothing in the hardening pass implements filtering.

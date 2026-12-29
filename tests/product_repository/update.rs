@@ -13,6 +13,10 @@ use byjens_shop::features::{
         domain::{Product, ProductAttributeValue, ProductId},
         infrastructure::persistence::PostgresProductRepository,
     },
+    product_type::{
+        application::ports::ProductTypeRepository,
+        infrastructure::persistence::PostgresProductTypeRepository,
+    },
 };
 
 use byjens_shop::shared::kernel::ProductTypeId;
@@ -28,7 +32,8 @@ async fn should_update_product_details_and_replace_attribute_values() {
     let product_repository = PostgresProductRepository::new(pool.clone());
     let attribute_repository = PostgresAttributeRepository::new(pool.clone());
 
-    let mut fixtures = ProductFixtures::new(&product_repository, &attribute_repository, pool);
+    let mut fixtures =
+        ProductFixtures::new(&product_repository, &attribute_repository, pool.clone());
 
     let text_attribute = fixtures
         .create_text_attribute()
@@ -47,6 +52,20 @@ async fn should_update_product_details_and_replace_attribute_values() {
         ])
         .await
         .expect("Failed to create product");
+
+    // The repository update validates newly added values against
+    // the product type's links (§1): link the select attribute to
+    // the product's type first.
+    let product_type_repository = PostgresProductTypeRepository::new(pool);
+    product_type_repository
+        .attach_attribute(
+            product.product_type_id(),
+            select_attribute.id(),
+            false,
+            false,
+        )
+        .await
+        .expect("select attribute attaches to product type");
 
     let mut updated = product.clone();
     updated

@@ -26,6 +26,42 @@ pub enum ProductRepositoryError {
     #[error("Product type not found")]
     ProductTypeNotFound,
 
+    /// Raised by `insert` when the product type row locked inside
+    /// the creation transaction is no longer active.
+    #[error("Product type is not active")]
+    ProductTypeNotActive,
+
+    /// Raised by `insert` when the locked product type requires a
+    /// product-level attribute the new product does not carry.
+    #[error("Required attributes are missing for this product type")]
+    RequiredAttributesMissing,
+
+    /// Raised when a (new or changed) attribute value references an
+    /// attribute that is not linked to the product's type under the
+    /// locks held by the writing transaction.
+    #[error("Attribute is not allowed for this product type")]
+    AttributeNotAllowedForProductType,
+
+    /// Raised when a (new or changed) attribute value references an
+    /// attribute that no longer exists.
+    #[error("Attribute was not found")]
+    AttributeNotFound,
+
+    /// Raised when a (new or changed) attribute value references an
+    /// attribute that is not active under its row lock.
+    #[error("Attribute is not active")]
+    AttributeNotActive,
+
+    /// Raised when a (new or changed) attribute value references an
+    /// option that does not exist for that attribute.
+    #[error("Attribute option was not found for this attribute")]
+    AttributeOptionNotFound,
+
+    /// Raised when a (new or changed) attribute value references an
+    /// inactive option.
+    #[error("Attribute option is not active")]
+    AttributeOptionNotActive,
+
     #[error(
         "Product has variants; product-level price, stock, currency, and axis values are locked"
     )]
@@ -53,11 +89,16 @@ pub trait ProductRepository: Send + Sync {
         slug: &ProductSlug,
     ) -> Result<Option<Product>, ProductRepositoryError>;
 
-    /// Updates a product under its row lock. `variant_axis_ids` is
+    /// Updates a product under its row lock, taking the product
+    /// type row lock first (the established lock order). `variant_axis_ids` is
     /// the product type's current variant-axis attribute set; when
     /// the product has variants, product-level price/stock/currency
     /// changes and product-level values for those axes are rejected
-    /// with `ProductIsVariable` under the lock.
+    /// with `ProductIsVariable` under the lock. Attribute values
+    /// that are new or changed relative to the stored rows are
+    /// revalidated (link membership, attribute/option lifecycle)
+    /// under their row locks; unchanged historical values are
+    /// rewritten as-is.
     async fn update(
         &self,
         product: Product,

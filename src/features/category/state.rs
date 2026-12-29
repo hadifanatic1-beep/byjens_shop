@@ -59,13 +59,14 @@ impl CategoryState {
             set_category_filters: Arc::new(SetCategoryFilters::new(
                 Arc::clone(&repository),
                 Arc::clone(&filter_repository),
-                attribute_catalog,
+                Arc::clone(&attribute_catalog),
             )),
             seed_category_filters_from_product_type: Arc::new(
                 SeedCategoryFiltersFromProductType::new(
                     Arc::clone(&repository),
                     Arc::clone(&filter_repository),
                     product_type_catalog,
+                    attribute_catalog,
                 ),
             ),
             remove_category_filter: Arc::new(RemoveCategoryFilter::new(

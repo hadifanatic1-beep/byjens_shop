@@ -1,12 +1,7 @@
-use std::sync::Arc;
-
 use async_trait::async_trait;
 use thiserror::Error;
 
-use crate::features::product::{
-    application::ports::ProductTypeCatalog,
-    domain::{ProductId, ProductVariant, ProductVariantId},
-};
+use crate::features::product::domain::{ProductId, ProductVariant, ProductVariantId};
 use crate::shared::kernel::ProductTypeId;
 
 #[derive(Debug, Error)]
@@ -38,6 +33,25 @@ pub enum ProductVariantRepositoryError {
     #[error("Variant axes changed")]
     VariantAxesChanged,
 
+    /// Raised by `insert` when a combination attribute no longer
+    /// exists under its row lock.
+    #[error("Attribute was not found")]
+    AttributeNotFound,
+
+    /// Raised by `insert` when a combination attribute is not
+    /// active under its row lock.
+    #[error("Attribute is not active")]
+    AttributeNotActive,
+
+    /// Raised by `insert` when a combination option does not exist
+    /// for its attribute.
+    #[error("Attribute option was not found for this attribute")]
+    AttributeOptionNotFound,
+
+    /// Raised by `insert` when a combination option is inactive.
+    #[error("Attribute option is not active")]
+    AttributeOptionNotActive,
+
     #[error("Invalid product variant data stored in database: {0}")]
     InvalidStoredData(String),
 
@@ -47,17 +61,15 @@ pub enum ProductVariantRepositoryError {
 
 /// Persistence for product variants. `insert` is the coordinated
 /// write: it locks the product type row, then the product row,
-/// rechecks type status and axis configuration through the
-/// `ProductTypeCatalog` guard, and rechecks that the product holds
-/// no product-level axis values — all inside one transaction.
+/// rechecks type status and axis configuration from rows read on
+/// the transaction's own connection, rechecks that the product
+/// holds no product-level axis values, and locks every combination
+/// attribute row to revalidate attribute/option lifecycle — all
+/// inside one transaction, with no second pool checkout.
 #[cfg_attr(test, mockall::automock)]
 #[async_trait]
 pub trait ProductVariantRepository: Send + Sync {
-    async fn insert(
-        &self,
-        variant: ProductVariant,
-        guard: Arc<dyn ProductTypeCatalog>,
-    ) -> Result<(), ProductVariantRepositoryError>;
+    async fn insert(&self, variant: ProductVariant) -> Result<(), ProductVariantRepositoryError>;
 
     async fn update(
         &self,

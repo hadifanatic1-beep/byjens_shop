@@ -1,5 +1,3 @@
-use std::sync::Arc;
-
 use diesel::{sql_query, sql_types};
 use diesel_async::RunQueryDsl;
 
@@ -22,24 +20,32 @@ async fn should_reject_variant_insert_for_draft_product_type() {
         .await
         .expect("Failed to connect to test database");
 
-    let mut world = VariantWorld::new(pool);
+    let mut world = VariantWorld::new(pool.clone());
     let (color, options) = world.create_select_attribute().await.expect("attribute");
+    // Product creation requires an active type (§1), so build the
+    // product under an active type, then move the type back to
+    // draft directly.
     let product_type = world
-        .create_product_type(&[color.id()], &[], false)
+        .create_product_type(&[color.id()], &[], true)
         .await
-        .expect("draft product type");
+        .expect("active product type");
     let product = world
         .create_product(product_type.id(), None)
         .await
         .expect("product");
 
+    let mut connection = pool.get().await.expect("raw connection");
+    sql_query("UPDATE product_types SET status = 'draft' WHERE id = $1")
+        .bind::<sql_types::Uuid, _>(product_type.id().value())
+        .execute(&mut connection)
+        .await
+        .expect("product type moved back to draft");
+
     let repository = world.variant_repository();
     let variant = VariantWorld::variant(product.id(), vec![(color.id(), options[0])], None, 100, 1)
         .expect("variant");
 
-    let result = repository
-        .insert(variant, Arc::clone(&world.type_catalog))
-        .await;
+    let result = repository.insert(variant).await;
 
     assert!(
         matches!(
@@ -78,9 +84,7 @@ async fn should_reject_variant_insert_for_archived_product_type() {
     let variant = VariantWorld::variant(product.id(), vec![(color.id(), options[0])], None, 100, 1)
         .expect("variant");
 
-    let result = repository
-        .insert(variant, Arc::clone(&world.type_catalog))
-        .await;
+    let result = repository.insert(variant).await;
 
     assert!(
         matches!(
@@ -124,9 +128,7 @@ async fn should_reject_variant_insert_when_combination_misses_an_axis() {
     )
     .expect("incomplete variant");
 
-    let result = repository
-        .insert(incomplete, Arc::clone(&world.type_catalog))
-        .await;
+    let result = repository.insert(incomplete).await;
 
     assert!(
         matches!(
@@ -160,9 +162,7 @@ async fn should_reject_first_variant_when_product_has_axis_values() {
     let variant = VariantWorld::variant(product.id(), vec![(color.id(), options[1])], None, 100, 1)
         .expect("variant");
 
-    let result = repository
-        .insert(variant, Arc::clone(&world.type_catalog))
-        .await;
+    let result = repository.insert(variant).await;
 
     assert!(
         matches!(
@@ -191,7 +191,7 @@ async fn should_reject_first_variant_when_product_has_axis_values() {
         .expect("variant");
 
     repository
-        .insert(variant, Arc::clone(&world.type_catalog))
+        .insert(variant)
         .await
         .expect("insert after clearing axis values");
 
@@ -219,10 +219,7 @@ async fn should_lock_product_price_stock_currency_while_variable() {
     let variant = VariantWorld::variant(product.id(), vec![(color.id(), options[0])], None, 100, 1)
         .expect("variant");
 
-    repository
-        .insert(variant, Arc::clone(&world.type_catalog))
-        .await
-        .expect("insert variant");
+    repository.insert(variant).await.expect("insert variant");
 
     // Price change is rejected under the product lock.
     let mut repriced = product.clone();
@@ -306,10 +303,7 @@ async fn should_reject_product_level_axis_values_while_variable() {
     let variant = VariantWorld::variant(product.id(), vec![(color.id(), options[0])], None, 100, 1)
         .expect("variant");
 
-    repository
-        .insert(variant, Arc::clone(&world.type_catalog))
-        .await
-        .expect("insert variant");
+    repository.insert(variant).await.expect("insert variant");
 
     let mut with_axis_value = product.clone();
     with_axis_value.set_attribute_value(ProductAttributeValue::with_option(color.id(), options[1]));
@@ -352,21 +346,12 @@ async fn should_block_axis_changes_while_variants_exist() {
     let variant = VariantWorld::variant(product.id(), vec![(color.id(), options[0])], None, 100, 1)
         .expect("variant");
 
-    repository
-        .insert(variant, Arc::clone(&world.type_catalog))
-        .await
-        .expect("insert variant");
+    repository.insert(variant).await.expect("insert variant");
 
     // Attaching a new axis is blocked (D-D).
     let result = world
         .product_type_repository
-        .attach_attribute(
-            product_type.id(),
-            size.id(),
-            false,
-            true,
-            Arc::clone(&world.variant_guard),
-        )
+        .attach_attribute(product_type.id(), size.id(), false, true)
         .await;
 
     assert!(
@@ -380,11 +365,7 @@ async fn should_block_axis_changes_while_variants_exist() {
     // Detaching the existing axis is blocked too.
     let result = world
         .product_type_repository
-        .detach_attribute(
-            product_type.id(),
-            color.id(),
-            Arc::clone(&world.variant_guard),
-        )
+        .detach_attribute(product_type.id(), color.id())
         .await;
 
     assert!(
@@ -398,23 +379,13 @@ async fn should_block_axis_changes_while_variants_exist() {
     // Non-axis links remain editable.
     world
         .product_type_repository
-        .attach_attribute(
-            product_type.id(),
-            size.id(),
-            false,
-            false,
-            Arc::clone(&world.variant_guard),
-        )
+        .attach_attribute(product_type.id(), size.id(), false, false)
         .await
         .expect("non-axis attach allowed");
 
     world
         .product_type_repository
-        .detach_attribute(
-            product_type.id(),
-            material.id(),
-            Arc::clone(&world.variant_guard),
-        )
+        .detach_attribute(product_type.id(), material.id())
         .await
         .expect("non-axis detach allowed");
 
@@ -422,11 +393,7 @@ async fn should_block_axis_changes_while_variants_exist() {
     // detach step.
     let result = world
         .product_type_repository
-        .detach_attribute(
-            product_type.id(),
-            color.id(),
-            Arc::clone(&world.variant_guard),
-        )
+        .detach_attribute(product_type.id(), color.id())
         .await;
 
     assert!(
@@ -463,13 +430,7 @@ async fn should_reject_attach_detach_for_archived_product_type() {
 
     let attach = world
         .product_type_repository
-        .attach_attribute(
-            product_type.id(),
-            size.id(),
-            false,
-            false,
-            Arc::clone(&world.variant_guard),
-        )
+        .attach_attribute(product_type.id(), size.id(), false, false)
         .await;
 
     assert!(
@@ -479,11 +440,7 @@ async fn should_reject_attach_detach_for_archived_product_type() {
 
     let detach = world
         .product_type_repository
-        .detach_attribute(
-            product_type.id(),
-            color.id(),
-            Arc::clone(&world.variant_guard),
-        )
+        .detach_attribute(product_type.id(), color.id())
         .await;
 
     assert!(
@@ -516,7 +473,7 @@ async fn should_allow_variant_update_and_delete_for_archived_type() {
         .expect("variant");
 
     repository
-        .insert(variant.clone(), Arc::clone(&world.type_catalog))
+        .insert(variant.clone())
         .await
         .expect("insert variant");
 
@@ -630,9 +587,7 @@ async fn should_reject_first_variant_when_product_has_positive_stock() {
     let variant = VariantWorld::variant(product.id(), vec![(color.id(), options[0])], None, 100, 0)
         .expect("variant");
 
-    let result = repository
-        .insert(variant, Arc::clone(&world.type_catalog))
-        .await;
+    let result = repository.insert(variant).await;
 
     assert!(
         matches!(result, Err(ProductVariantRepositoryError::ProductHasStock)),
@@ -699,7 +654,7 @@ async fn should_allow_first_variant_when_product_stock_is_zero() {
         .expect("variant");
 
     repository
-        .insert(variant, Arc::clone(&world.type_catalog))
+        .insert(variant)
         .await
         .expect("first variant allowed at zero product stock");
 
@@ -710,6 +665,130 @@ async fn should_allow_first_variant_when_product_stock_is_zero() {
             .expect("has variants after insert"),
         "product should be Variable after the first variant"
     );
+
+    world.cleanup().await.expect("cleanup");
+}
+
+#[tokio::test]
+async fn should_reject_variant_insert_when_axis_option_is_inactive() {
+    let pool = database::setup()
+        .await
+        .expect("Failed to connect to test database");
+
+    let mut world = VariantWorld::new(pool.clone());
+    let (color, options) = world.create_select_attribute().await.expect("attribute");
+    let product_type = world
+        .create_product_type(&[color.id()], &[], true)
+        .await
+        .expect("active product type");
+    let product = world
+        .create_product(product_type.id(), None)
+        .await
+        .expect("product");
+
+    // Deactivate the option directly: variant creation must
+    // revalidate lifecycle under the attribute row lock (§2) and
+    // refuse the new reference.
+    let mut connection = pool.get().await.expect("raw connection");
+    sql_query("UPDATE attribute_options SET is_active = false WHERE id = $1")
+        .bind::<sql_types::Uuid, _>(options[0].value())
+        .execute(&mut connection)
+        .await
+        .expect("option deactivated");
+
+    let repository = world.variant_repository();
+    let variant = VariantWorld::variant(product.id(), vec![(color.id(), options[0])], None, 100, 1)
+        .expect("variant");
+
+    let result = repository.insert(variant).await;
+
+    assert!(
+        matches!(
+            result,
+            Err(ProductVariantRepositoryError::AttributeOptionNotActive)
+        ),
+        "insert referencing an inactive option must fail, got: {result:?}"
+    );
+
+    world.cleanup().await.expect("cleanup");
+}
+
+#[tokio::test]
+async fn should_reject_variant_insert_when_axis_attribute_is_archived() {
+    let pool = database::setup()
+        .await
+        .expect("Failed to connect to test database");
+
+    let mut world = VariantWorld::new(pool.clone());
+    let (color, options) = world.create_select_attribute().await.expect("attribute");
+    let product_type = world
+        .create_product_type(&[color.id()], &[], true)
+        .await
+        .expect("active product type");
+    let product = world
+        .create_product(product_type.id(), None)
+        .await
+        .expect("product");
+
+    let mut connection = pool.get().await.expect("raw connection");
+    sql_query("UPDATE attributes SET status = 'archived' WHERE id = $1")
+        .bind::<sql_types::Uuid, _>(color.id().value())
+        .execute(&mut connection)
+        .await
+        .expect("attribute archived");
+
+    let repository = world.variant_repository();
+    let variant = VariantWorld::variant(product.id(), vec![(color.id(), options[0])], None, 100, 1)
+        .expect("variant");
+
+    let result = repository.insert(variant).await;
+
+    assert!(
+        matches!(
+            result,
+            Err(ProductVariantRepositoryError::AttributeNotActive)
+        ),
+        "insert referencing an archived attribute must fail, got: {result:?}"
+    );
+
+    world.cleanup().await.expect("cleanup");
+}
+
+#[tokio::test]
+async fn variant_insert_and_axis_attach_work_on_a_single_connection_pool() {
+    // §5: with a pool of one connection, any nested pool checkout
+    // inside the transaction (the removed guard callbacks) would
+    // deadlock. Completing proves all checks now run on the
+    // transaction's own connection.
+    let database_url = std::env::var("TEST_DATABASE_URL").expect("TEST_DATABASE_URL is set");
+    let pool = byjens_shop::shared::database::create_pool_with_max_size(&database_url, 1)
+        .expect("single-connection pool builds");
+
+    let mut world = VariantWorld::new(pool);
+    let (color, options) = world.create_select_attribute().await.expect("attribute");
+    // create_product_type attaches the axis attribute (the former
+    // product_type guard path) over the single-connection pool.
+    let product_type = world
+        .create_product_type(&[color.id()], &[], true)
+        .await
+        .expect("active product type");
+    let product = world
+        .create_product(product_type.id(), None)
+        .await
+        .expect("product");
+
+    let repository = world.variant_repository();
+    let variant = VariantWorld::variant(product.id(), vec![(color.id(), options[0])], None, 100, 1)
+        .expect("variant");
+
+    let result = tokio::time::timeout(
+        std::time::Duration::from_secs(15),
+        repository.insert(variant),
+    )
+    .await
+    .expect("variant insert must not deadlock on a pool of one");
+
+    result.expect("variant insert succeeds on a pool of one");
 
     world.cleanup().await.expect("cleanup");
 }

@@ -6,8 +6,7 @@ pub mod use_cases;
 pub use ports::{
     AttributeCatalog, AttributeCatalogDetails, AttributeCatalogError, AttributeCatalogSnapshot,
     AttributeCatalogStatus, ProductTypeReadRepository, ProductTypeReadRepositoryError,
-    ProductTypeRepository, ProductTypeRepositoryError, ProductVariantCatalog,
-    ProductVariantCatalogError,
+    ProductTypeRepository, ProductTypeRepositoryError,
 };
 pub use use_cases::{
     activate_product_type::{
@@ -35,7 +34,4 @@ pub use use_cases::{
 };
 
 #[cfg(test)]
-pub use ports::{
-    MockAttributeCatalog, MockProductTypeReadRepository, MockProductTypeRepository,
-    MockProductVariantCatalog,
-};
+pub use ports::{MockAttributeCatalog, MockProductTypeReadRepository, MockProductTypeRepository};
