@@ -24,7 +24,7 @@ pub fn map_diesel_error(error: DieselError) -> ProductTypeRepositoryError {
             }
         }
 
-        DieselError::DatabaseError(DatabaseErrorKind::ForeignKeyViolation, info) => {
+        DieselError::DatabaseError(DatabaseErrorKind::ForeignKeyViolation | DatabaseErrorKind::RestrictViolation, info) => {
             match info.constraint_name() {
                 Some("fk_product_type_attributes_attribute") => {
                     ProductTypeRepositoryError::AttributeNotFound
@@ -109,7 +109,7 @@ pub fn map_axis_diesel_error(error: DieselError) -> AxisConfigRepositoryError {
             }
         }
 
-        DieselError::DatabaseError(DatabaseErrorKind::ForeignKeyViolation, info) => {
+        DieselError::DatabaseError(DatabaseErrorKind::ForeignKeyViolation | DatabaseErrorKind::RestrictViolation, info) => {
             match info.constraint_name() {
                 Some("fk_product_type_axis_config_version_axes_link") => {
                     AxisConfigRepositoryError::AttributeNotLinked
