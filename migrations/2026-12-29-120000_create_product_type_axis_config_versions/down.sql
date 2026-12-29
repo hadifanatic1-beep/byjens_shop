@@ -1,7 +1,13 @@
+DROP TRIGGER IF EXISTS trg_product_types_current_pointer_sealed
+    ON product_types;
+DROP TRIGGER IF EXISTS trg_product_type_axis_config_versions_pointer_target
+    ON product_type_axis_config_versions;
 DROP TRIGGER IF EXISTS trg_product_type_axis_config_version_axes_immutable_if_sealed
     ON product_type_axis_config_version_axes;
 DROP TRIGGER IF EXISTS trg_product_type_axis_config_versions_immutable
     ON product_type_axis_config_versions;
+DROP FUNCTION IF EXISTS check_axis_config_current_pointer_sealed();
+DROP FUNCTION IF EXISTS check_axis_config_version_pointer_target();
 DROP FUNCTION IF EXISTS reject_sealed_axis_config_axis_change();
 DROP FUNCTION IF EXISTS reject_axis_config_version_mutation();
 
