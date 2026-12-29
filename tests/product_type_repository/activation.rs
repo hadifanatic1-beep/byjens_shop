@@ -35,6 +35,18 @@ fn activation_use_case(repository: &PostgresProductTypeRepository) -> Arc<Activa
     Arc::new(ActivateProductType::new(Arc::new(repository.clone())))
 }
 
+#[derive(diesel::QueryableByName)]
+struct CountRow {
+    #[diesel(sql_type = diesel::sql_types::BigInt)]
+    count: i64,
+}
+
+#[derive(diesel::QueryableByName)]
+struct PidRow {
+    #[diesel(sql_type = diesel::sql_types::Integer)]
+    pid: i32,
+}
+
 /// Waits until PostgreSQL itself reports a session blocked on a
 /// lock held by `blocker_pid` while running a query against
 /// `relation` (the quoted table name appears in the waiting
@@ -53,18 +65,18 @@ async fn wait_for_lock_waiter(pool: &DbPool, blocker_pid: i32, relation: &str) -
             return false;
         };
         let waiting = sql_query(
-            "SELECT count(*) FROM pg_stat_activity \
+            "SELECT count(*) AS count FROM pg_stat_activity \
              WHERE wait_event_type = 'Lock' \
                AND $1 = ANY (pg_blocking_pids(pid)) \
                AND query LIKE $2",
         )
         .bind::<sql_types::Integer, _>(blocker_pid)
         .bind::<sql_types::Text, _>(&pattern)
-        .get_result::<(i64,)>(&mut conn)
+        .get_result::<CountRow>(&mut conn)
         .await;
 
-        if let Ok((count,)) = waiting {
-            if count > 0 {
+        if let Ok(row) = waiting {
+            if row.count > 0 {
                 return true;
             }
         }
@@ -106,11 +118,11 @@ async fn activation_waits_for_attribute_archive_and_then_rejects() {
     // uncommitted transaction: activation must wait for the
     // attribute lock, then observe the archived status.
     let mut blocker = pool.get().await.expect("blocker connection");
-    let blocker_pid = sql_query("SELECT pg_backend_pid()")
-        .get_result::<(i32,)>(&mut blocker)
+    let blocker_pid = sql_query("SELECT pg_backend_pid() AS pid")
+        .get_result::<PidRow>(&mut blocker)
         .await
         .expect("blocker pid loads")
-        .0;
+        .pid;
     sql_query("BEGIN")
         .execute(&mut blocker)
         .await
@@ -205,11 +217,11 @@ async fn activation_serializes_with_concurrent_attach_of_draft_required_attribut
     // link set — which now includes the draft required link —
     // instead of activating from a stale empty link list.
     let mut blocker = pool.get().await.expect("blocker connection");
-    let blocker_pid = sql_query("SELECT pg_backend_pid()")
-        .get_result::<(i32,)>(&mut blocker)
+    let blocker_pid = sql_query("SELECT pg_backend_pid() AS pid")
+        .get_result::<PidRow>(&mut blocker)
         .await
         .expect("blocker pid loads")
-        .0;
+        .pid;
     sql_query("BEGIN")
         .execute(&mut blocker)
         .await
