@@ -241,6 +241,52 @@ struct PidRow {
     pid: i32,
 }
 
+#[derive(diesel::QueryableByName)]
+struct LockActivityRow {
+    #[diesel(sql_type = diesel::sql_types::Integer)]
+    pid: i32,
+    #[diesel(sql_type = diesel::sql_types::Text)]
+    wait_event: Option<String>,
+    #[diesel(sql_type = diesel::sql_types::Text)]
+    state: Option<String>,
+    #[diesel(sql_type = diesel::sql_types::Text)]
+    activity_query: Option<String>,
+}
+
+/// Temporary diagnostic: snapshot of lock-waiting sessions
+/// (and the blocker's own session) for panic messages.
+async fn lock_activity_snapshot(
+    pool: &byjens_shop::shared::database::DbPool,
+    blocker_pid: i32,
+) -> String {
+    let Ok(mut conn) = pool.get().await else {
+        return "    (no connection)".to_owned();
+    };
+    let rows = sql_query(
+        "SELECT pid, wait_event, state, left(query, 160) AS activity_query \
+         FROM pg_stat_activity \
+         WHERE wait_event_type = 'Lock' OR pid = $1 \
+         ORDER BY pid",
+    )
+    .bind::<sql_types::Integer, _>(blocker_pid)
+    .load::<LockActivityRow>(&mut conn)
+    .await;
+    match rows {
+        Ok(rows) if rows.is_empty() => "    (no lock-waiting sessions)".to_owned(),
+        Ok(rows) => rows
+            .iter()
+            .map(|row| {
+                format!(
+                    "    pid={} wait_event={:?} state={:?} query={:?}",
+                    row.pid, row.wait_event, row.state, row.activity_query
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
+        Err(error) => format!("    (snapshot query failed: {error:?})"),
+    }
+}
+
 /// Waits until at least `min_waiters` sessions are blocked on a lock
 /// held by `blocker_pid` while running a query against `relation`.
 /// Mirrors the helper in the product-type activation tests.
@@ -433,9 +479,12 @@ async fn update_reports_no_variants_when_first_variant_creation_is_queued_behind
 
     let update_queued = wait_for_lock_waiters(&pool, blocker_pid, "products", 1).await;
     if !update_queued {
+        let snapshot = lock_activity_snapshot(&pool, blocker_pid).await;
         sql_query("COMMIT").execute(&mut blocker).await.ok();
-        let _ = update_handle.await;
-        panic!("product update must queue on the product row lock inside its transaction");
+        let outcome = update_handle.await;
+        panic!(
+            "product update must queue on the product row lock inside its transaction\n    lock activity:\n{snapshot}\n    update outcome after release: {outcome:?}"
+        );
     }
 
     // Queue the first variant creation behind the update: it
@@ -548,9 +597,12 @@ async fn update_reports_variants_when_last_variant_deletion_is_queued_behind_it(
 
     let update_queued = wait_for_lock_waiters(&pool, blocker_pid, "products", 1).await;
     if !update_queued {
+        let snapshot = lock_activity_snapshot(&pool, blocker_pid).await;
         sql_query("COMMIT").execute(&mut blocker).await.ok();
-        let _ = update_handle.await;
-        panic!("product update must queue on the product row lock inside its transaction");
+        let outcome = update_handle.await;
+        panic!(
+            "product update must queue on the product row lock inside its transaction\n    lock activity:\n{snapshot}\n    update outcome after release: {outcome:?}"
+        );
     }
 
     let delete_repository = variant_repository.clone();

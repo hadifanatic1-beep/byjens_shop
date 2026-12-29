@@ -60,7 +60,7 @@ jobs:
                   if cur:
                       blocks.append(cur)
                   cur = [ln]
-              elif cur is not None and len(cur) < 12 and (ln[:1] in (" ", "\t") or re.match(r"^\d+\s*\|", ln)):
+              elif cur is not None and len(cur) < 40 and (ln[:1] in (" ", "\t") or re.match(r"^\d+\s*\|", ln) or "panicked at" in cur[0]):
                   cur.append(ln)
               elif cur is not None:
                   blocks.append(cur)
@@ -182,7 +182,7 @@ jobs:
                   if cur:
                       blocks.append(cur)
                   cur = [ln]
-              elif cur is not None and len(cur) < 12 and (ln[:1] in (" ", "\t") or re.match(r"^\d+\s*\|", ln)):
+              elif cur is not None and len(cur) < 40 and (ln[:1] in (" ", "\t") or re.match(r"^\d+\s*\|", ln) or "panicked at" in cur[0]):
                   cur.append(ln)
               elif cur is not None:
                   blocks.append(cur)
