@@ -86,31 +86,22 @@ jobs:
           if not anns and blocks:
               joined = "\n\n".join("\n".join(b) for b in blocks[:5])[:1500]
               anns.append({"annotation_level": "failure", "title": "diagnostics without location", "message": joined, "path": ".github/workflows/ci.yml", "start_line": 1, "end_line": 1})
-          posted = 0
-          try:
-              repo = os.environ["GITHUB_REPOSITORY"]
-              run_id = os.environ["GITHUB_RUN_ID"]
-              attempt = os.environ.get("GITHUB_RUN_ATTEMPT", "1")
-              job_name = os.environ["DIAG_JOB_NAME"]
-              token = os.environ["GH_TOKEN"]
-              def api(method, path, data=None):
-                  req = urllib.request.Request("https://api.github.com" + path, method=method)
-                  req.add_header("Authorization", "Bearer " + token)
-                  req.add_header("Accept", "application/vnd.github+json")
-                  req.add_header("X-GitHub-Api-Version", "2022-11-28")
-                  body = None
-                  if data is not None:
-                      body = json.dumps(data).encode()
-                      req.add_header("Content-Type", "application/json")
-                  with urllib.request.urlopen(req, data=body, timeout=30) as r:
-                      return json.load(r)
-              jobs = api("GET", f"/repos/{repo}/actions/runs/{run_id}/attempts/{attempt}/jobs?per_page=100")["jobs"]
-              job_id = next(j["id"] for j in jobs if j["name"] == job_name)
-              for i in range(0, len(anns), 50):
-                  api("POST", f"/repos/{repo}/check-runs/{job_id}/annotations", {"annotations": anns[i:i+50]})
-                  posted += len(anns[i:i+50])
-          except Exception as ex:
-              print(f"::error::diagapi failed: {ex!r}")
+          def esc(v):
+              return v.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+          def escp(v):
+              return esc(v).replace(":", "%3A").replace(",", "%2C")
+          for entry in anns:
+              msg = esc(entry["message"])
+              title = escp(entry["title"])
+              if "path" in entry:
+                  props = f"file={escp(entry['path'])},line={entry['start_line']}"
+                  if "start_column" in entry:
+                      props += f",col={entry['start_column']}"
+                  props += f",title={title}"
+                  print(f"::error {props}::{msg}")
+              else:
+                  print(f"::error title={title}::{msg}")
+          posted = len(anns)
           print(f"::error::diagprobe rawblocks={len(blocks)} anns={len(anns)} posted={posted}")
           PYEOF
           exit $status
@@ -217,31 +208,22 @@ jobs:
           if not anns and blocks:
               joined = "\n\n".join("\n".join(b) for b in blocks[:5])[:1500]
               anns.append({"annotation_level": "failure", "title": "diagnostics without location", "message": joined, "path": ".github/workflows/ci.yml", "start_line": 1, "end_line": 1})
-          posted = 0
-          try:
-              repo = os.environ["GITHUB_REPOSITORY"]
-              run_id = os.environ["GITHUB_RUN_ID"]
-              attempt = os.environ.get("GITHUB_RUN_ATTEMPT", "1")
-              job_name = os.environ["DIAG_JOB_NAME"]
-              token = os.environ["GH_TOKEN"]
-              def api(method, path, data=None):
-                  req = urllib.request.Request("https://api.github.com" + path, method=method)
-                  req.add_header("Authorization", "Bearer " + token)
-                  req.add_header("Accept", "application/vnd.github+json")
-                  req.add_header("X-GitHub-Api-Version", "2022-11-28")
-                  body = None
-                  if data is not None:
-                      body = json.dumps(data).encode()
-                      req.add_header("Content-Type", "application/json")
-                  with urllib.request.urlopen(req, data=body, timeout=30) as r:
-                      return json.load(r)
-              jobs = api("GET", f"/repos/{repo}/actions/runs/{run_id}/attempts/{attempt}/jobs?per_page=100")["jobs"]
-              job_id = next(j["id"] for j in jobs if j["name"] == job_name)
-              for i in range(0, len(anns), 50):
-                  api("POST", f"/repos/{repo}/check-runs/{job_id}/annotations", {"annotations": anns[i:i+50]})
-                  posted += len(anns[i:i+50])
-          except Exception as ex:
-              print(f"::error::diagapi failed: {ex!r}")
+          def esc(v):
+              return v.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+          def escp(v):
+              return esc(v).replace(":", "%3A").replace(",", "%2C")
+          for entry in anns:
+              msg = esc(entry["message"])
+              title = escp(entry["title"])
+              if "path" in entry:
+                  props = f"file={escp(entry['path'])},line={entry['start_line']}"
+                  if "start_column" in entry:
+                      props += f",col={entry['start_column']}"
+                  props += f",title={title}"
+                  print(f"::error {props}::{msg}")
+              else:
+                  print(f"::error title={title}::{msg}")
+          posted = len(anns)
           print(f"::error::diagprobe rawblocks={len(blocks)} anns={len(anns)} posted={posted}")
           PYEOF
           exit $status
