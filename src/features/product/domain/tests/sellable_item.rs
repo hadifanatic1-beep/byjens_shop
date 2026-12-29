@@ -98,10 +98,10 @@ fn should_reject_non_ascii_and_malformed_currency_codes() {
     use crate::features::product::domain::CurrencyError;
 
     for invalid in [
-        "ÉUR", // non-ASCII letter (2 bytes, still rejected)
-        "ÄBC", // non-ASCII letter
-        "EUß", // non-ASCII letter
-        "ÉU",  // 3 bytes but not ASCII alphabetic
+        "ÉUR",  // non-ASCII letter (2 bytes, still rejected)
+        "ÄBC",  // non-ASCII letter
+        "EUß",  // non-ASCII letter
+        "ÉU",   // 3 bytes but not ASCII alphabetic
         "E1R",  // digit
         "EU!",  // punctuation
         "EU R", // interior whitespace
@@ -589,15 +589,17 @@ fn failed_mutations_leave_the_aggregate_unchanged() {
     // Invalid values.
     assert!(created.change_sku(Some("a".repeat(65)), later()).is_err());
     let attribute_id = AttributeId::new();
-    assert!(created
-        .set_combination(
-            vec![
-                option(attribute_id, AttributeOptionId::new()),
-                option(attribute_id, AttributeOptionId::new()),
-            ],
-            later()
-        )
-        .is_err());
+    assert!(
+        created
+            .set_combination(
+                vec![
+                    option(attribute_id, AttributeOptionId::new()),
+                    option(attribute_id, AttributeOptionId::new()),
+                ],
+                later()
+            )
+            .is_err()
+    );
     assert_eq!(created, snapshot);
 
     // Invalid transitions.
