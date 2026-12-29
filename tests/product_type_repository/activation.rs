@@ -138,7 +138,7 @@ async fn activation_waits_for_attribute_archive_and_then_rejects() {
 
     let use_case = activation_use_case(&product_type_repository);
     let product_type_id = product_type.id();
-    let activation = tokio::spawn(async move {
+    let mut activation = tokio::spawn(async move {
         use_case
             .execute(ActivateProductTypeCommand { product_type_id })
             .await
@@ -161,7 +161,17 @@ async fn activation_waits_for_attribute_archive_and_then_rejects() {
         .await
         .expect("blocker commits");
 
-    let outcome = tokio::time::timeout(Duration::from_secs(15), activation).await;
+    // Borrow the handle so a timeout does not detach the task:
+    // on expiry, abort it and await its termination before
+    // reading final state or cleaning up fixtures.
+    let mut activation_result = None;
+    match tokio::time::timeout(Duration::from_secs(15), &mut activation).await {
+        Ok(joined) => activation_result = Some(joined),
+        Err(_elapsed) => {
+            activation.abort();
+            let _ = (&mut activation).await;
+        }
+    }
 
     let stored = product_type_repository
         .find_by_id(product_type.id())
@@ -176,8 +186,8 @@ async fn activation_waits_for_attribute_archive_and_then_rejects() {
         blocked_on_attribute_lock,
         "activation never reached a Lock wait on the attribute row"
     );
-    let result = outcome
-        .expect("activation completes after the blocker commits")
+    let result = activation_result
+        .expect("activation completed within the timeout after the blocker commits")
         .expect("activation task completes")
         .expect_err("activation observing the archive must fail");
     assert!(
@@ -242,7 +252,7 @@ async fn activation_serializes_with_concurrent_attach_of_draft_required_attribut
 
     let use_case = activation_use_case(&product_type_repository);
     let product_type_id = product_type.id();
-    let activation = tokio::spawn(async move {
+    let mut activation = tokio::spawn(async move {
         use_case
             .execute(ActivateProductTypeCommand { product_type_id })
             .await
@@ -265,7 +275,17 @@ async fn activation_serializes_with_concurrent_attach_of_draft_required_attribut
         .await
         .expect("blocker commits");
 
-    let outcome = tokio::time::timeout(Duration::from_secs(15), activation).await;
+    // Borrow the handle so a timeout does not detach the task:
+    // on expiry, abort it and await its termination before
+    // reading final state or cleaning up fixtures.
+    let mut activation_result = None;
+    match tokio::time::timeout(Duration::from_secs(15), &mut activation).await {
+        Ok(joined) => activation_result = Some(joined),
+        Err(_elapsed) => {
+            activation.abort();
+            let _ = (&mut activation).await;
+        }
+    }
 
     let stored = product_type_repository
         .find_by_id(product_type.id())
@@ -280,8 +300,8 @@ async fn activation_serializes_with_concurrent_attach_of_draft_required_attribut
         blocked_on_type_lock,
         "activation never reached a Lock wait on the product type row"
     );
-    let result = outcome
-        .expect("activation completes after the blocker commits")
+    let result = activation_result
+        .expect("activation completed within the timeout after the blocker commits")
         .expect("activation task completes")
         .expect_err("activation seeing the committed draft link must fail");
     assert!(
