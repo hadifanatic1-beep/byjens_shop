@@ -64,15 +64,14 @@ fn create_scratch_database() -> (String, PgConnection) {
     let maintenance_url = database_url_with_name(&base_url, "postgres");
     let name = scratch_database_name();
 
-    let mut maintenance = PgConnection::establish(&maintenance_url)
-        .expect("maintenance connection establishes");
+    let mut maintenance =
+        PgConnection::establish(&maintenance_url).expect("maintenance connection establishes");
     sql_query(format!("CREATE DATABASE \"{name}\""))
         .execute(&mut maintenance)
         .expect("scratch database creates");
 
     let scratch_url = database_url_with_name(&base_url, &name);
-    let connection =
-        PgConnection::establish(&scratch_url).expect("scratch connection establishes");
+    let connection = PgConnection::establish(&scratch_url).expect("scratch connection establishes");
     (name, connection)
 }
 
@@ -117,7 +116,7 @@ fn split_sql_statements(sql: &str) -> Vec<String> {
             while i < chars.len() {
                 current.push(chars[i]);
                 if chars[i] == '\'' {
-                    if chars.get(i + 1) == Some(& '\'') {
+                    if chars.get(i + 1) == Some(&'\'') {
                         current.push(chars[i + 1]);
                         i += 2;
                         continue;

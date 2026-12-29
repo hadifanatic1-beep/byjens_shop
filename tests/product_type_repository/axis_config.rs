@@ -1203,14 +1203,12 @@ async fn pointer_to_draft_version_is_rejected_at_commit() {
     // reject the commit (the composite FK alone would allow it).
     let mut conn = pool.get().await.expect("pool connection");
     sql_query("BEGIN").execute(&mut conn).await.expect("begin");
-    sql_query(
-        "UPDATE product_types SET current_axis_config_version_id = $1 WHERE id = $2",
-    )
-    .bind::<sql_types::Uuid, _>(draft.id().value())
-    .bind::<sql_types::Uuid, _>(product_type.id().value())
-    .execute(&mut conn)
-    .await
-    .expect("pointer update runs inside the transaction");
+    sql_query("UPDATE product_types SET current_axis_config_version_id = $1 WHERE id = $2")
+        .bind::<sql_types::Uuid, _>(draft.id().value())
+        .bind::<sql_types::Uuid, _>(product_type.id().value())
+        .execute(&mut conn)
+        .await
+        .expect("pointer update runs inside the transaction");
     let commit = sql_query("COMMIT").execute(&mut conn).await;
     assert!(
         commit.is_err(),
@@ -1258,14 +1256,12 @@ async fn seal_and_publish_in_one_transaction_succeeds_in_both_orders() {
     .execute(&mut conn)
     .await
     .expect("seal update runs");
-    sql_query(
-        "UPDATE product_types SET current_axis_config_version_id = $1 WHERE id = $2",
-    )
-    .bind::<sql_types::Uuid, _>(first_draft.id().value())
-    .bind::<sql_types::Uuid, _>(first_type.id().value())
-    .execute(&mut conn)
-    .await
-    .expect("pointer update runs");
+    sql_query("UPDATE product_types SET current_axis_config_version_id = $1 WHERE id = $2")
+        .bind::<sql_types::Uuid, _>(first_draft.id().value())
+        .bind::<sql_types::Uuid, _>(first_type.id().value())
+        .execute(&mut conn)
+        .await
+        .expect("pointer update runs");
     sql_query("COMMIT")
         .execute(&mut conn)
         .await
@@ -1291,14 +1287,12 @@ async fn seal_and_publish_in_one_transaction_succeeds_in_both_orders() {
         .expect("second draft creates");
 
     sql_query("BEGIN").execute(&mut conn).await.expect("begin");
-    sql_query(
-        "UPDATE product_types SET current_axis_config_version_id = $1 WHERE id = $2",
-    )
-    .bind::<sql_types::Uuid, _>(second_draft.id().value())
-    .bind::<sql_types::Uuid, _>(second_type.id().value())
-    .execute(&mut conn)
-    .await
-    .expect("pointer update runs");
+    sql_query("UPDATE product_types SET current_axis_config_version_id = $1 WHERE id = $2")
+        .bind::<sql_types::Uuid, _>(second_draft.id().value())
+        .bind::<sql_types::Uuid, _>(second_type.id().value())
+        .execute(&mut conn)
+        .await
+        .expect("pointer update runs");
     sql_query(
         "UPDATE product_type_axis_config_versions \
          SET status = 'sealed', sealed_at = now() WHERE id = $1",
@@ -1355,14 +1349,12 @@ async fn cross_product_type_pointer_is_rejected() {
     // fail the composite FK at commit.
     let mut conn = pool.get().await.expect("pool connection");
     sql_query("BEGIN").execute(&mut conn).await.expect("begin");
-    sql_query(
-        "UPDATE product_types SET current_axis_config_version_id = $1 WHERE id = $2",
-    )
-    .bind::<sql_types::Uuid, _>(sealed.id().value())
-    .bind::<sql_types::Uuid, _>(other.id().value())
-    .execute(&mut conn)
-    .await
-    .expect("foreign pointer update runs inside the transaction");
+    sql_query("UPDATE product_types SET current_axis_config_version_id = $1 WHERE id = $2")
+        .bind::<sql_types::Uuid, _>(sealed.id().value())
+        .bind::<sql_types::Uuid, _>(other.id().value())
+        .execute(&mut conn)
+        .await
+        .expect("foreign pointer update runs inside the transaction");
     let commit = sql_query("COMMIT").execute(&mut conn).await;
     assert!(
         commit.is_err(),
@@ -1431,14 +1423,12 @@ async fn historical_sealed_version_remains_valid_pointer_target() {
     // history remains a legal pointer target.
     let mut conn = pool.get().await.expect("pool connection");
     sql_query("BEGIN").execute(&mut conn).await.expect("begin");
-    sql_query(
-        "UPDATE product_types SET current_axis_config_version_id = $1 WHERE id = $2",
-    )
-    .bind::<sql_types::Uuid, _>(first_sealed.id().value())
-    .bind::<sql_types::Uuid, _>(product_type.id().value())
-    .execute(&mut conn)
-    .await
-    .expect("repoint update runs");
+    sql_query("UPDATE product_types SET current_axis_config_version_id = $1 WHERE id = $2")
+        .bind::<sql_types::Uuid, _>(first_sealed.id().value())
+        .bind::<sql_types::Uuid, _>(product_type.id().value())
+        .execute(&mut conn)
+        .await
+        .expect("repoint update runs");
     sql_query("COMMIT")
         .execute(&mut conn)
         .await
