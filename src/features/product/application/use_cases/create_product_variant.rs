@@ -297,7 +297,9 @@ mod tests {
             },
             domain::ProductAttributeValue,
         },
-        shared::kernel::{AttributeId, AttributeOptionId, ProductTypeId},
+        shared::kernel::{
+            AttributeId, AttributeOptionId, ProductTypeAxisConfigVersionId, ProductTypeId,
+        },
     };
 
     fn product(product_type_id: ProductTypeId) -> Product {
@@ -308,6 +310,7 @@ mod tests {
             "smartphone",
             None,
             product_type_id,
+            ProductTypeAxisConfigVersionId::new(),
             Utc::now(),
         )
         .unwrap()
@@ -324,6 +327,7 @@ mod tests {
                     is_variant_axis: true,
                 })
                 .collect(),
+            current_axis_config_version_id: Some(ProductTypeAxisConfigVersionId::new()),
         }
     }
 

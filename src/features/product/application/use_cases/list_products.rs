@@ -105,7 +105,9 @@ mod tests {
             },
         },
         shared::{
-            kernel::{AttributeId, AttributeOptionId, ProductTypeId},
+            kernel::{
+                AttributeId, AttributeOptionId, ProductTypeAxisConfigVersionId, ProductTypeId,
+            },
             pagination::Pagination,
         },
     };
@@ -118,6 +120,7 @@ mod tests {
             slug,
             None,
             ProductTypeId::new(),
+            ProductTypeAxisConfigVersionId::new(),
             Utc::now(),
         )
         .unwrap()

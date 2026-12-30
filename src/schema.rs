@@ -167,6 +167,7 @@ diesel::table! {
         currency -> Varchar,
         stock_quantity -> Int8,
         product_type_id -> Uuid,
+        axis_config_version_id -> Uuid,
     }
 }
 

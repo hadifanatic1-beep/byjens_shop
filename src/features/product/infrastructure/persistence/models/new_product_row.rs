@@ -18,6 +18,7 @@ pub struct NewProductRow {
     pub currency: String,
     pub stock_quantity: i64,
     pub product_type_id: Uuid,
+    pub axis_config_version_id: Uuid,
 }
 
 impl From<&Product> for NewProductRow {
@@ -34,6 +35,7 @@ impl From<&Product> for NewProductRow {
             currency: product.currency().to_owned(),
             stock_quantity: product.stock_quantity(),
             product_type_id: product.product_type_id().value(),
+            axis_config_version_id: product.axis_config_version_id().value(),
         }
     }
 }

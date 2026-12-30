@@ -180,7 +180,7 @@ mod tests {
         },
         domain::{Product, ProductAttributeValue},
     };
-    use crate::shared::kernel::ProductTypeId;
+    use crate::shared::kernel::{ProductTypeAxisConfigVersionId, ProductTypeId};
 
     fn product_with_value(attribute_id: AttributeId) -> Product {
         let mut product = Product::create(
@@ -190,6 +190,7 @@ mod tests {
             "smartphone",
             None,
             ProductTypeId::new(),
+            ProductTypeAxisConfigVersionId::new(),
             Utc::now(),
         )
         .unwrap();
@@ -219,6 +220,7 @@ mod tests {
                         is_required,
                         is_variant_axis: false,
                     }],
+                    current_axis_config_version_id: Some(ProductTypeAxisConfigVersionId::new()),
                 }))
             });
         catalog

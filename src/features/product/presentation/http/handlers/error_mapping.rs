@@ -46,6 +46,16 @@ impl From<CreateProductError> for ApiError {
                 Self::unprocessable_entity("PRODUCT_TYPE_NOT_ACTIVE", "Product type is not active")
             }
 
+            CreateProductError::ProductTypeAxisConfigNotPublished => Self::unprocessable_entity(
+                "PRODUCT_TYPE_AXIS_CONFIG_NOT_PUBLISHED",
+                "Product type has no published axis configuration version",
+            ),
+
+            CreateProductError::ProductTypeAxisConfigChanged => Self::conflict(
+                "PRODUCT_TYPE_AXIS_CONFIG_CHANGED",
+                "Product type axis configuration changed while the product was being created; please retry",
+            ),
+
             CreateProductError::RequiredAttributesMissing => Self::unprocessable_entity(
                 "PRODUCT_REQUIRED_ATTRIBUTES_MISSING",
                 "Required attributes are missing for this product type",

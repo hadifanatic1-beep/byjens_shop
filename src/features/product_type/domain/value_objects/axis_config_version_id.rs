@@ -1,34 +1,10 @@
-use uuid::Uuid;
+//! Re-export of the shared-kernel `ProductTypeAxisConfigVersionId`.
+//!
+//! The identity lives in `shared::kernel` because the `product` feature
+//! binds every product to the exact axis configuration version its
+//! product type published at creation time — a reference, not a
+//! dependency on product type internals. Keeping the alias here
+//! preserves the domain path
+//! `features::product_type::domain::AxisConfigVersionId`.
 
-/// Identity of an axis configuration version owned by a product
-/// type. Lives in the product_type domain because only that feature
-/// references versions today; a future feature binding products to a
-/// version will consume it through a read port.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct AxisConfigVersionId(Uuid);
-
-impl AxisConfigVersionId {
-    pub fn new() -> Self {
-        Self(Uuid::new_v4())
-    }
-
-    pub const fn from_uuid(value: Uuid) -> Self {
-        Self(value)
-    }
-
-    pub const fn value(self) -> Uuid {
-        self.0
-    }
-}
-
-impl Default for AxisConfigVersionId {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-impl std::fmt::Display for AxisConfigVersionId {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.0)
-    }
-}
+pub use crate::shared::kernel::ProductTypeAxisConfigVersionId as AxisConfigVersionId;
