@@ -68,7 +68,6 @@ impl SellableItemRegistry for InventorySellableItemAdapter {
     }
 }
 
-
 #[cfg(test)]
 mod tests {
     use std::sync::Arc;
