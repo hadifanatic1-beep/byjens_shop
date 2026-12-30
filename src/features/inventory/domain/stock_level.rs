@@ -60,9 +60,7 @@ impl StockLevel {
     }
 
     pub fn inventory_item_id(&self) -> InventoryItemId {
-
         self.inventory_item_id
-
     }
     pub fn warehouse_id(&self) -> WarehouseId {
         self.warehouse_id

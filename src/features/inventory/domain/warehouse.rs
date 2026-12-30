@@ -74,9 +74,7 @@ impl Warehouse {
     }
 
     pub fn id(&self) -> WarehouseId {
-
         self.id
-
     }
     pub fn code(&self) -> &WarehouseCode {
         &self.code

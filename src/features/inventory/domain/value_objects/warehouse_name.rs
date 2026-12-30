@@ -23,15 +23,15 @@ impl WarehouseName {
             return Err(WarehouseNameError::Empty);
         }
         if value.chars().count() > Self::MAX_LENGTH {
-            return Err(WarehouseNameError::TooLong { max: Self::MAX_LENGTH });
+            return Err(WarehouseNameError::TooLong {
+                max: Self::MAX_LENGTH,
+            });
         }
         Ok(Self(value.to_owned()))
     }
 
     pub fn as_str(&self) -> &str {
-
         &self.0
-
     }
     pub fn into_inner(self) -> String {
         self.0

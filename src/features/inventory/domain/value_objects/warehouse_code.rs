@@ -25,7 +25,9 @@ impl WarehouseCode {
             return Err(WarehouseCodeError::Empty);
         }
         if value.len() > Self::MAX_LENGTH {
-            return Err(WarehouseCodeError::TooLong { max: Self::MAX_LENGTH });
+            return Err(WarehouseCodeError::TooLong {
+                max: Self::MAX_LENGTH,
+            });
         }
 
         let bytes = value.as_bytes();
@@ -46,9 +48,7 @@ impl WarehouseCode {
     }
 
     pub fn as_str(&self) -> &str {
-
         &self.0
-
     }
     pub fn into_inner(self) -> String {
         self.0

@@ -57,8 +57,11 @@ impl Drop for ScratchDatabase {
         let Ok(mut maintenance) = PgConnection::establish(&maintenance_url) else {
             return;
         };
-        let _ = sql_query(format!("DROP DATABASE IF EXISTS \"{}\" WITH (FORCE)", self.name))
-            .execute(&mut maintenance);
+        let _ = sql_query(format!(
+            "DROP DATABASE IF EXISTS \"{}\" WITH (FORCE)",
+            self.name
+        ))
+        .execute(&mut maintenance);
     }
 }
 
@@ -95,10 +98,10 @@ fn sellable_identity_has_one_inventory_item_with_stock_per_warehouse() {
     sql_query(
         "INSERT INTO inventory_items (id, sellable_item_id, created_at) VALUES ($1, $2, now())",
     )
-        .bind::<sql_types::Uuid, _>(item_id)
-        .bind::<sql_types::Uuid, _>(sellable_id)
-        .execute(&mut conn)
-        .expect("inventory item insert");
+    .bind::<sql_types::Uuid, _>(item_id)
+    .bind::<sql_types::Uuid, _>(sellable_id)
+    .execute(&mut conn)
+    .expect("inventory item insert");
 
     sql_query("INSERT INTO inventory_stock_levels (inventory_item_id, warehouse_id, on_hand_quantity, reserved_quantity, updated_at) VALUES ($1, $2, 5, 1, now()), ($1, $3, 7, 2, now())")
         .bind::<sql_types::Uuid, _>(item_id)
@@ -115,10 +118,12 @@ fn sellable_identity_has_one_inventory_item_with_stock_per_warehouse() {
         2
     );
 
-    let duplicate = sql_query("INSERT INTO inventory_items (id, sellable_item_id, created_at) VALUES ($1, $2, now())")
-        .bind::<sql_types::Uuid, _>(Uuid::new_v4())
-        .bind::<sql_types::Uuid, _>(sellable_id)
-        .execute(&mut conn);
+    let duplicate = sql_query(
+        "INSERT INTO inventory_items (id, sellable_item_id, created_at) VALUES ($1, $2, now())",
+    )
+    .bind::<sql_types::Uuid, _>(Uuid::new_v4())
+    .bind::<sql_types::Uuid, _>(sellable_id)
+    .execute(&mut conn);
     assert!(
         duplicate.is_err(),
         "one sellable identity has at most one inventory item"
@@ -136,11 +141,13 @@ fn stock_level_rejects_negative_and_over_reserved_quantities() {
         .bind::<sql_types::Uuid, _>(warehouse_id)
         .execute(&mut conn)
         .expect("warehouse insert");
-    sql_query("INSERT INTO inventory_items (id, sellable_item_id, created_at) VALUES ($1, $2, now())")
-        .bind::<sql_types::Uuid, _>(item_id)
-        .bind::<sql_types::Uuid, _>(Uuid::new_v4())
-        .execute(&mut conn)
-        .expect("inventory item insert");
+    sql_query(
+        "INSERT INTO inventory_items (id, sellable_item_id, created_at) VALUES ($1, $2, now())",
+    )
+    .bind::<sql_types::Uuid, _>(item_id)
+    .bind::<sql_types::Uuid, _>(Uuid::new_v4())
+    .execute(&mut conn)
+    .expect("inventory item insert");
 
     let negative = sql_query("INSERT INTO inventory_stock_levels (inventory_item_id, warehouse_id, on_hand_quantity, reserved_quantity, updated_at) VALUES ($1, $2, -1, 0, now())")
         .bind::<sql_types::Uuid, _>(item_id)

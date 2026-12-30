@@ -4,8 +4,8 @@ use uuid::Uuid;
 use crate::integrations::sellable_item::SellableItemReference;
 
 use super::{
-    value_objects::InventoryItemId, InventoryDomainError, InventoryItem, StockLevel, Warehouse,
-    WarehouseCode, WarehouseId, WarehouseName, WarehouseStatus,
+    InventoryDomainError, InventoryItem, StockLevel, Warehouse, WarehouseCode, WarehouseId,
+    WarehouseName, WarehouseStatus, value_objects::InventoryItemId,
 };
 
 fn now() -> chrono::DateTime<Utc> {
@@ -20,14 +20,7 @@ fn warehouse_code_is_trimmed_and_normalized_to_uppercase() {
 
 #[test]
 fn warehouse_code_rejects_invalid_segments() {
-    for value in [
-        "",
-        "-NORTH",
-        "NORTH-",
-        "NORTH--01",
-        "NORTH 01",
-        "ن-01",
-    ] {
+    for value in ["", "-NORTH", "NORTH-", "NORTH--01", "NORTH 01", "ن-01"] {
         assert!(WarehouseCode::new(value).is_err(), "accepted {value:?}");
     }
 }
