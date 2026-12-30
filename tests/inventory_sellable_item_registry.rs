@@ -1,0 +1,227 @@
+//! PostgreSQL integration tests for the Inventory sellable-item registry.
+//!
+//! These tests exercise the real Inventory repository and composition adapter
+//! against the guarded shared test database. Every row uses fresh UUIDs and
+//! is explicitly removed, including stock rows that intentionally block
+//! unregistration.
+
+mod common;
+
+use std::sync::Arc;
+
+use byjens_shop::{
+    features::inventory::{
+        application::ports::{InventoryRepository, InventoryRepositoryError},
+        domain::{InventoryItem, InventoryItemId},
+        infrastructure::persistence::PostgresInventoryRepository,
+    },
+    integrations::sellable_item::{
+        InventorySellableItemAdapter, SellableItemReference, SellableItemRegistry,
+        SellableItemRegistryError,
+    },
+    shared::database::DbPool,
+};
+use chrono::Utc;
+use diesel::{prelude::*, sql_query, sql_types};
+use diesel_async::RunQueryDsl;
+use uuid::Uuid;
+
+#[derive(QueryableByName)]
+struct CountRow {
+    #[diesel(sql_type = sql_types::BigInt)]
+    count: i64,
+}
+
+fn reference() -> SellableItemReference {
+    SellableItemReference::from_uuid(Uuid::new_v4())
+}
+
+async fn inventory_item_count(pool: &DbPool, reference: SellableItemReference) -> i64 {
+    let mut connection = pool.get().await.expect("test database connection");
+    sql_query("SELECT count(*)::BIGINT AS count FROM inventory_items WHERE sellable_item_id = $1")
+        .bind::<sql_types::Uuid, _>(reference.value())
+        .get_result::<CountRow>(&mut connection)
+        .await
+        .expect("inventory item count query")
+        .count
+}
+
+async fn stock_level_count(pool: &DbPool, inventory_item_id: Uuid) -> i64 {
+    let mut connection = pool.get().await.expect("test database connection");
+    sql_query(
+        "SELECT count(*)::BIGINT AS count FROM inventory_stock_levels WHERE inventory_item_id = $1",
+    )
+    .bind::<sql_types::Uuid, _>(inventory_item_id)
+    .get_result::<CountRow>(&mut connection)
+    .await
+    .expect("stock level count query")
+    .count
+}
+
+async fn cleanup(pool: &DbPool, reference: SellableItemReference, warehouse_id: Option<Uuid>) {
+    let mut connection = pool.get().await.expect("test database connection");
+
+    sql_query(
+        "DELETE FROM inventory_stock_levels          WHERE inventory_item_id IN (              SELECT id FROM inventory_items WHERE sellable_item_id = $1          )",
+    )
+    .bind::<sql_types::Uuid, _>(reference.value())
+    .execute(&mut connection)
+    .await
+    .expect("stock level cleanup");
+
+    sql_query("DELETE FROM inventory_items WHERE sellable_item_id = $1")
+        .bind::<sql_types::Uuid, _>(reference.value())
+        .execute(&mut connection)
+        .await
+        .expect("inventory item cleanup");
+
+    if let Some(warehouse_id) = warehouse_id {
+        sql_query("DELETE FROM warehouses WHERE id = $1")
+            .bind::<sql_types::Uuid, _>(warehouse_id)
+            .execute(&mut connection)
+            .await
+            .expect("warehouse cleanup");
+    }
+}
+
+#[tokio::test]
+async fn registration_persists_one_inventory_item_and_is_idempotent() {
+    let pool = common::database::setup()
+        .await
+        .expect("connect to guarded test database");
+    let repository = Arc::new(PostgresInventoryRepository::new(pool.clone()));
+    let adapter = InventorySellableItemAdapter::new(repository.clone());
+    let reference = reference();
+
+    adapter
+        .register(reference)
+        .await
+        .expect("first registration");
+    adapter
+        .register(reference)
+        .await
+        .expect("repeat registration");
+
+    assert_eq!(inventory_item_count(&pool, reference).await, 1);
+
+    cleanup(&pool, reference, None).await;
+}
+
+#[tokio::test]
+async fn concurrent_registration_keeps_exactly_one_inventory_item() {
+    let pool = common::database::setup()
+        .await
+        .expect("connect to guarded test database");
+    let repository: Arc<dyn InventoryRepository> =
+        Arc::new(PostgresInventoryRepository::new(pool.clone()));
+    let adapter = InventorySellableItemAdapter::new(repository);
+    let reference = reference();
+
+    let (first, second) = tokio::join!(adapter.register(reference), adapter.register(reference));
+
+    first.expect("first concurrent registration succeeds");
+    second.expect("second concurrent registration is idempotent");
+    assert_eq!(inventory_item_count(&pool, reference).await, 1);
+
+    cleanup(&pool, reference, None).await;
+}
+
+#[tokio::test]
+async fn repository_maps_duplicate_sellable_identity_to_domain_error() {
+    let pool = common::database::setup()
+        .await
+        .expect("connect to guarded test database");
+    let repository = PostgresInventoryRepository::new(pool.clone());
+    let reference = reference();
+
+    let first = InventoryItem::create(InventoryItemId::new(), reference, Utc::now());
+    repository
+        .register_inventory_item(first)
+        .await
+        .expect("first inventory item registration");
+
+    let duplicate = InventoryItem::create(InventoryItemId::new(), reference, Utc::now());
+    let result = repository.register_inventory_item(duplicate).await;
+
+    assert!(matches!(
+        result,
+        Err(InventoryRepositoryError::SellableItemAlreadyRegistered)
+    ));
+    assert_eq!(inventory_item_count(&pool, reference).await, 1);
+
+    cleanup(&pool, reference, None).await;
+}
+
+#[tokio::test]
+async fn unregistration_removes_registration_and_is_idempotent() {
+    let pool = common::database::setup()
+        .await
+        .expect("connect to guarded test database");
+    let repository = Arc::new(PostgresInventoryRepository::new(pool.clone()));
+    let adapter = InventorySellableItemAdapter::new(repository);
+    let reference = reference();
+
+    adapter.register(reference).await.expect("registration");
+    adapter.unregister(reference).await.expect("unregistration");
+    adapter
+        .unregister(reference)
+        .await
+        .expect("repeated unregistration is a no-op");
+
+    assert_eq!(inventory_item_count(&pool, reference).await, 0);
+
+    cleanup(&pool, reference, None).await;
+}
+
+#[tokio::test]
+async fn unregistration_is_rejected_while_stock_exists_and_preserves_data() {
+    let pool = common::database::setup()
+        .await
+        .expect("connect to guarded test database");
+    let repository = Arc::new(PostgresInventoryRepository::new(pool.clone()));
+    let adapter = InventorySellableItemAdapter::new(repository.clone());
+    let reference = reference();
+    let warehouse_id = Uuid::new_v4();
+
+    adapter.register(reference).await.expect("registration");
+
+    let inventory_item = repository
+        .find_inventory_item_by_sellable_item(reference)
+        .await
+        .expect("inventory item lookup")
+        .expect("registered inventory item exists");
+
+    let mut connection = pool.get().await.expect("test database connection");
+    sql_query(
+        "INSERT INTO warehouses          (id, code, name, status, created_at, updated_at)          VALUES ($1, $2, 'Integration Test Warehouse', 'active', now(), now())",
+    )
+    .bind::<sql_types::Uuid, _>(warehouse_id)
+    .bind::<sql_types::Text, _>(format!(
+        "T-{}",
+        Uuid::new_v4().simple().to_string().to_ascii_uppercase()[..24].to_owned()
+    ))
+    .execute(&mut connection)
+    .await
+    .expect("warehouse insert");
+
+    sql_query(
+        "INSERT INTO inventory_stock_levels          (inventory_item_id, warehouse_id, on_hand_quantity, reserved_quantity, updated_at)          VALUES ($1, $2, 8, 2, now())",
+    )
+    .bind::<sql_types::Uuid, _>(inventory_item.id().value())
+    .bind::<sql_types::Uuid, _>(warehouse_id)
+    .execute(&mut connection)
+    .await
+    .expect("stock level insert");
+    drop(connection);
+
+    let result = adapter.unregister(reference).await;
+
+    assert!(matches!(result, Err(SellableItemRegistryError::HasStock)));
+    assert_eq!(inventory_item_count(&pool, reference).await, 1);
+    assert_eq!(
+        stock_level_count(&pool, inventory_item.id().value()).await,
+        1
+    );
+
+    cleanup(&pool, reference, Some(warehouse_id)).await;
+}
