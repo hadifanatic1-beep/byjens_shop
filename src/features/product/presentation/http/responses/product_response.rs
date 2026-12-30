@@ -18,6 +18,10 @@ pub struct ProductResponse {
     pub description: Option<String>,
     pub category_ids: Vec<Uuid>,
     pub product_type_id: Uuid,
+    /// The exact sealed axis configuration version the product was
+    /// created against. Fixed at creation; later publications of the
+    /// product type never change it.
+    pub axis_config_version_id: Uuid,
     pub price_minor: i64,
     pub currency: String,
     pub stock_quantity: i64,
@@ -45,6 +49,7 @@ impl From<ProductDetails> for ProductResponse {
             description: product.description.clone(),
             category_ids: product.category_ids.iter().map(|id| id.value()).collect(),
             product_type_id: product.product_type_id.value(),
+            axis_config_version_id: product.axis_config_version_id.value(),
             price_minor: product.price_minor,
             currency: product.currency.clone(),
             stock_quantity: product.stock_quantity,

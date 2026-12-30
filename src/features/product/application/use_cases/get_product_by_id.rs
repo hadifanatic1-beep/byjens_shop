@@ -102,7 +102,9 @@ mod tests {
             },
             domain::{Product, ProductVariant, ProductVariantId, VariantAttributeOption},
         },
-        shared::kernel::{AttributeId, AttributeOptionId, ProductTypeId},
+        shared::kernel::{
+            AttributeId, AttributeOptionId, ProductTypeAxisConfigVersionId, ProductTypeId,
+        },
     };
 
     fn stored_variant(product_id: ProductId) -> ProductVariant {
@@ -130,6 +132,7 @@ mod tests {
             "smartphone",
             None,
             ProductTypeId::new(),
+            ProductTypeAxisConfigVersionId::new(),
             Utc::now(),
         )
         .unwrap();

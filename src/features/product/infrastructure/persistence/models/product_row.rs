@@ -17,4 +17,5 @@ pub struct ProductRow {
     pub currency: String,
     pub stock_quantity: i64,
     pub product_type_id: Uuid,
+    pub axis_config_version_id: Uuid,
 }

@@ -62,6 +62,162 @@ impl ProductTypeCatalog for ProductTypeCatalogAdapter {
                     is_variant_axis: link.is_variant_axis,
                 })
                 .collect(),
+            // `AxisConfigVersionId` is the shared-kernel
+            // `ProductTypeAxisConfigVersionId` re-exported by the
+            // product type domain, so the id passes through as-is.
+            current_axis_config_version_id: snapshot.current_axis_config_version_id,
         }))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    use crate::{
+        features::product_type::{
+            application::{
+                ports::MockProductTypeReadRepository,
+                read_models::{
+                    ProductTypeAttributeLink as ReadProductTypeAttributeLink,
+                    ProductTypeSnapshot as ReadProductTypeSnapshot,
+                },
+            },
+            domain::AxisConfigVersionId,
+        },
+        shared::kernel::{AttributeId, ProductTypeAxisConfigVersionId},
+    };
+
+    fn active_read_snapshot(
+        current_axis_config_version_id: Option<AxisConfigVersionId>,
+    ) -> ReadProductTypeSnapshot {
+        ReadProductTypeSnapshot {
+            status: ProductTypeStatus::Active,
+            attributes: vec![],
+            current_axis_config_version_id,
+        }
+    }
+
+    #[tokio::test]
+    async fn adapter_maps_current_axis_config_version_id() {
+        let version_id = AxisConfigVersionId::new();
+        let mut read_repository = MockProductTypeReadRepository::new();
+        read_repository
+            .expect_find_snapshot()
+            .times(1)
+            .returning(move |_| Ok(Some(active_read_snapshot(Some(version_id)))));
+
+        let adapter = ProductTypeCatalogAdapter::new(Arc::new(read_repository));
+        let snapshot = adapter
+            .product_type_snapshot(ProductTypeId::new())
+            .await
+            .expect("snapshot loads")
+            .expect("snapshot exists");
+
+        assert_eq!(
+            snapshot.current_axis_config_version_id,
+            Some(ProductTypeAxisConfigVersionId::from_uuid(
+                version_id.value()
+            ))
+        );
+    }
+
+    #[tokio::test]
+    async fn adapter_represents_missing_published_version_explicitly() {
+        let mut read_repository = MockProductTypeReadRepository::new();
+        read_repository
+            .expect_find_snapshot()
+            .times(1)
+            .returning(|_| Ok(Some(active_read_snapshot(None))));
+
+        let adapter = ProductTypeCatalogAdapter::new(Arc::new(read_repository));
+        let snapshot = adapter
+            .product_type_snapshot(ProductTypeId::new())
+            .await
+            .expect("snapshot loads")
+            .expect("snapshot exists");
+
+        assert_eq!(
+            snapshot.current_axis_config_version_id, None,
+            "a type that never published a version must not be given an invented id"
+        );
+    }
+
+    #[tokio::test]
+    async fn adapter_maps_invalid_stored_data_to_invalid_response() {
+        let mut read_repository = MockProductTypeReadRepository::new();
+        read_repository
+            .expect_find_snapshot()
+            .times(1)
+            .returning(|_| {
+                Err(ProductTypeReadRepositoryError::InvalidStoredData(
+                    "unknown status".to_owned(),
+                ))
+            });
+
+        let adapter = ProductTypeCatalogAdapter::new(Arc::new(read_repository));
+        let error = adapter
+            .product_type_snapshot(ProductTypeId::new())
+            .await
+            .expect_err("invalid stored data fails");
+
+        assert!(matches!(error, ProductTypeCatalogError::InvalidResponse));
+    }
+
+    #[tokio::test]
+    async fn adapter_maps_storage_errors_to_storage() {
+        let mut read_repository = MockProductTypeReadRepository::new();
+        read_repository
+            .expect_find_snapshot()
+            .times(1)
+            .returning(|_| {
+                Err(ProductTypeReadRepositoryError::Storage(Box::new(
+                    std::io::Error::other("db unavailable"),
+                )))
+            });
+
+        let adapter = ProductTypeCatalogAdapter::new(Arc::new(read_repository));
+        let error = adapter
+            .product_type_snapshot(ProductTypeId::new())
+            .await
+            .expect_err("storage failure fails");
+
+        assert!(matches!(error, ProductTypeCatalogError::Storage(_)));
+    }
+
+    #[tokio::test]
+    async fn adapter_maps_attribute_links() {
+        let attribute_id = AttributeId::new();
+        let mut read_repository = MockProductTypeReadRepository::new();
+        read_repository
+            .expect_find_snapshot()
+            .times(1)
+            .returning(move |_| {
+                Ok(Some(ReadProductTypeSnapshot {
+                    status: ProductTypeStatus::Active,
+                    attributes: vec![ReadProductTypeAttributeLink {
+                        attribute_id,
+                        is_required: true,
+                        is_variant_axis: false,
+                    }],
+                    current_axis_config_version_id: Some(AxisConfigVersionId::new()),
+                }))
+            });
+
+        let adapter = ProductTypeCatalogAdapter::new(Arc::new(read_repository));
+        let snapshot = adapter
+            .product_type_snapshot(ProductTypeId::new())
+            .await
+            .expect("snapshot loads")
+            .expect("snapshot exists");
+
+        assert_eq!(
+            snapshot.attributes,
+            vec![ProductTypeAttributeLink {
+                attribute_id,
+                is_required: true,
+                is_variant_axis: false,
+            }]
+        );
     }
 }

@@ -6,7 +6,7 @@ use crate::{
     features::product::constraints::{
         PRODUCT_CURRENCY_LENGTH, PRODUCT_DEFAULT_CURRENCY, PRODUCT_DESCRIPTION_MAX_LENGTH,
     },
-    shared::kernel::{AttributeId, CategoryId, ProductTypeId},
+    shared::kernel::{AttributeId, CategoryId, ProductTypeAxisConfigVersionId, ProductTypeId},
 };
 
 use super::{
@@ -25,6 +25,11 @@ pub struct Product {
     description: Option<String>,
     categories: Vec<CategoryId>,
     product_type_id: ProductTypeId,
+    /// The exact sealed axis configuration version of the product type
+    /// that was current when this product was created. A historical,
+    /// immutable binding: it is fixed at creation and never follows the
+    /// product type's later publications.
+    axis_config_version_id: ProductTypeAxisConfigVersionId,
     price_minor: i64,
     currency: String,
     stock_quantity: i64,
@@ -35,7 +40,9 @@ pub struct Product {
 }
 
 impl Product {
-    /// Creates a new product.
+    /// Creates a new product bound to the axis configuration version
+    /// its product type had published at this creation point.
+    #[allow(clippy::too_many_arguments)]
     pub fn create(
         id: ProductId,
         title_fa: impl Into<String>,
@@ -43,6 +50,7 @@ impl Product {
         slug: impl Into<String>,
         description: Option<String>,
         product_type_id: ProductTypeId,
+        axis_config_version_id: ProductTypeAxisConfigVersionId,
         now: DateTime<Utc>,
     ) -> Result<Self, ProductError> {
         Ok(Self {
@@ -53,6 +61,7 @@ impl Product {
             description: Self::normalize_description(description)?,
             categories: Vec::new(),
             product_type_id,
+            axis_config_version_id,
             price_minor: 0,
             currency: PRODUCT_DEFAULT_CURRENCY.to_owned(),
             stock_quantity: 0,
@@ -75,6 +84,7 @@ impl Product {
         description: Option<String>,
         categories: Vec<CategoryId>,
         product_type_id: ProductTypeId,
+        axis_config_version_id: ProductTypeAxisConfigVersionId,
         price_minor: i64,
         currency: String,
         stock_quantity: i64,
@@ -91,6 +101,7 @@ impl Product {
             description,
             categories,
             product_type_id,
+            axis_config_version_id,
             price_minor,
             currency,
             stock_quantity,
@@ -148,6 +159,14 @@ impl Product {
     /// creation time and cannot be changed afterwards.
     pub fn product_type_id(&self) -> ProductTypeId {
         self.product_type_id
+    }
+
+    /// The exact sealed axis configuration version of the product type
+    /// that was current when this product was created. The binding is
+    /// historical and immutable: publishing a newer version for the
+    /// product type never changes it.
+    pub fn axis_config_version_id(&self) -> ProductTypeAxisConfigVersionId {
+        self.axis_config_version_id
     }
 
     /// Replaces the product's category memberships wholesale.

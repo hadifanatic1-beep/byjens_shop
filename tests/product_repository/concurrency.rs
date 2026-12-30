@@ -30,10 +30,13 @@ use byjens_shop::features::{
     },
 };
 
+use byjens_shop::shared::kernel::ProductTypeAxisConfigVersionId;
+
 use crate::common::{database, fixtures::ProductFixtures};
 
 fn second_product(
     product_type_id: byjens_shop::shared::kernel::ProductTypeId,
+    axis_config_version_id: ProductTypeAxisConfigVersionId,
     value: ProductAttributeValue,
 ) -> Product {
     let unique_id = Uuid::new_v4().simple().to_string();
@@ -45,6 +48,7 @@ fn second_product(
         format!("test-product-{unique_id}"),
         None,
         product_type_id,
+        axis_config_version_id,
         Utc::now(),
     )
     .expect("product creates");
@@ -79,6 +83,7 @@ async fn insert_waits_on_product_type_lock_and_rejects_archived_type() {
         .await
         .expect("fixture product creates");
     let product_type_id = existing.product_type_id();
+    let axis_config_version_id = existing.axis_config_version_id();
 
     // Hold the product type row lock and archive the type inside
     // the transaction (uncommitted until the insert is observed
@@ -99,7 +104,7 @@ async fn insert_waits_on_product_type_lock_and_rejects_archived_type() {
         .await
         .expect("product type archived in blocker transaction");
 
-    let candidate = second_product(product_type_id, value.clone());
+    let candidate = second_product(product_type_id, axis_config_version_id, value.clone());
     let insert_repository = product_repository.clone();
     let insert_handle = tokio::spawn(async move { insert_repository.insert(candidate).await });
 
@@ -129,7 +134,7 @@ async fn insert_waits_on_product_type_lock_and_rejects_archived_type() {
         .expect("product type restored to active");
     drop(connection);
 
-    let retry = second_product(product_type_id, value);
+    let retry = second_product(product_type_id, axis_config_version_id, value);
     let retry_id = retry.id();
     product_repository
         .insert(retry)
@@ -167,6 +172,7 @@ async fn insert_waits_on_attribute_lock_and_rejects_archived_attribute() {
         .await
         .expect("fixture product creates");
     let product_type_id = existing.product_type_id();
+    let axis_config_version_id = existing.axis_config_version_id();
 
     let mut blocker = pool.get().await.expect("blocker connection");
     sql_query("BEGIN")
@@ -184,7 +190,7 @@ async fn insert_waits_on_attribute_lock_and_rejects_archived_attribute() {
         .await
         .expect("attribute archived in blocker transaction");
 
-    let candidate = second_product(product_type_id, value);
+    let candidate = second_product(product_type_id, axis_config_version_id, value);
     let insert_repository = product_repository.clone();
     let insert_handle = tokio::spawn(async move { insert_repository.insert(candidate).await });
 
@@ -344,6 +350,11 @@ async fn create_axis_product(
         .await
         .expect("axis attribute attaches");
 
+    let axis_config_version_id = fixtures
+        .publish_axis_config_version(product_type_id)
+        .await
+        .expect("axis config version publishes");
+
     let unique_id = Uuid::new_v4().simple().to_string();
     let product = Product::create(
         ProductId::new(),
@@ -352,6 +363,7 @@ async fn create_axis_product(
         format!("test-product-{unique_id}"),
         None,
         product_type_id,
+        axis_config_version_id,
         Utc::now(),
     )
     .expect("product creates");

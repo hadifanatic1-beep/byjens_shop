@@ -18,6 +18,12 @@ pub fn map_diesel_error(error: DieselError) -> ProductRepositoryError {
             match info.constraint_name() {
                 Some("fk_product_categories_category") => ProductRepositoryError::CategoryNotFound,
                 Some("fk_products_product_type") => ProductRepositoryError::ProductTypeNotFound,
+                // The composite FK (product_type_id, axis_config_version_id)
+                // rejects any version that does not belong to the
+                // product's own product type.
+                Some("fk_products_axis_config_version") => {
+                    ProductRepositoryError::ProductTypeAxisConfigChanged
+                }
                 _ => {
                     tracing::error!(
                         constraint = ?info.constraint_name(),
@@ -27,6 +33,16 @@ pub fn map_diesel_error(error: DieselError) -> ProductRepositoryError {
                     ProductRepositoryError::Storage("Foreign key constraint violation".into())
                 }
             }
+        }
+
+        // The commit-time constraint trigger that keeps products bound
+        // to sealed versions only reports its rejections with SQLSTATE
+        // 23514 (check violation) under a named constraint, which
+        // Diesel surfaces as `CheckViolation`.
+        DieselError::DatabaseError(DatabaseErrorKind::CheckViolation, info)
+            if info.constraint_name() == Some("fk_products_axis_config_version_sealed") =>
+        {
+            ProductRepositoryError::ProductTypeAxisConfigChanged
         }
 
         DieselError::NotFound => ProductRepositoryError::NotFound,

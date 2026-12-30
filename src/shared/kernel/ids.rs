@@ -113,3 +113,38 @@ impl Default for ProductTypeId {
         Self::new()
     }
 }
+
+/// Identity of a product type's axis configuration version (Phase C).
+///
+/// Defined in the shared kernel because `product` binds every product to
+/// the version its product type published at creation time; the
+/// `product_type` feature re-exports it from its domain so there is
+/// still exactly one definition of the identity.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct ProductTypeAxisConfigVersionId(Uuid);
+
+impl ProductTypeAxisConfigVersionId {
+    pub fn new() -> Self {
+        Self(Uuid::new_v4())
+    }
+
+    pub const fn from_uuid(value: Uuid) -> Self {
+        Self(value)
+    }
+
+    pub const fn value(self) -> Uuid {
+        self.0
+    }
+}
+
+impl Default for ProductTypeAxisConfigVersionId {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl std::fmt::Display for ProductTypeAxisConfigVersionId {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}", self.0)
+    }
+}

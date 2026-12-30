@@ -211,12 +211,13 @@ mod tests {
         },
         domain::{Product, ProductAttributeValue},
     };
-    use crate::shared::kernel::ProductTypeId;
+    use crate::shared::kernel::{ProductTypeAxisConfigVersionId, ProductTypeId};
 
     fn active_snapshot() -> ProductTypeSnapshot {
         ProductTypeSnapshot {
             status: ProductTypeStatus::Active,
             attributes: Vec::new(),
+            current_axis_config_version_id: Some(ProductTypeAxisConfigVersionId::new()),
         }
     }
 
@@ -228,6 +229,7 @@ mod tests {
             "smartphone",
             Some("A smartphone".to_owned()),
             ProductTypeId::new(),
+            ProductTypeAxisConfigVersionId::new(),
             Utc::now(),
         )
         .unwrap()

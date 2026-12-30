@@ -208,7 +208,7 @@ mod tests {
     };
     use crate::{
         features::product::application::use_cases::attribute_value_validation::ProductAttributeValueValidationError,
-        shared::kernel::ProductTypeId,
+        shared::kernel::{ProductTypeAxisConfigVersionId, ProductTypeId},
     };
 
     fn product() -> Product {
@@ -219,6 +219,7 @@ mod tests {
             "smartphone",
             None,
             ProductTypeId::new(),
+            ProductTypeAxisConfigVersionId::new(),
             Utc::now(),
         )
         .unwrap()
@@ -240,6 +241,7 @@ mod tests {
                             is_variant_axis: false,
                         })
                         .collect(),
+                    current_axis_config_version_id: Some(ProductTypeAxisConfigVersionId::new()),
                 }))
             });
         catalog
