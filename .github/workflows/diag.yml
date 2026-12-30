@@ -1,6 +1,6 @@
 name: diag
 # TEMPORARY diagnostic workflow (to be removed): posts fmt,
-# clippy, and full test-suite failure output as a PR comment
+# clippy, and full test-suite output tails as a PR comment
 # because raw job logs are not reachable from the agent sandbox.
 on:
   push:
@@ -48,21 +48,23 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           {
-            echo "## DIAG2 for ${{ github.sha }}"
-            echo '### cargo fmt --check'
-            echo '```diff'
-            cargo fmt --all --check 2>&1 | head -n 300
-            echo '```'
-            echo '### cargo clippy -D warnings (errors)'
-            echo '```'
-            cargo clippy --locked --all-targets -- -D warnings 2>&1 | grep -E '^error' -A 14 | head -n 600
-            echo '```'
-            echo '### diesel migration run'
-            diesel migration run 2>&1 | tail -n 20
-            echo '### cargo test --lib (failures)'
-            cargo test --locked --lib 2>&1 | grep -E 'FAILED|failures:|panicked' -A 6 | head -n 200
-            echo '### cargo test --tests (failures)'
-            cargo test --locked --tests -- --test-threads=1 2>&1 | grep -E 'FAILED|failures:$|panicked|^test result' -A 8 | head -n 900
+            echo "## DIAG3 for ${{ github.sha }}"
+            echo '### clippy tail'
+            cargo clippy --locked --all-targets -- -D warnings > /tmp/clippy.log 2>&1; echo "clippy exit: $?"
+            tail -n 120 /tmp/clippy.log
+            echo '### migration'
+            diesel migration run 2>&1 | tail -n 3
+            echo '### test --lib tail'
+            cargo test --locked --lib > /tmp/lib.log 2>&1; echo "lib exit: $?"
+            grep -E 'test result|FAILED|failures:' /tmp/lib.log | head -n 40
+            echo '### test --doc tail'
+            cargo test --locked --doc > /tmp/doc.log 2>&1; echo "doc exit: $?"
+            tail -n 60 /tmp/doc.log
+            echo '### test --tests failures'
+            cargo test --locked --tests --no-fail-fast -- --test-threads=1 > /tmp/tests.log 2>&1; echo "tests exit: $?"
+            grep -E '^test result|FAILED' /tmp/tests.log | head -n 60
+            awk '/^failures:$/{f=1} f{print} /^test result/{if(f) exit}' /tmp/tests.log | head -n 120
+            grep -E 'panicked at' -A 4 /tmp/tests.log | head -n 400
             echo 'DIAG_DONE'
           } > /tmp/diag.md 2>&1
           gh pr comment 54 --body-file /tmp/diag.md || true
