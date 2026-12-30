@@ -22,7 +22,10 @@ use byjens_shop::{
             infrastructure::persistence::PostgresProductTypeRepository,
         },
     },
-    shared::{kernel::ProductTypeId, pagination::Pagination},
+    shared::{
+        kernel::{ProductTypeAxisConfigVersionId, ProductTypeId},
+        pagination::Pagination,
+    },
 };
 
 use crate::common::{database, fixtures::ProductFixtures};
@@ -66,6 +69,7 @@ async fn create_category(
 async fn insert_product(
     repository: &PostgresProductRepository,
     product_type_id: ProductTypeId,
+    axis_config_version_id: ProductTypeAxisConfigVersionId,
     category_ids: Vec<CategoryId>,
 ) -> Product {
     let unique_id = Uuid::new_v4().simple().to_string();
@@ -77,6 +81,7 @@ async fn insert_product(
         format!("test-product-{unique_id}"),
         Some("Product created for integration testing".to_string()),
         product_type_id,
+        axis_config_version_id,
         Utc::now(),
     )
     .expect("Failed to build test product");
@@ -133,10 +138,15 @@ async fn should_assign_product_to_multiple_categories() {
         .create_product_type_id()
         .await
         .expect("Failed to create product type");
+    let axis_config_version_id = fixtures
+        .publish_axis_config_version(product_type_id)
+        .await
+        .expect("Failed to publish axis config version");
 
     let product = insert_product(
         &product_repository,
         product_type_id,
+        axis_config_version_id,
         vec![first.id(), second.id()],
     )
     .await;
@@ -172,10 +182,15 @@ async fn should_remove_one_membership_without_affecting_others() {
         .create_product_type_id()
         .await
         .expect("Failed to create product type");
+    let axis_config_version_id = fixtures
+        .publish_axis_config_version(product_type_id)
+        .await
+        .expect("Failed to publish axis config version");
 
     let product = insert_product(
         &product_repository,
         product_type_id,
+        axis_config_version_id,
         vec![first.id(), second.id()],
     )
     .await;
@@ -229,8 +244,18 @@ async fn should_replace_memberships_atomically_and_reject_unknown_category() {
         .create_product_type_id()
         .await
         .expect("Failed to create product type");
+    let axis_config_version_id = fixtures
+        .publish_axis_config_version(product_type_id)
+        .await
+        .expect("Failed to publish axis config version");
 
-    let product = insert_product(&product_repository, product_type_id, vec![first.id()]).await;
+    let product = insert_product(
+        &product_repository,
+        product_type_id,
+        axis_config_version_id,
+        vec![first.id()],
+    )
+    .await;
 
     // Wholesale replacement.
     let product_id = product.id();
@@ -297,9 +322,19 @@ async fn should_filter_by_exact_category_without_parent_inheritance() {
         .create_product_type_id()
         .await
         .expect("Failed to create product type");
+    let axis_config_version_id = fixtures
+        .publish_axis_config_version(product_type_id)
+        .await
+        .expect("Failed to publish axis config version");
 
     // Member of the child only — NOT of the parent.
-    let product = insert_product(&product_repository, product_type_id, vec![child.id()]).await;
+    let product = insert_product(
+        &product_repository,
+        product_type_id,
+        axis_config_version_id,
+        vec![child.id()],
+    )
+    .await;
 
     let by_parent = product_repository
         .list(ProductListFilter {
@@ -354,10 +389,15 @@ async fn should_keep_product_when_a_category_is_deleted() {
         .create_product_type_id()
         .await
         .expect("Failed to create product type");
+    let axis_config_version_id = fixtures
+        .publish_axis_config_version(product_type_id)
+        .await
+        .expect("Failed to publish axis config version");
 
     let product = insert_product(
         &product_repository,
         product_type_id,
+        axis_config_version_id,
         vec![first.id(), second.id()],
     )
     .await;
@@ -410,9 +450,19 @@ async fn should_not_change_memberships_when_product_type_attributes_change() {
         .create_active_product_type(&[first_attribute.id()])
         .await
         .expect("Failed to create product type");
+    let axis_config_version_id = fixtures
+        .publish_axis_config_version(product_type_id)
+        .await
+        .expect("Failed to publish axis config version");
 
     let category = create_category(&category_repository, None).await;
-    let product = insert_product(&product_repository, product_type_id, vec![category.id()]).await;
+    let product = insert_product(
+        &product_repository,
+        product_type_id,
+        axis_config_version_id,
+        vec![category.id()],
+    )
+    .await;
 
     // The product type's links evolve: detach one, attach another.
     product_type_repository

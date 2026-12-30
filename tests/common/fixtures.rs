@@ -27,17 +27,94 @@ use byjens_shop::{
             infrastructure::persistence::PostgresProductRepository,
         },
         product_type::{
-            application::ports::ProductTypeRepository,
+            application::ports::{AxisConfigRepository, ProductTypeRepository},
             domain::{
                 ProductType, ProductTypeCode, ProductTypeId, ProductTypeTitleEn, ProductTypeTitleFa,
             },
-            infrastructure::persistence::PostgresProductTypeRepository,
+            infrastructure::persistence::{
+                PostgresAxisConfigRepository, PostgresProductTypeRepository,
+            },
         },
     },
-    shared::database::DbPool,
+    shared::{database::DbPool, kernel::ProductTypeAxisConfigVersionId},
 };
 
 type TestResult<T> = Result<T, Box<dyn Error + Send + Sync>>;
+
+/// Removes axis configuration history (the current pointer, axes
+/// rows, and version rows) of the given product types so test
+/// cleanup can delete the product types themselves.
+///
+/// Sealed history is immutable by design: the Phase B triggers
+/// reject deletes, so they are disabled for the duration of the
+/// deletes and always re-enabled afterwards. The current pointer is
+/// cleared first because its FK restricts deleting the referenced
+/// version; products referencing versions must already be deleted
+/// (callers delete products before calling this).
+#[allow(dead_code)]
+pub async fn purge_product_type_axis_history(
+    connection: &mut diesel_async::AsyncPgConnection,
+    product_type_ids: &[ProductTypeId],
+) -> TestResult<()> {
+    if product_type_ids.is_empty() {
+        return Ok(());
+    }
+
+    sql_query(
+        "ALTER TABLE product_type_axis_config_versions \
+         DISABLE TRIGGER trg_product_type_axis_config_versions_immutable",
+    )
+    .execute(connection)
+    .await?;
+    sql_query(
+        "ALTER TABLE product_type_axis_config_version_axes \
+         DISABLE TRIGGER trg_product_type_axis_config_version_axes_immutable_if_sealed",
+    )
+    .execute(connection)
+    .await?;
+
+    let cleanup_result: TestResult<()> = async {
+        for product_type_id in product_type_ids {
+            sql_query(
+                "UPDATE product_types SET current_axis_config_version_id = NULL WHERE id = $1",
+            )
+            .bind::<sql_types::Uuid, _>(product_type_id.value())
+            .execute(connection)
+            .await?;
+
+            sql_query(
+                "DELETE FROM product_type_axis_config_version_axes WHERE product_type_id = $1",
+            )
+            .bind::<sql_types::Uuid, _>(product_type_id.value())
+            .execute(connection)
+            .await?;
+
+            sql_query("DELETE FROM product_type_axis_config_versions WHERE product_type_id = $1")
+                .bind::<sql_types::Uuid, _>(product_type_id.value())
+                .execute(connection)
+                .await?;
+        }
+
+        Ok(())
+    }
+    .await;
+
+    sql_query(
+        "ALTER TABLE product_type_axis_config_versions \
+         ENABLE TRIGGER trg_product_type_axis_config_versions_immutable",
+    )
+    .execute(connection)
+    .await?;
+    sql_query(
+        "ALTER TABLE product_type_axis_config_version_axes \
+         ENABLE TRIGGER trg_product_type_axis_config_version_axes_immutable_if_sealed",
+    )
+    .execute(connection)
+    .await?;
+
+    cleanup_result
+}
+
 // This module is shared by every integration-test binary, but each binary
 // only exercises one feature — so fixtures for the other features are
 // unused in most binaries. The `allow(dead_code)` below keeps clippy
@@ -129,6 +206,7 @@ impl<'a> ProductFixtures<'a> {
             .map(|value| value.attribute_id())
             .collect();
         let product_type_id = self.create_active_product_type(&attribute_ids).await?;
+        let axis_config_version_id = self.publish_axis_config_version(product_type_id).await?;
 
         let mut product = Product::create(
             ProductId::new(),
@@ -137,6 +215,7 @@ impl<'a> ProductFixtures<'a> {
             format!("test-product-{unique_id}"),
             Some("Product created for integration testing".to_string()),
             product_type_id,
+            axis_config_version_id,
             Utc::now(),
         )?;
 
@@ -262,6 +341,24 @@ impl<'a> ProductFixtures<'a> {
         self.create_active_product_type(&[]).await
     }
 
+    /// Creates and publishes (seals) an empty axis configuration
+    /// version for a product type, returning the version id that new
+    /// products of that type bind to.
+    pub async fn publish_axis_config_version(
+        &self,
+        product_type_id: ProductTypeId,
+    ) -> TestResult<ProductTypeAxisConfigVersionId> {
+        let axis_config_repository = PostgresAxisConfigRepository::new(self.pool.clone());
+        let draft = axis_config_repository
+            .create_draft(product_type_id, Utc::now())
+            .await?;
+        let sealed = axis_config_repository
+            .seal_and_publish(product_type_id, draft.id(), Utc::now())
+            .await?;
+
+        Ok(sealed.id())
+    }
+
     pub async fn cleanup(self) -> TestResult<()> {
         for product_id in &self.created_product_ids {
             match self.product_repository.delete(*product_id).await {
@@ -273,8 +370,18 @@ impl<'a> ProductFixtures<'a> {
         // Product types created for the fixture products. Linked
         // attribute rows are removed by the CASCADE foreign key, and
         // the products referencing each type are already deleted.
+        // Axis configuration history is immutable by design
+        // (Phase B triggers reject deletes), so it is removed the
+        // same way ProductTypeFixtures::cleanup does: disable the
+        // triggers for the duration of the deletes, clear the
+        // current pointer first (its FK restricts deleting the
+        // referenced version), axes before versions, and re-enable
+        // the triggers afterwards.
         if !self.created_product_type_ids.is_empty() {
             let mut connection = self.pool.get().await?;
+
+            purge_product_type_axis_history(&mut connection, &self.created_product_type_ids)
+                .await?;
 
             for product_type_id in &self.created_product_type_ids {
                 sql_query("DELETE FROM product_types WHERE id = $1")
@@ -487,16 +594,32 @@ impl<'a> ProductTypeFixtures<'a> {
         Ok(activated)
     }
 
+    /// Creates and publishes (seals) an empty axis configuration
+    /// version for a product type, returning the version id that new
+    /// products of that type bind to.
+    pub async fn publish_axis_config_version(
+        &self,
+        product_type_id: ProductTypeId,
+    ) -> TestResult<ProductTypeAxisConfigVersionId> {
+        let axis_config_repository = PostgresAxisConfigRepository::new(self.pool.clone());
+        let draft = axis_config_repository
+            .create_draft(product_type_id, Utc::now())
+            .await?;
+        let sealed = axis_config_repository
+            .seal_and_publish(product_type_id, draft.id(), Utc::now())
+            .await?;
+
+        Ok(sealed.id())
+    }
+
     pub async fn cleanup(self) -> TestResult<()> {
         let mut connection = self.pool.get().await?;
 
         // Sealed axis configuration history is immutable by
         // design (triggers reject deletes), so test cleanup
         // disables those triggers for the duration of the deletes
-        // and always re-enables them afterwards. The current
-        // pointer is cleared first because its FK restricts
-        // deleting the referenced version; axis rows go before
-        // versions, and versions before links, following the
+        // and always re-enables them afterwards (shared helper).
+        // Axis history goes first, then links, following the
         // RESTRICT foreign keys.
         sql_query(
             "ALTER TABLE product_type_axis_config_versions \
