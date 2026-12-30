@@ -109,6 +109,18 @@ pub fn map_variant_diesel_error(
             )
         }
 
+        // See map_diesel_error: the deferred cardinality trigger
+        // is unreachable when repository writes maintain the
+        // invariant in the same transaction.
+        DieselError::DatabaseError(DatabaseErrorKind::CheckViolation, info)
+            if info.constraint_name() == Some("ck_sellable_items_cardinality") =>
+        {
+            tracing::error!("Sellable item cardinality violation at commit: {info:?}");
+            ProductVariantRepositoryError::Storage(
+                "Sellable item cardinality violation at commit".into(),
+            )
+        }
+
         DieselError::NotFound => ProductVariantRepositoryError::NotFound,
 
         other => {

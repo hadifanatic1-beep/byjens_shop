@@ -193,6 +193,17 @@ impl ProductRepository for PostgresProductRepository {
 
         let new_product = NewProductRow::from(&product);
 
+        // A newly created product is Simple, so it owns exactly
+        // one product-level sellable item. The item is inserted
+        // in the same transaction as the product: the deferred
+        // cardinality trigger would reject the commit without it.
+        // Its timestamp is the product's creation time.
+        let new_sellable_item = NewSellableItemRow::from(&SellableItem::create(
+            SellableItemId::new(),
+            SellableItemOwner::Product(product.id()),
+            product.created_at(),
+        ));
+
         let new_attribute_values: Vec<NewProductAttributeValueRow> = product
             .attribute_values()
             .iter()

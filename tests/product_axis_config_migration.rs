@@ -12,7 +12,11 @@
 //!   a raw insert of a draft-bound product is rejected at commit and a
 //!   bound version can no longer be deleted.
 
-use std::{env, error::Error, path::Path};
+use std::{
+    env,
+    error::Error,
+    path::{Path, PathBuf},
+};
 
 use diesel::{Connection, PgConnection, prelude::*, sql_query, sql_types};
 use diesel_migrations::{EmbeddedMigrations, MigrationHarness, embed_migrations};

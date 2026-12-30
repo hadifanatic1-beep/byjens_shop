@@ -22,7 +22,7 @@ use std::{
     sync::Barrier,
 };
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, TimeZone, Utc};
 use diesel::{Connection, PgConnection, prelude::*, sql_query, sql_types};
 use diesel_migrations::{EmbeddedMigrations, MigrationHarness, embed_migrations};
 use uuid::Uuid;
@@ -879,9 +879,13 @@ fn owner_change_between_variants_requires_consistent_final_state() {
     assert_eq!(variant_level_item_count(&mut conn, first_variant), 1);
     assert_eq!(variant_level_item_count(&mut conn, second_variant), 1);
 
-    // A consistent reshuffle (swap owners, insert theThe missing
-    // item) commits.
+    // A consistent reshuffle (move one item over, insert the
+    // missing item) commits.
     begin(&mut conn);
+    sql_query("DELETE FROM sellable_items WHERE id = $1")
+        .bind::<sql_types::Uuid, _>(second_item)
+        .execute(&mut conn)
+        .expect("second item deletes");
     sql_query("UPDATE sellable_items SET product_variant_id = $1 WHERE id = $2")
         .bind::<sql_types::Uuid, _>(second_variant)
         .bind::<sql_types::Uuid, _>(first_item)
@@ -1046,6 +1050,13 @@ fn concurrent_product_item_replacement_transaction(
     sql_query("BEGIN")
         .execute(&mut conn)
         .map_err(|error| error.to_string())?;
+
+    // Start both transactions before either writes, so the race
+    // is decided by the unique index and deferred trigger under
+    // real concurrency rather than by statement timing. The
+    // barrier is only ever waited on here, never after a write,
+    // so a statement error can never leave the peer waiting.
+    barrier.wait();
 
     let run = |conn: &mut PgConnection| -> Result<(), diesel::result::Error> {
         if delete_existing {
