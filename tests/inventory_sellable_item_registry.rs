@@ -39,16 +39,18 @@ fn reference() -> SellableItemReference {
 async fn inventory_item_count(pool: &DbPool, reference: SellableItemReference) -> i64 {
     let mut connection = pool.get().await.expect("test database connection");
     sql_query("SELECT count(*)::BIGINT AS count FROM inventory_items WHERE sellable_item_id = $1")
-    .bind::<sql_types::Uuid, _>(reference.value())
-    .get_result::<CountRow>(&mut connection)
-    .await
-    .expect("inventory item count query")
-    .count
+        .bind::<sql_types::Uuid, _>(reference.value())
+        .get_result::<CountRow>(&mut connection)
+        .await
+        .expect("inventory item count query")
+        .count
 }
 
 async fn stock_level_count(pool: &DbPool, inventory_item_id: Uuid) -> i64 {
     let mut connection = pool.get().await.expect("test database connection");
-    sql_query("SELECT count(*)::BIGINT AS count FROM inventory_stock_levels WHERE inventory_item_id = $1")
+    sql_query(
+        "SELECT count(*)::BIGINT AS count FROM inventory_stock_levels WHERE inventory_item_id = $1",
+    )
     .bind::<sql_types::Uuid, _>(inventory_item_id)
     .get_result::<CountRow>(&mut connection)
     .await
