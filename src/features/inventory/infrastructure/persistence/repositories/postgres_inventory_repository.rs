@@ -50,22 +50,20 @@ fn map_database_error(error: DieselError) -> InventoryRepositoryError {
         DieselError::DatabaseError(
             DatabaseErrorKind::ForeignKeyViolation | DatabaseErrorKind::RestrictViolation,
             info,
-        ) => {
-            match info.constraint_name() {
-                Some("fk_inventory_stock_levels_item") => {
-                    InventoryRepositoryError::InventoryItemHasStock
-                }
-                _ => {
-                    tracing::error!(
-                        constraint = ?info.constraint_name(),
-                        "Unexpected Inventory foreign key violation"
-                    );
-                    InventoryRepositoryError::Storage(
-                        "Unexpected foreign key constraint violation".into(),
-                    )
-                }
+        ) => match info.constraint_name() {
+            Some("fk_inventory_stock_levels_item") => {
+                InventoryRepositoryError::InventoryItemHasStock
             }
-        }
+            _ => {
+                tracing::error!(
+                    constraint = ?info.constraint_name(),
+                    "Unexpected Inventory foreign key violation"
+                );
+                InventoryRepositoryError::Storage(
+                    "Unexpected foreign key constraint violation".into(),
+                )
+            }
+        },
         other => {
             tracing::error!("Inventory database operation failed: {other}");
             InventoryRepositoryError::Storage(Box::new(other))
