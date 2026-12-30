@@ -485,8 +485,7 @@ fn migration_backfills_sellable_items_for_legacy_products_and_variants() {
     // Legacy Simple product and legacy Variable product with two
     // variants, all with distinct creation timestamps.
     let simple_product = insert_product(&mut conn, type_id, version_id, "2026-01-01T00:00:00Z");
-    let variable_product =
-        insert_product(&mut conn, type_id, version_id, "2026-01-02T00:00:00Z");
+    let variable_product = insert_product(&mut conn, type_id, version_id, "2026-01-02T00:00:00Z");
     let first_variant = insert_variant(
         &mut conn,
         variable_product,
@@ -500,11 +499,8 @@ fn migration_backfills_sellable_items_for_legacy_products_and_variants() {
         "2026-01-04T00:00:00Z",
     );
 
-    run_sql_file_in_transaction(
-        &mut conn,
-        &migration_file(SELLABLE_MIGRATION_DIR, "up.sql"),
-    )
-    .expect("sellable-items migration applies to legacy data");
+    run_sql_file_in_transaction(&mut conn, &migration_file(SELLABLE_MIGRATION_DIR, "up.sql"))
+        .expect("sellable-items migration applies to legacy data");
 
     assert!(table_exists(&mut conn, "sellable_items"));
 
@@ -514,30 +510,28 @@ fn migration_backfills_sellable_items_for_legacy_products_and_variants() {
     assert_eq!(variant_level_item_count(&mut conn, second_variant), 1);
 
     // Backfilled items carry their owner's creation timestamp.
-    let simple_item_created_at = sql_query(
-        "SELECT created_at FROM sellable_items WHERE product_id = $1",
-    )
-    .bind::<sql_types::Uuid, _>(simple_product)
-    .get_result::<CreatedAtRow>(&mut conn)
-    .expect("simple product item reads")
-    .created_at;
+    let simple_item_created_at =
+        sql_query("SELECT created_at FROM sellable_items WHERE product_id = $1")
+            .bind::<sql_types::Uuid, _>(simple_product)
+            .get_result::<CreatedAtRow>(&mut conn)
+            .expect("simple product item reads")
+            .created_at;
     assert_eq!(
         simple_item_created_at,
-        chrono::TimeZone::with_ymd_and_hms(&chrono::Utc, 2026, 1, 1, 0, 0, 0)
+        Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0)
             .single()
             .expect("valid timestamp")
     );
 
-    let variant_item_created_at = sql_query(
-        "SELECT created_at FROM sellable_items WHERE product_variant_id = $1",
-    )
-    .bind::<sql_types::Uuid, _>(second_variant)
-    .get_result::<CreatedAtRow>(&mut conn)
-    .expect("variant item reads")
-    .created_at;
+    let variant_item_created_at =
+        sql_query("SELECT created_at FROM sellable_items WHERE product_variant_id = $1")
+            .bind::<sql_types::Uuid, _>(second_variant)
+            .get_result::<CreatedAtRow>(&mut conn)
+            .expect("variant item reads")
+            .created_at;
     assert_eq!(
         variant_item_created_at,
-        chrono::TimeZone::with_ymd_and_hms(&chrono::Utc, 2026, 1, 4, 0, 0, 0)
+        Utc.with_ymd_and_hms(2026, 1, 4, 0, 0, 0)
             .single()
             .expect("valid timestamp")
     );
@@ -551,11 +545,8 @@ fn migration_backfills_sellable_items_for_legacy_products_and_variants() {
     assert!(!table_exists(&mut conn, "sellable_items"));
     assert_eq!(product_count(&mut conn, simple_product), 1);
 
-    run_sql_file_in_transaction(
-        &mut conn,
-        &migration_file(SELLABLE_MIGRATION_DIR, "up.sql"),
-    )
-    .expect("sellable-items migration re-applies after down");
+    run_sql_file_in_transaction(&mut conn, &migration_file(SELLABLE_MIGRATION_DIR, "up.sql"))
+        .expect("sellable-items migration re-applies after down");
     assert_eq!(product_level_item_count(&mut conn, simple_product), 1);
     assert_eq!(variant_level_item_count(&mut conn, first_variant), 1);
 
@@ -729,8 +720,7 @@ fn duplicate_items_per_owner_are_rejected() {
 
     // Two variant-level items for one variant, against committed
     // state.
-    let (_product_id, variant_id, _item_id) =
-        seed_variable_product(&mut conn, type_id, version_id);
+    let (_product_id, variant_id, _item_id) = seed_variable_product(&mut conn, type_id, version_id);
 
     let duplicate_variant_item = Uuid::new_v4();
     let duplicate = sql_query(
@@ -814,8 +804,7 @@ fn owner_check_and_foreign_keys_are_enforced() {
 fn deleting_last_variant_without_product_item_is_rejected_at_commit() {
     let (name, _url, mut conn) = scratch_database_fully_migrated();
     let (type_id, version_id) = insert_product_type_with_sealed_version(&mut conn);
-    let (product_id, variant_id, _item_id) =
-        seed_variable_product(&mut conn, type_id, version_id);
+    let (product_id, variant_id, _item_id) = seed_variable_product(&mut conn, type_id, version_id);
 
     // Deleting the only variant (its item cascades) leaves a
     // Simple product without an item: commit must fail and the
@@ -858,12 +847,8 @@ fn owner_change_between_variants_requires_consistent_final_state() {
 
     begin(&mut conn);
     let product_id = insert_product(&mut conn, type_id, version_id, "2026-01-01T00:00:00Z");
-    let first_variant = insert_variant(
-        &mut conn,
-        product_id,
-        "owner:first",
-        "2026-01-01T00:00:00Z",
-    );
+    let first_variant =
+        insert_variant(&mut conn, product_id, "owner:first", "2026-01-01T00:00:00Z");
     let second_variant = insert_variant(
         &mut conn,
         product_id,
@@ -927,13 +912,11 @@ fn cross_product_ownership_is_rejected() {
         .bind::<sql_types::Uuid, _>(second_item)
         .execute(&mut conn)
         .expect("second product's variant item deletes");
-    sql_query(
-        "UPDATE sellable_items SET product_id = NULL, product_variant_id = $1 WHERE id = $2",
-    )
-    .bind::<sql_types::Uuid, _>(second_variant)
-    .bind::<sql_types::Uuid, _>(first_item)
-    .execute(&mut conn)
-    .expect("item owner updates across products");
+    sql_query("UPDATE sellable_items SET product_id = NULL, product_variant_id = $1 WHERE id = $2")
+        .bind::<sql_types::Uuid, _>(second_variant)
+        .bind::<sql_types::Uuid, _>(first_item)
+        .execute(&mut conn)
+        .expect("item owner updates across products");
 
     assert!(
         commit(&mut conn).is_err(),
@@ -1083,12 +1066,10 @@ fn concurrent_product_item_replacement_transaction(
     };
 
     match run(&mut conn) {
-        Ok(()) => {
-            sql_query("COMMIT")
-                .execute(&mut conn)
-                .map(|_| ())
-                .map_err(|error| error.to_string())
-        }
+        Ok(()) => sql_query("COMMIT")
+            .execute(&mut conn)
+            .map(|_| ())
+            .map_err(|error| error.to_string()),
         Err(error) => {
             let _ = sql_query("ROLLBACK").execute(&mut conn);
             Err(error.to_string())

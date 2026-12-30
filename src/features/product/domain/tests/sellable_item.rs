@@ -13,11 +13,7 @@ fn should_create_product_level_item_with_stable_identity() {
     let product_id = ProductId::new();
     let item_id = SellableItemId::new();
 
-    let created = SellableItem::create(
-        item_id,
-        SellableItemOwner::Product(product_id),
-        now(),
-    );
+    let created = SellableItem::create(item_id, SellableItemOwner::Product(product_id), now());
 
     assert_eq!(created.id(), item_id);
     assert_eq!(created.owner(), SellableItemOwner::Product(product_id));

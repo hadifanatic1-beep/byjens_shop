@@ -1,7 +1,7 @@
 name: diag
 # TEMPORARY diagnostic workflow (to be removed): posts fmt,
-# clippy, and test-compile output as a PR comment because raw job
-# logs are not reachable from the agent sandbox.
+# clippy, and full test-suite failure output as a PR comment
+# because raw job logs are not reachable from the agent sandbox.
 on:
   push:
     branches:
@@ -16,30 +16,53 @@ jobs:
   diag:
     name: Diag
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: byjens_shop
+          POSTGRES_PASSWORD: ci-test-password
+          POSTGRES_DB: byjens_shop_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U byjens_shop -d byjens_shop_test"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 12
+    env:
+      DATABASE_URL: postgres://byjens_shop:ci-test-password@localhost:5432/byjens_shop_test
+      TEST_DATABASE_URL: postgres://byjens_shop:ci-test-password@localhost:5432/byjens_shop_test
     steps:
       - uses: actions/checkout@v6
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
+      - name: Install libpq and Diesel CLI
+        run: |
+          sudo apt-get update && sudo apt-get install -y libpq-dev
+          cargo install diesel_cli --locked --no-default-features --features postgres
       - name: Diagnostics
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
           {
-            echo "## DIAG for ${{ github.sha }}"
+            echo "## DIAG2 for ${{ github.sha }}"
             echo '### cargo fmt --check'
             echo '```diff'
-            cargo fmt --all --check 2>&1 | head -n 600
+            cargo fmt --all --check 2>&1 | head -n 300
             echo '```'
-            echo '### cargo clippy errors'
+            echo '### cargo clippy -D warnings (errors)'
             echo '```'
-            cargo clippy --locked --all-targets 2>&1 | grep -E '^error' -A 14 | head -n 600
+            cargo clippy --locked --all-targets -- -D warnings 2>&1 | grep -E '^error' -A 14 | head -n 600
             echo '```'
-            echo '### cargo test --no-run errors'
-            echo '```'
-            cargo test --locked --no-run 2>&1 | grep -E '^error' -A 14 | head -n 800
-            echo '```'
+            echo '### diesel migration run'
+            diesel migration run 2>&1 | tail -n 20
+            echo '### cargo test --lib (failures)'
+            cargo test --locked --lib 2>&1 | grep -E 'FAILED|failures:|panicked' -A 6 | head -n 200
+            echo '### cargo test --tests (failures)'
+            cargo test --locked --tests -- --test-threads=1 2>&1 | grep -E 'FAILED|failures:$|panicked|^test result' -A 8 | head -n 900
             echo 'DIAG_DONE'
-          } > /tmp/diag.md
+          } > /tmp/diag.md 2>&1
           gh pr comment 54 --body-file /tmp/diag.md || true

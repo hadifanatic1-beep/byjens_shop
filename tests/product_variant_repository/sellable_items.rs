@@ -32,14 +32,12 @@ async fn product_level_item_count(pool: &DbPool, product_id: Uuid) -> i64 {
 
 async fn variant_level_item_count(pool: &DbPool, variant_id: Uuid) -> i64 {
     let mut connection = pool.get().await.expect("connection");
-    sql_query(
-        "SELECT count(*)::BIGINT AS count FROM sellable_items WHERE product_variant_id = $1",
-    )
-    .bind::<sql_types::Uuid, _>(variant_id)
-    .get_result::<CountRow>(&mut connection)
-    .await
-    .expect("variant-level item count reads")
-    .count
+    sql_query("SELECT count(*)::BIGINT AS count FROM sellable_items WHERE product_variant_id = $1")
+        .bind::<sql_types::Uuid, _>(variant_id)
+        .get_result::<CountRow>(&mut connection)
+        .await
+        .expect("variant-level item count reads")
+        .count
 }
 
 async fn product_level_item_id(pool: &DbPool, product_id: Uuid) -> Option<Uuid> {
@@ -89,7 +87,10 @@ async fn first_variant_creation_replaces_product_level_sellable_item() {
     let variant = VariantWorld::variant(product.id(), vec![(color.id(), options[0])], None, 100, 0)
         .expect("variant");
 
-    repository.insert(variant.clone()).await.expect("insert variant");
+    repository
+        .insert(variant.clone())
+        .await
+        .expect("insert variant");
 
     assert_eq!(
         product_level_item_count(&pool, product.id().value()).await,
@@ -129,7 +130,10 @@ async fn each_variant_gets_its_own_sellable_item() {
     let second = VariantWorld::variant(product.id(), vec![(color.id(), options[1])], None, 100, 0)
         .expect("second variant");
 
-    repository.insert(first.clone()).await.expect("insert first");
+    repository
+        .insert(first.clone())
+        .await
+        .expect("insert first");
     repository
         .insert(second.clone())
         .await
@@ -182,7 +186,10 @@ async fn deleting_last_variant_recreates_product_level_sellable_item() {
     let second = VariantWorld::variant(product.id(), vec![(color.id(), options[1])], None, 100, 0)
         .expect("second variant");
 
-    repository.insert(first.clone()).await.expect("insert first");
+    repository
+        .insert(first.clone())
+        .await
+        .expect("insert first");
     repository
         .insert(second.clone())
         .await

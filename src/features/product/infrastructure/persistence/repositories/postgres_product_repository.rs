@@ -21,9 +21,8 @@ use crate::{
                 map_product_image_rows, map_product_row, map_product_rows,
             },
             models::{
-                NewProductAttributeValueRow, NewProductImageRow, NewProductRow,
-                NewSellableItemRow, ProductAttributeValueRow, ProductCategoryRow,
-                ProductImageRow, ProductRow,
+                NewProductAttributeValueRow, NewProductImageRow, NewProductRow, NewSellableItemRow,
+                ProductAttributeValueRow, ProductCategoryRow, ProductImageRow, ProductRow,
             },
         },
     },

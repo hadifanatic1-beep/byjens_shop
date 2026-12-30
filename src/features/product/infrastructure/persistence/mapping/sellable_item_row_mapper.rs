@@ -15,9 +15,8 @@ pub fn map_sellable_item_row(row: SellableItemRow) -> Result<SellableItem, Strin
         }
         _ => {
             return Err(
-                "Stored sellable item must have exactly one owner (product XOR variant)"
-                    .to_owned(),
-            )
+                "Stored sellable item must have exactly one owner (product XOR variant)".to_owned(),
+            );
         }
     };
 

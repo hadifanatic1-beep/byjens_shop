@@ -18,6 +18,6 @@ pub use product_variant::{
 };
 pub use sellable_item::{SellableItem, SellableItemOwner};
 pub use value_objects::{
-    ProductId, ProductSlug, ProductSlugError, ProductTitleEn, ProductTitleEnError,
-    ProductTitleFa, ProductTitleFaError, ProductVariantId, SellableItemId,
+    ProductId, ProductSlug, ProductSlugError, ProductTitleEn, ProductTitleEnError, ProductTitleFa,
+    ProductTitleFaError, ProductVariantId, SellableItemId,
 };
