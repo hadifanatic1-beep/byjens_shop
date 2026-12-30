@@ -195,6 +195,8 @@ diesel::joinable!(product_type_axis_config_version_axes -> product_type_axis_con
 diesel::joinable!(product_type_axis_config_versions -> product_types (product_type_id));
 diesel::joinable!(product_variants -> products (product_id));
 diesel::joinable!(products -> product_types (product_type_id));
+diesel::joinable!(sellable_items -> product_variants (product_variant_id));
+diesel::joinable!(sellable_items -> products (product_id));
 diesel::joinable!(variant_attribute_options -> product_variants (variant_id));
 
 diesel::allow_tables_to_appear_in_same_query!(

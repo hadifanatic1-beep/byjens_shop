@@ -503,6 +503,20 @@ async fn database_rejects_inserting_a_product_bound_to_a_draft_version() {
     .execute(&mut connection)
     .await
     .expect("insert runs inside the transaction");
+
+    // Satisfy the Phase D sellable-item cardinality trigger as
+    // well, so the draft-binding trigger is the only one that can
+    // reject this commit.
+    sql_query(
+        "INSERT INTO sellable_items (id, product_id, product_variant_id, created_at) \
+         VALUES ($1, $2, NULL, now())",
+    )
+    .bind::<sql_types::Uuid, _>(Uuid::new_v4())
+    .bind::<sql_types::Uuid, _>(product_id)
+    .execute(&mut connection)
+    .await
+    .expect("product sellable item insert runs inside the transaction");
+
     let commit = sql_query("COMMIT").execute(&mut connection).await;
     assert!(
         commit.is_err(),

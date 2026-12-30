@@ -9,5 +9,6 @@ mod product_repository {
     mod find_by_id;
     mod find_by_slug;
     mod list;
+    mod sellable_items;
     mod update;
 }

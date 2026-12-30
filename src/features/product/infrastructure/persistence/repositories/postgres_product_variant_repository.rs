@@ -224,22 +224,22 @@ impl ProductVariantRepository for PostgresProductVariantRepository {
                     return Err(ProductVariantRepositoryError::ProductHasAxisValues.into());
                 }
 
+                // Existing-variant count under the product lock
+                // (all variant creation/deletion serializes on
+                // it): it decides both the first-variant stock
+                // guard below and the sellable item transition.
+                let existing_variants = product_variants::table
+                    .filter(product_variants::product_id.eq(product_id.value()))
+                    .count()
+                    .get_result::<i64>(conn)
+                    .await?;
+
                 // First-variant stock guard: becoming Variable must
                 // not strand positive product-level stock, which
                 // variant-level operations would silently ignore.
-                // The count is re-read under the product lock (all
-                // variant creation/deletion serializes on it), and
-                // stock is never transferred automatically.
-                if stored_stock_quantity > 0 {
-                    let existing_variants = product_variants::table
-                        .filter(product_variants::product_id.eq(product_id.value()))
-                        .count()
-                        .get_result::<i64>(conn)
-                        .await?;
-
-                    if existing_variants == 0 {
-                        return Err(ProductVariantRepositoryError::ProductHasStock.into());
-                    }
+                // Stock is never transferred automatically.
+                if stored_stock_quantity > 0 && existing_variants == 0 {
+                    return Err(ProductVariantRepositoryError::ProductHasStock.into());
                 }
 
                 // §2: lock the combination attribute rows (in id
@@ -415,6 +415,26 @@ impl ProductVariantRepository for PostgresProductVariantRepository {
                 )
                 .execute(conn)
                 .await?;
+
+                let remaining_variants = product_variants::table
+                    .filter(product_variants::product_id.eq(product_id.value()))
+                    .count()
+                    .get_result::<i64>(conn)
+                    .await?;
+
+                if remaining_variants == 0 {
+                    let new_product_sellable_item =
+                        NewSellableItemRow::from(&SellableItem::create(
+                            SellableItemId::new(),
+                            SellableItemOwner::Product(product_id),
+                            Utc::now(),
+                        ));
+
+                    diesel::insert_into(sellable_items::table)
+                        .values(&new_product_sellable_item)
+                        .execute(conn)
+                        .await?;
+                }
 
                 Ok(())
             })

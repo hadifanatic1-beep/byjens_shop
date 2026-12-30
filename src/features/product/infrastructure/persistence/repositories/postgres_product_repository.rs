@@ -12,7 +12,9 @@ use crate::{
             dtos::ProductListFilter,
             ports::{ProductRepository, ProductRepositoryError},
         },
-        domain::{Product, ProductId, ProductSlug},
+        domain::{
+            Product, ProductId, ProductSlug, SellableItem, SellableItemId, SellableItemOwner,
+        },
         infrastructure::persistence::{
             mapping::{
                 map_diesel_error, map_pool_error, map_product_attribute_value_rows,
@@ -20,14 +22,15 @@ use crate::{
             },
             models::{
                 NewProductAttributeValueRow, NewProductImageRow, NewProductRow,
-                ProductAttributeValueRow, ProductCategoryRow, ProductImageRow, ProductRow,
+                NewSellableItemRow, ProductAttributeValueRow, ProductCategoryRow,
+                ProductImageRow, ProductRow,
             },
         },
     },
     schema::{
         attribute_options, attributes, product_attribute_values, product_categories,
         product_images, product_type_attributes, product_type_axis_config_versions, product_types,
-        product_variants, products,
+        product_variants, products, sellable_items,
     },
     shared::{
         database::DbPool,
@@ -315,6 +318,11 @@ impl ProductRepository for PostgresProductRepository {
 
                 diesel::insert_into(products::table)
                     .values(&new_product)
+                    .execute(conn)
+                    .await?;
+
+                diesel::insert_into(sellable_items::table)
+                    .values(&new_sellable_item)
                     .execute(conn)
                     .await?;
 
@@ -670,9 +678,12 @@ impl ProductRepository for PostgresProductRepository {
                 // is re-read under the locks, so a concurrent stock
                 // update either committed before this read (and is
                 // seen) or waits for the product lock. The product
-                // row is deleted (cascading variants, attribute
-                // values, category memberships, and images) only
-                // when every stock is zero.
+                // row is deleted (cascading variants, their
+                // sellable items, the product-level sellable item,
+                // attribute values, category memberships, and
+                // images) only when every stock is zero. The
+                // deferred cardinality trigger skips products
+                // that no longer exist at commit.
                 let stored_stock_quantity = products::table
                     .find(id.value())
                     .for_update()

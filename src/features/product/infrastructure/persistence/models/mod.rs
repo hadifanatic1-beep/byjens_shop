@@ -1,19 +1,23 @@
 mod new_product_attribute_value_row;
 mod new_product_image_row;
 mod new_product_row;
+mod new_sellable_item_row;
 mod product_attribute_value_row;
 mod product_category_row;
 mod product_image_row;
 mod product_row;
 mod product_variant_row;
+mod sellable_item_row;
 mod variant_attribute_option_row;
 
 pub use new_product_attribute_value_row::NewProductAttributeValueRow;
 pub use new_product_image_row::NewProductImageRow;
 pub use new_product_row::NewProductRow;
+pub use new_sellable_item_row::NewSellableItemRow;
 pub use product_attribute_value_row::ProductAttributeValueRow;
 pub use product_category_row::ProductCategoryRow;
 pub use product_image_row::ProductImageRow;
 pub use product_row::ProductRow;
 pub use product_variant_row::ProductVariantRow;
+pub use sellable_item_row::SellableItemRow;
 pub use variant_attribute_option_row::VariantAttributeOptionRow;
