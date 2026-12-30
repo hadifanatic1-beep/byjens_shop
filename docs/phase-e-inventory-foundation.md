@@ -16,6 +16,11 @@
 - Stock quantities are non-negative; reserved quantity cannot exceed on-hand quantity.
 - Stock-level rows restrict deletion of their InventoryItem or Warehouse.
 
+## Validation
+
+- `cargo fmt --all --check` verifies Rust formatting.
+- CI runs Clippy and PostgreSQL-backed unit, doc, and integration tests.
+
 ## Deliberately out of scope
 
 This foundation does not implement receipts, issues, adjustments, transfers, reservations, stock movement history, availability APIs/read models, outbox, or automatic Product/SellableItem lifecycle synchronization. Those require separately designed operations and integration phases.
