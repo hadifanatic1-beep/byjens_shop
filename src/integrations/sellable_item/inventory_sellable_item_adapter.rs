@@ -122,7 +122,7 @@ mod tests {
         repository
             .expect_register_inventory_item()
             .times(1)
-            .returning(|item| Ok(item));
+            .returning(Ok);
 
         let adapter = InventorySellableItemAdapter::new(Arc::new(repository));
 
