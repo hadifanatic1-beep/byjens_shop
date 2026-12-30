@@ -9,7 +9,9 @@ use crate::{
     integrations::sellable_item::SellableItemReference,
 };
 
-pub(in crate::features::inventory::infrastructure::persistence) fn map_warehouse_row(row: WarehouseRow) -> Result<Warehouse, InventoryRepositoryError> {
+pub(in crate::features::inventory::infrastructure::persistence) fn map_warehouse_row(
+    row: WarehouseRow,
+) -> Result<Warehouse, InventoryRepositoryError> {
     let status = WarehouseStatus::parse(&row.status).ok_or_else(|| {
         InventoryRepositoryError::InvalidStoredData("Unknown warehouse status".to_owned())
     })?;
@@ -25,7 +27,9 @@ pub(in crate::features::inventory::infrastructure::persistence) fn map_warehouse
     .map_err(|error| InventoryRepositoryError::InvalidStoredData(error.to_string()))
 }
 
-pub(in crate::features::inventory::infrastructure::persistence) fn map_inventory_item_row(row: InventoryItemRow) -> InventoryItem {
+pub(in crate::features::inventory::infrastructure::persistence) fn map_inventory_item_row(
+    row: InventoryItemRow,
+) -> InventoryItem {
     InventoryItem::reconstitute(
         InventoryItemId::from_uuid(row.id),
         SellableItemReference::from_uuid(row.sellable_item_id),
