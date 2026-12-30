@@ -12,7 +12,11 @@
 //!   a raw insert of a draft-bound product is rejected at commit and a
 //!   bound version can no longer be deleted.
 
-use std::{env, error::Error, path::Path};
+use std::{
+    env,
+    error::Error,
+    path::{Path, PathBuf},
+};
 
 use diesel::{Connection, PgConnection, prelude::*, sql_query, sql_types};
 use diesel_migrations::{EmbeddedMigrations, MigrationHarness, embed_migrations};
@@ -194,13 +198,42 @@ fn migration_file(name: &str) -> String {
 
 /// Applies every migration (including Phase C) to a scratch
 /// database via the embedded migration harness, then reverts
-/// Phase C with its down.sql so legacy rows can be seeded
-/// against the pre-Phase-C schema.
+/// the migrations applied after Phase C (newest first, with
+/// their down.sql files — the Phase D sellable-items migration
+/// must go first because its deferred cardinality trigger would
+/// otherwise reject the legacy product inserts below), and
+/// finally Phase C itself so legacy rows can be seeded against
+/// the pre-Phase-C schema.
 fn scratch_database_without_phase_c() -> (String, PgConnection) {
     let (name, mut conn) = create_scratch_database();
 
     conn.run_pending_migrations(MIGRATIONS)
         .expect("all migrations apply to the empty scratch database");
+
+    // Revert every migration applied after Phase C, newest first.
+    // diesel_migrations orders migration directories
+    // lexicographically, which is also their dependency order.
+    let mut later_migrations: Vec<PathBuf> =
+        std::fs::read_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("migrations"))
+            .expect("migrations directory reads")
+            .filter_map(|entry| entry.ok().map(|entry| entry.path()))
+            .filter(|path| path.is_dir())
+            .filter(|path| {
+                let name = path
+                    .file_name()
+                    .and_then(|name| name.to_str())
+                    .expect("migration directory name is UTF-8");
+                name > PHASE_C_MIGRATION_DIR
+            })
+            .collect();
+    later_migrations.sort();
+    later_migrations.reverse();
+
+    for path in later_migrations {
+        let down_sql = std::fs::read_to_string(path.join("down.sql")).expect("down.sql reads");
+        run_sql_file_in_transaction(&mut conn, &down_sql)
+            .expect("post-Phase-C migration reverts cleanly before Phase C");
+    }
 
     run_sql_file_in_transaction(&mut conn, &migration_file("down.sql"))
         .expect("Phase C down migration reverts to the pre-Phase-C schema");

@@ -16,9 +16,8 @@ pub use product_image::ProductImage;
 pub use product_variant::{
     ProductVariant, VariantAttributeOption, canonical_combination_key, normalize_variant_sku,
 };
-pub use sellable_item::{SellableItem, SellableItemError, SellableItemOption};
+pub use sellable_item::{SellableItem, SellableItemOwner};
 pub use value_objects::{
-    Currency, CurrencyError, InventoryPolicy, Money, MoneyError, ProductId, ProductSlug,
-    ProductSlugError, ProductTitleEn, ProductTitleEnError, ProductTitleFa, ProductTitleFaError,
-    ProductVariantId, SellableItemId, SellableItemStatus, Sku, SkuError,
+    ProductId, ProductSlug, ProductSlugError, ProductTitleEn, ProductTitleEnError, ProductTitleFa,
+    ProductTitleFaError, ProductVariantId, SellableItemId,
 };

@@ -12,14 +12,16 @@ use crate::{
             dtos::ProductListFilter,
             ports::{ProductRepository, ProductRepositoryError},
         },
-        domain::{Product, ProductId, ProductSlug},
+        domain::{
+            Product, ProductId, ProductSlug, SellableItem, SellableItemId, SellableItemOwner,
+        },
         infrastructure::persistence::{
             mapping::{
                 map_diesel_error, map_pool_error, map_product_attribute_value_rows,
                 map_product_image_rows, map_product_row, map_product_rows,
             },
             models::{
-                NewProductAttributeValueRow, NewProductImageRow, NewProductRow,
+                NewProductAttributeValueRow, NewProductImageRow, NewProductRow, NewSellableItemRow,
                 ProductAttributeValueRow, ProductCategoryRow, ProductImageRow, ProductRow,
             },
         },
@@ -27,7 +29,7 @@ use crate::{
     schema::{
         attribute_options, attributes, product_attribute_values, product_categories,
         product_images, product_type_attributes, product_type_axis_config_versions, product_types,
-        product_variants, products,
+        product_variants, products, sellable_items,
     },
     shared::{
         database::DbPool,
@@ -191,6 +193,17 @@ impl ProductRepository for PostgresProductRepository {
 
         let new_product = NewProductRow::from(&product);
 
+        // A newly created product is Simple, so it owns exactly
+        // one product-level sellable item. The item is inserted
+        // in the same transaction as the product: the deferred
+        // cardinality trigger would reject the commit without it.
+        // Its timestamp is the product's creation time.
+        let new_sellable_item = NewSellableItemRow::from(&SellableItem::create(
+            SellableItemId::new(),
+            SellableItemOwner::Product(product.id()),
+            product.created_at(),
+        ));
+
         let new_attribute_values: Vec<NewProductAttributeValueRow> = product
             .attribute_values()
             .iter()
@@ -315,6 +328,11 @@ impl ProductRepository for PostgresProductRepository {
 
                 diesel::insert_into(products::table)
                     .values(&new_product)
+                    .execute(conn)
+                    .await?;
+
+                diesel::insert_into(sellable_items::table)
+                    .values(&new_sellable_item)
                     .execute(conn)
                     .await?;
 
@@ -670,9 +688,12 @@ impl ProductRepository for PostgresProductRepository {
                 // is re-read under the locks, so a concurrent stock
                 // update either committed before this read (and is
                 // seen) or waits for the product lock. The product
-                // row is deleted (cascading variants, attribute
-                // values, category memberships, and images) only
-                // when every stock is zero.
+                // row is deleted (cascading variants, their
+                // sellable items, the product-level sellable item,
+                // attribute values, category memberships, and
+                // images) only when every stock is zero. The
+                // deferred cardinality trigger skips products
+                // that no longer exist at commit.
                 let stored_stock_quantity = products::table
                     .find(id.value())
                     .for_update()

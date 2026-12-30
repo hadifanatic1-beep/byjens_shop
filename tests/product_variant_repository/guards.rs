@@ -523,11 +523,20 @@ async fn should_reject_option_from_another_attribute_at_database_level() {
     // Bypass the application layer: insert a variant row for the
     // color axis, then an option row pairing the color attribute
     // with an option that belongs to the size attribute. The
-    // composite foreign key must reject it.
+    // composite foreign key must reject it. The variant row is
+    // inserted inside an explicit transaction together with its
+    // sellable item (and without the product-level item), so the
+    // deferred Phase D cardinality trigger is satisfied and only
+    // the composite FK under test can reject the option row.
     let variant_id = ProductVariantId::new();
     let product_id: ProductId = product.id();
 
     let mut connection = pool.get().await.expect("connection");
+
+    sql_query("BEGIN")
+        .execute(&mut connection)
+        .await
+        .expect("begin");
 
     sql_query(
         "INSERT INTO product_variants (id, product_id, sku, combination_key, price_minor, stock_quantity, created_at, updated_at) \
@@ -539,6 +548,22 @@ async fn should_reject_option_from_another_attribute_at_database_level() {
     .execute(&mut connection)
     .await
     .expect("variant row insert");
+
+    sql_query(
+        "INSERT INTO sellable_items (id, product_id, product_variant_id, created_at) \
+         VALUES ($1, NULL, $2, now())",
+    )
+    .bind::<sql_types::Uuid, _>(uuid::Uuid::new_v4())
+    .bind::<sql_types::Uuid, _>(variant_id.value())
+    .execute(&mut connection)
+    .await
+    .expect("variant sellable item insert");
+
+    sql_query("DELETE FROM sellable_items WHERE product_id = $1")
+        .bind::<sql_types::Uuid, _>(product_id.value())
+        .execute(&mut connection)
+        .await
+        .expect("product-level sellable item delete");
 
     let result = sql_query(
         "INSERT INTO variant_attribute_options (variant_id, attribute_id, option_id) VALUES ($1, $2, $3)",
@@ -553,6 +578,10 @@ async fn should_reject_option_from_another_attribute_at_database_level() {
         result.is_err(),
         "composite FK must reject an option of another attribute, got {result:?}"
     );
+
+    // The transaction is aborted by the rejected statement; roll
+    // it back explicitly so the pooled connection is clean.
+    let _ = sql_query("ROLLBACK").execute(&mut connection).await;
 
     world.cleanup().await.expect("cleanup");
 }

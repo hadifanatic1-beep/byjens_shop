@@ -9,15 +9,18 @@ use uuid::Uuid;
 use crate::{
     features::product::{
         application::ports::{ProductVariantRepository, ProductVariantRepositoryError},
-        domain::{ProductId, ProductVariant, ProductVariantId},
+        domain::{
+            ProductId, ProductVariant, ProductVariantId, SellableItem, SellableItemId,
+            SellableItemOwner,
+        },
         infrastructure::persistence::{
             mapping::{map_product_variant_rows, map_variant_diesel_error},
-            models::{ProductVariantRow, VariantAttributeOptionRow},
+            models::{NewSellableItemRow, ProductVariantRow, VariantAttributeOptionRow},
         },
     },
     schema::{
         attribute_options, attributes, product_attribute_values, product_type_attributes,
-        product_types, product_variants, products, variant_attribute_options,
+        product_types, product_variants, products, sellable_items, variant_attribute_options,
     },
     shared::{
         database::DbPool,
@@ -224,22 +227,22 @@ impl ProductVariantRepository for PostgresProductVariantRepository {
                     return Err(ProductVariantRepositoryError::ProductHasAxisValues.into());
                 }
 
+                // Existing-variant count under the product lock
+                // (all variant creation/deletion serializes on
+                // it): it decides both the first-variant stock
+                // guard below and the sellable item transition.
+                let existing_variants = product_variants::table
+                    .filter(product_variants::product_id.eq(product_id.value()))
+                    .count()
+                    .get_result::<i64>(conn)
+                    .await?;
+
                 // First-variant stock guard: becoming Variable must
                 // not strand positive product-level stock, which
                 // variant-level operations would silently ignore.
-                // The count is re-read under the product lock (all
-                // variant creation/deletion serializes on it), and
-                // stock is never transferred automatically.
-                if stored_stock_quantity > 0 {
-                    let existing_variants = product_variants::table
-                        .filter(product_variants::product_id.eq(product_id.value()))
-                        .count()
-                        .get_result::<i64>(conn)
-                        .await?;
-
-                    if existing_variants == 0 {
-                        return Err(ProductVariantRepositoryError::ProductHasStock.into());
-                    }
+                // Stock is never transferred automatically.
+                if stored_stock_quantity > 0 && existing_variants == 0 {
+                    return Err(ProductVariantRepositoryError::ProductHasStock.into());
                 }
 
                 // §2: lock the combination attribute rows (in id
@@ -284,6 +287,36 @@ impl ProductVariantRepository for PostgresProductVariantRepository {
                         .values(&option_rows)
                         .execute(conn)
                         .await?;
+                }
+
+                // Sellable item cardinality, in the same
+                // transaction: every variant owns exactly one
+                // variant-level item, created with the variant.
+                // When this is the first variant the product
+                // becomes Variable, so its product-level item is
+                // removed here too — the deferred cardinality
+                // trigger judges the final state at commit.
+                // Concurrent first-variant creates serialize on
+                // the product row lock taken above, so exactly
+                // one of them observes zero existing variants.
+                let new_variant_sellable_item = NewSellableItemRow::from(&SellableItem::create(
+                    SellableItemId::new(),
+                    SellableItemOwner::ProductVariant(variant.id()),
+                    variant.created_at(),
+                ));
+
+                diesel::insert_into(sellable_items::table)
+                    .values(&new_variant_sellable_item)
+                    .execute(conn)
+                    .await?;
+
+                if existing_variants == 0 {
+                    diesel::delete(
+                        sellable_items::table
+                            .filter(sellable_items::product_id.eq(product_id.value())),
+                    )
+                    .execute(conn)
+                    .await?;
                 }
 
                 Ok(())
@@ -385,6 +418,11 @@ impl ProductVariantRepository for PostgresProductVariantRepository {
                 // waits for the product lock (and then finds the
                 // variant gone). Deleting the last variant returns
                 // the product to Simple; no stock is transferred.
+                // The variant's sellable item cascades with it,
+                // and when no variants remain a new product-level
+                // sellable item is created in this transaction so
+                // the committed state satisfies the deferred
+                // cardinality trigger.
                 let _ = products::table
                     .find(product_id.value())
                     .for_update()
@@ -415,6 +453,26 @@ impl ProductVariantRepository for PostgresProductVariantRepository {
                 )
                 .execute(conn)
                 .await?;
+
+                let remaining_variants = product_variants::table
+                    .filter(product_variants::product_id.eq(product_id.value()))
+                    .count()
+                    .get_result::<i64>(conn)
+                    .await?;
+
+                if remaining_variants == 0 {
+                    let new_product_sellable_item =
+                        NewSellableItemRow::from(&SellableItem::create(
+                            SellableItemId::new(),
+                            SellableItemOwner::Product(product_id),
+                            Utc::now(),
+                        ));
+
+                    diesel::insert_into(sellable_items::table)
+                        .values(&new_product_sellable_item)
+                        .execute(conn)
+                        .await?;
+                }
 
                 Ok(())
             })

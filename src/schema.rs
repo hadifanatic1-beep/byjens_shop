@@ -172,6 +172,15 @@ diesel::table! {
 }
 
 diesel::table! {
+    sellable_items (id) {
+        id -> Uuid,
+        product_id -> Nullable<Uuid>,
+        product_variant_id -> Nullable<Uuid>,
+        created_at -> Timestamptz,
+    }
+}
+
+diesel::table! {
     variant_attribute_options (variant_id, attribute_id) {
         variant_id -> Uuid,
         attribute_id -> Uuid,
@@ -195,6 +204,8 @@ diesel::joinable!(product_type_axis_config_version_axes -> product_type_axis_con
 diesel::joinable!(product_type_axis_config_versions -> product_types (product_type_id));
 diesel::joinable!(product_variants -> products (product_id));
 diesel::joinable!(products -> product_types (product_type_id));
+diesel::joinable!(sellable_items -> product_variants (product_variant_id));
+diesel::joinable!(sellable_items -> products (product_id));
 diesel::joinable!(variant_attribute_options -> product_variants (variant_id));
 
 diesel::allow_tables_to_appear_in_same_query!(
@@ -211,5 +222,6 @@ diesel::allow_tables_to_appear_in_same_query!(
     product_types,
     product_variants,
     products,
+    sellable_items,
     variant_attribute_options,
 );
