@@ -205,8 +205,7 @@ impl InventoryRepository for PostgresInventoryRepository {
     ) -> Result<(), InventoryRepositoryError> {
         let mut conn = self.pool.get().await.map_err(map_pool_error)?;
         diesel::delete(
-            inventory_items::table
-                .filter(inventory_items::sellable_item_id.eq(reference.value())),
+            inventory_items::table.filter(inventory_items::sellable_item_id.eq(reference.value())),
         )
         .execute(&mut conn)
         .await
