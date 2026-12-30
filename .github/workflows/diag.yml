@@ -1,7 +1,7 @@
 name: diag
-# TEMPORARY diagnostic workflow (to be removed): surfaces fmt,
-# clippy, and test-compile output in the job summary because raw
-# job logs are not reachable from the agent sandbox.
+# TEMPORARY diagnostic workflow (to be removed): posts fmt,
+# clippy, and test-compile output as a PR comment because raw job
+# logs are not reachable from the agent sandbox.
 on:
   push:
     branches:
@@ -10,6 +10,7 @@ on:
 permissions:
   contents: read
   checks: write
+  pull-requests: write
 
 jobs:
   diag:
@@ -21,19 +22,24 @@ jobs:
         with:
           components: rustfmt, clippy
       - name: Diagnostics
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           {
-            echo '## cargo fmt --check'
+            echo "## DIAG for ${{ github.sha }}"
+            echo '### cargo fmt --check'
             echo '```diff'
-            cargo fmt --all --check 2>&1 | head -n 500
+            cargo fmt --all --check 2>&1 | head -n 600
             echo '```'
-            echo '## cargo clippy errors'
+            echo '### cargo clippy errors'
             echo '```'
-            cargo clippy --locked --all-targets 2>&1 | grep -E '^error' -A 14 | head -n 500
+            cargo clippy --locked --all-targets 2>&1 | grep -E '^error' -A 14 | head -n 600
             echo '```'
-            echo '## cargo test --no-run errors'
+            echo '### cargo test --no-run errors'
             echo '```'
-            cargo test --locked --no-run 2>&1 | grep -E '^error' -A 14 | head -n 600
+            cargo test --locked --no-run 2>&1 | grep -E '^error' -A 14 | head -n 800
             echo '```'
             echo 'DIAG_DONE'
-          } >> "$GITHUB_STEP_SUMMARY"
+          } > /tmp/diag.md
+          gh pr comment 54 --body-file /tmp/diag.md || true
