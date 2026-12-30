@@ -8,9 +8,7 @@ use diesel_async::RunQueryDsl;
 use crate::{
     features::inventory::{
         application::ports::{InventoryRepository, InventoryRepositoryError},
-        domain::{
-            InventoryItem, InventoryItemId, StockLevel, Warehouse, WarehouseId,
-        },
+        domain::{InventoryItem, InventoryItemId, StockLevel, Warehouse, WarehouseId},
         infrastructure::persistence::mapping::{
             map_inventory_item_row, map_stock_level_row, map_warehouse_row,
         },
@@ -34,9 +32,7 @@ fn map_database_error(error: DieselError) -> InventoryRepositoryError {
     match error {
         DieselError::DatabaseError(DatabaseErrorKind::UniqueViolation, info) => {
             match info.constraint_name() {
-                Some("uq_warehouses_code") => {
-                    InventoryRepositoryError::DuplicateWarehouseCode
-                }
+                Some("uq_warehouses_code") => InventoryRepositoryError::DuplicateWarehouseCode,
                 Some("uq_inventory_items_sellable_item") => {
                     InventoryRepositoryError::SellableItemAlreadyRegistered
                 }
@@ -82,7 +78,7 @@ impl InventoryRepository for PostgresInventoryRepository {
                 warehouses::updated_at.eq(warehouse.updated_at()),
             ))
             .returning(crate::features::inventory::infrastructure::persistence::models::WarehouseRow::as_returning())
-            .get_result(conn)
+            .get_result(&mut conn)
             .await
             .map_err(map_database_error)?;
         map_warehouse_row(row)
@@ -96,7 +92,7 @@ impl InventoryRepository for PostgresInventoryRepository {
         let row = warehouses::table
             .find(id.value())
             .select(crate::features::inventory::infrastructure::persistence::models::WarehouseRow::as_select())
-            .first(conn)
+            .first(&mut conn)
             .await
             .optional()
             .map_err(map_database_error)?;
@@ -111,7 +107,7 @@ impl InventoryRepository for PostgresInventoryRepository {
         let row = warehouses::table
             .filter(warehouses::code.eq(code))
             .select(crate::features::inventory::infrastructure::persistence::models::WarehouseRow::as_select())
-            .first(conn)
+            .first(&mut conn)
             .await
             .optional()
             .map_err(map_database_error)?;
@@ -130,7 +126,7 @@ impl InventoryRepository for PostgresInventoryRepository {
                 warehouses::updated_at.eq(warehouse.updated_at()),
             ))
             .returning(crate::features::inventory::infrastructure::persistence::models::WarehouseRow::as_returning())
-            .get_result(conn)
+            .get_result(&mut conn)
             .await
             .map_err(|error| match error {
                 DieselError::NotFound => InventoryRepositoryError::WarehouseNotFound,
@@ -151,7 +147,7 @@ impl InventoryRepository for PostgresInventoryRepository {
                 inventory_items::created_at.eq(item.created_at()),
             ))
             .returning(crate::features::inventory::infrastructure::persistence::models::InventoryItemRow::as_returning())
-            .get_result(conn)
+            .get_result(&mut conn)
             .await
             .map_err(map_database_error)?;
         Ok(map_inventory_item_row(row))
@@ -165,7 +161,7 @@ impl InventoryRepository for PostgresInventoryRepository {
         let row = inventory_items::table
             .find(id.value())
             .select(crate::features::inventory::infrastructure::persistence::models::InventoryItemRow::as_select())
-            .first(conn)
+            .first(&mut conn)
             .await
             .optional()
             .map_err(map_database_error)?;
@@ -180,7 +176,7 @@ impl InventoryRepository for PostgresInventoryRepository {
         let row = inventory_items::table
             .filter(inventory_items::sellable_item_id.eq(reference.value()))
             .select(crate::features::inventory::infrastructure::persistence::models::InventoryItemRow::as_select())
-            .first(conn)
+            .first(&mut conn)
             .await
             .optional()
             .map_err(map_database_error)?;
@@ -197,7 +193,7 @@ impl InventoryRepository for PostgresInventoryRepository {
             .filter(inventory_stock_levels::inventory_item_id.eq(inventory_item_id.value()))
             .filter(inventory_stock_levels::warehouse_id.eq(warehouse_id.value()))
             .select(crate::features::inventory::infrastructure::persistence::models::StockLevelRow::as_select())
-            .first(conn)
+            .first(&mut conn)
             .await
             .optional()
             .map_err(map_database_error)?;
@@ -213,7 +209,7 @@ impl InventoryRepository for PostgresInventoryRepository {
             .filter(inventory_stock_levels::inventory_item_id.eq(inventory_item_id.value()))
             .order(inventory_stock_levels::warehouse_id.asc())
             .select(crate::features::inventory::infrastructure::persistence::models::StockLevelRow::as_select())
-            .load(conn)
+            .load(&mut conn)
             .await
             .map_err(map_database_error)?;
         rows.into_iter().map(map_stock_level_row).collect()
