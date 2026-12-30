@@ -42,6 +42,7 @@ pub struct Product {
 impl Product {
     /// Creates a new product bound to the axis configuration version
     /// its product type had published at this creation point.
+    #[allow(clippy::too_many_arguments)]
     pub fn create(
         id: ProductId,
         title_fa: impl Into<String>,

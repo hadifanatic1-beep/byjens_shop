@@ -28,8 +28,9 @@ use byjens_shop::features::{
         application::ports::ProductTypeRepository,
         infrastructure::persistence::PostgresProductTypeRepository,
     },
-    shared::kernel::ProductTypeAxisConfigVersionId,
 };
+
+use byjens_shop::shared::kernel::ProductTypeAxisConfigVersionId;
 
 use crate::common::{database, fixtures::ProductFixtures};
 
