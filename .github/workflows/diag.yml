@@ -38,33 +38,48 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
+      - name: Clippy and fmt diagnostics (no libpq, mirrors CI clippy job)
+        run: |
+          set +e
+          {
+            echo "## DIAG4 for ${{ github.sha }}"
+            echo '### clippy tail (no libpq installed)'
+            cargo clippy --locked --all-targets -- -D warnings > /tmp/clippy.log 2>&1
+            echo "clippy exit: $?"
+            tail -n 150 /tmp/clippy.log
+            echo 'DIAG4B_DONE'
+          } > diag.md 2>&1
+          cat diag.md
       - name: Install libpq and Diesel CLI
         run: |
           sudo apt-get update && sudo apt-get install -y libpq-dev
           cargo install diesel_cli --locked --no-default-features --features postgres
-      - name: Diagnostics
+      - name: Test diagnostics
+        if: always()
+        run: |
+          set +e
+          {
+            echo '### migration tail'
+            diesel migration run 2>&1 | tail -n 3
+            echo '### test --lib'
+            cargo test --locked --lib > /tmp/lib.log 2>&1
+            echo "lib exit: $?"
+            grep -E 'test result|FAILED|failures:' /tmp/lib.log | head -n 40
+            echo '### test --doc'
+            cargo test --locked --doc > /tmp/doc.log 2>&1
+            echo "doc exit: $?"
+            tail -n 80 /tmp/doc.log
+            echo '### test --tests'
+            cargo test --locked --tests --no-fail-fast -- --test-threads=1 > /tmp/tests.log 2>&1
+            echo "tests exit: $?"
+            grep -E '^test result|FAILED' /tmp/tests.log | head -n 80
+            grep -E 'panicked at' -A 4 /tmp/tests.log | head -n 500
+            echo 'DIAG_DONE'
+          } >> diag.md 2>&1
+          cat diag.md
+      - name: Post diagnostics comment
+        if: always()
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: |
-          {
-            echo "## DIAG3 for ${{ github.sha }}"
-            echo '### clippy tail'
-            cargo clippy --locked --all-targets -- -D warnings > /tmp/clippy.log 2>&1; echo "clippy exit: $?"
-            tail -n 120 /tmp/clippy.log
-            echo '### migration'
-            diesel migration run 2>&1 | tail -n 3
-            echo '### test --lib tail'
-            cargo test --locked --lib > /tmp/lib.log 2>&1; echo "lib exit: $?"
-            grep -E 'test result|FAILED|failures:' /tmp/lib.log | head -n 40
-            echo '### test --doc tail'
-            cargo test --locked --doc > /tmp/doc.log 2>&1; echo "doc exit: $?"
-            tail -n 60 /tmp/doc.log
-            echo '### test --tests failures'
-            cargo test --locked --tests --no-fail-fast -- --test-threads=1 > /tmp/tests.log 2>&1; echo "tests exit: $?"
-            grep -E '^test result|FAILED' /tmp/tests.log | head -n 60
-            awk '/^failures:$/{f=1} f{print} /^test result/{if(f) exit}' /tmp/tests.log | head -n 120
-            grep -E 'panicked at' -A 4 /tmp/tests.log | head -n 400
-            echo 'DIAG_DONE'
-          } > /tmp/diag.md 2>&1
-          gh pr comment 54 --body-file /tmp/diag.md || true
+        run: gh pr comment 54 --body-file diag.md || true
