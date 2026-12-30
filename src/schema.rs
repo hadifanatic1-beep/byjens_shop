@@ -137,6 +137,38 @@ diesel::table! {
 }
 
 diesel::table! {
+    inventory_items (id) {
+        id -> Uuid,
+        sellable_item_id -> Uuid,
+        created_at -> Timestamptz,
+    }
+}
+
+diesel::table! {
+    inventory_stock_levels (inventory_item_id, warehouse_id) {
+        inventory_item_id -> Uuid,
+        warehouse_id -> Uuid,
+        on_hand_quantity -> Int8,
+        reserved_quantity -> Int8,
+        updated_at -> Timestamptz,
+    }
+}
+
+diesel::table! {
+    warehouses (id) {
+        id -> Uuid,
+        #[max_length = 32]
+        code -> Varchar,
+        #[max_length = 120]
+        name -> Varchar,
+        #[max_length = 16]
+        status -> Varchar,
+        created_at -> Timestamptz,
+        updated_at -> Timestamptz,
+    }
+}
+
+diesel::table! {
     product_variants (id) {
         id -> Uuid,
         product_id -> Uuid,
@@ -202,6 +234,8 @@ diesel::joinable!(product_type_attributes -> product_types (product_type_id));
 diesel::joinable!(product_type_axis_config_version_axes -> attributes (attribute_id));
 diesel::joinable!(product_type_axis_config_version_axes -> product_type_axis_config_versions (axis_config_version_id));
 diesel::joinable!(product_type_axis_config_versions -> product_types (product_type_id));
+diesel::joinable!(inventory_stock_levels -> inventory_items (inventory_item_id));
+diesel::joinable!(inventory_stock_levels -> warehouses (warehouse_id));
 diesel::joinable!(product_variants -> products (product_id));
 diesel::joinable!(products -> product_types (product_type_id));
 diesel::joinable!(sellable_items -> product_variants (product_variant_id));
@@ -217,6 +251,9 @@ diesel::allow_tables_to_appear_in_same_query!(
     product_categories,
     product_images,
     product_type_attributes,
+    inventory_items,
+    inventory_stock_levels,
+    warehouses,
     product_type_axis_config_version_axes,
     product_type_axis_config_versions,
     product_types,
