@@ -1,0 +1,3 @@
+mod postgres_inventory_repository;
+
+pub use postgres_inventory_repository::PostgresInventoryRepository;
