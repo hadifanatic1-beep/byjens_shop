@@ -100,13 +100,14 @@ mod tests {
             .expect_find_inventory_item_by_sellable_item()
             .times(1)
             .returning(move |_| Ok(Some(existing.clone())));
-        repository
-            .expect_register_inventory_item()
-            .times(0);
+        repository.expect_register_inventory_item().times(0);
 
         let adapter = InventorySellableItemAdapter::new(Arc::new(repository));
 
-        adapter.register(reference).await.expect("already registered");
+        adapter
+            .register(reference)
+            .await
+            .expect("already registered");
     }
 
     #[tokio::test]
@@ -179,6 +180,9 @@ mod tests {
 
         let adapter = InventorySellableItemAdapter::new(Arc::new(repository));
 
-        adapter.unregister(reference).await.expect("missing is a no-op");
+        adapter
+            .unregister(reference)
+            .await
+            .expect("missing is a no-op");
     }
 }
