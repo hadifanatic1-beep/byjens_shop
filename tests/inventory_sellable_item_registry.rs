@@ -38,9 +38,7 @@ fn reference() -> SellableItemReference {
 
 async fn inventory_item_count(pool: &DbPool, reference: SellableItemReference) -> i64 {
     let mut connection = pool.get().await.expect("test database connection");
-    sql_query(
-        "SELECT count(*)::BIGINT AS count FROM inventory_items WHERE sellable_item_id = $1",
-    )
+    sql_query("SELECT count(*)::BIGINT AS count FROM inventory_items WHERE sellable_item_id = $1")
     .bind::<sql_types::Uuid, _>(reference.value())
     .get_result::<CountRow>(&mut connection)
     .await
@@ -50,9 +48,7 @@ async fn inventory_item_count(pool: &DbPool, reference: SellableItemReference) -
 
 async fn stock_level_count(pool: &DbPool, inventory_item_id: Uuid) -> i64 {
     let mut connection = pool.get().await.expect("test database connection");
-    sql_query(
-        "SELECT count(*)::BIGINT AS count FROM inventory_stock_levels WHERE inventory_item_id = $1",
-    )
+    sql_query("SELECT count(*)::BIGINT AS count FROM inventory_stock_levels WHERE inventory_item_id = $1")
     .bind::<sql_types::Uuid, _>(inventory_item_id)
     .get_result::<CountRow>(&mut connection)
     .await
@@ -60,11 +56,7 @@ async fn stock_level_count(pool: &DbPool, inventory_item_id: Uuid) -> i64 {
     .count
 }
 
-async fn cleanup(
-    pool: &DbPool,
-    reference: SellableItemReference,
-    warehouse_id: Option<Uuid>,
-) {
+async fn cleanup(pool: &DbPool, reference: SellableItemReference, warehouse_id: Option<Uuid>) {
     let mut connection = pool.get().await.expect("test database connection");
 
     sql_query(
@@ -99,8 +91,14 @@ async fn registration_persists_one_inventory_item_and_is_idempotent() {
     let adapter = InventorySellableItemAdapter::new(repository.clone());
     let reference = reference();
 
-    adapter.register(reference).await.expect("first registration");
-    adapter.register(reference).await.expect("repeat registration");
+    adapter
+        .register(reference)
+        .await
+        .expect("first registration");
+    adapter
+        .register(reference)
+        .await
+        .expect("repeat registration");
 
     assert_eq!(inventory_item_count(&pool, reference).await, 1);
 
@@ -117,10 +115,7 @@ async fn concurrent_registration_keeps_exactly_one_inventory_item() {
     let adapter = InventorySellableItemAdapter::new(repository);
     let reference = reference();
 
-    let (first, second) = tokio::join!(
-        adapter.register(reference),
-        adapter.register(reference)
-    );
+    let (first, second) = tokio::join!(adapter.register(reference), adapter.register(reference));
 
     first.expect("first concurrent registration succeeds");
     second.expect("second concurrent registration is idempotent");
@@ -165,10 +160,7 @@ async fn unregistration_removes_registration_and_is_idempotent() {
     let reference = reference();
 
     adapter.register(reference).await.expect("registration");
-    adapter
-        .unregister(reference)
-        .await
-        .expect("unregistration");
+    adapter.unregister(reference).await.expect("unregistration");
     adapter
         .unregister(reference)
         .await
@@ -219,10 +211,7 @@ async fn unregistration_is_rejected_while_stock_exists_and_preserves_data() {
 
     let result = adapter.unregister(reference).await;
 
-    assert!(matches!(
-        result,
-        Err(SellableItemRegistryError::HasStock)
-    ));
+    assert!(matches!(result, Err(SellableItemRegistryError::HasStock)));
     assert_eq!(inventory_item_count(&pool, reference).await, 1);
     assert_eq!(
         stock_level_count(&pool, inventory_item.id().value()).await,
