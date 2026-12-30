@@ -196,7 +196,7 @@ async fn unregistration_is_rejected_while_stock_exists_and_preserves_data() {
         "INSERT INTO warehouses          (id, code, name, status, created_at, updated_at)          VALUES ($1, $2, 'Integration Test Warehouse', 'active', now(), now())",
     )
     .bind::<sql_types::Uuid, _>(warehouse_id)
-    .bind::<sql_types::Text, _>(format!("TEST-{}", Uuid::new_v4().simple()))
+    .bind::<sql_types::Text, _>(format!("T-{}", &Uuid::new_v4().simple().to_string()[..24]))
     .execute(&mut connection)
     .await
     .expect("warehouse insert");
