@@ -28,10 +28,18 @@ impl WarehouseName {
         Ok(Self(value.to_owned()))
     }
 
-    pub fn as_str(&self) -> &str { &self.0 }
-    pub fn into_inner(self) -> String { self.0 }
+    pub fn as_str(&self) -> &str {
+
+        &self.0
+
+    }
+    pub fn into_inner(self) -> String {
+        self.0
+    }
 }
 
 impl fmt::Display for WarehouseName {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result { f.write_str(&self.0) }
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
 }

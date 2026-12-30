@@ -20,14 +20,24 @@ fn warehouse_code_is_trimmed_and_normalized_to_uppercase() {
 
 #[test]
 fn warehouse_code_rejects_invalid_segments() {
-    for value in ["", "-NORTH", "NORTH-", "NORTH--01", "NORTH 01", "ن-01"] {
+    for value in [
+        "",
+        "-NORTH",
+        "NORTH-",
+        "NORTH--01",
+        "NORTH 01",
+        "ن-01",
+    ] {
         assert!(WarehouseCode::new(value).is_err(), "accepted {value:?}");
     }
 }
 
 #[test]
 fn warehouse_name_is_trimmed_and_cannot_be_blank() {
-    assert_eq!(WarehouseName::new("  Main warehouse ").unwrap().as_str(), "Main warehouse");
+    assert_eq!(
+        WarehouseName::new("  Main warehouse ").unwrap().as_str(),
+        "Main warehouse"
+    );
     assert!(WarehouseName::new("   ").is_err());
 }
 
@@ -36,8 +46,12 @@ fn warehouse_reconstitution_rejects_invalid_timestamps() {
     let time = now();
     assert_eq!(
         Warehouse::reconstitute(
-            WarehouseId::new(), "MAIN", "Main", WarehouseStatus::Active,
-            time, time - chrono::Duration::seconds(1),
+            WarehouseId::new(),
+            "MAIN",
+            "Main",
+            WarehouseStatus::Active,
+            time,
+            time - chrono::Duration::seconds(1),
         ),
         Err(InventoryDomainError::InvalidStoredTimestamps)
     );

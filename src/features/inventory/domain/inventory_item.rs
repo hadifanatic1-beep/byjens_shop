@@ -22,7 +22,11 @@ impl InventoryItem {
         sellable_item: SellableItemReference,
         created_at: DateTime<Utc>,
     ) -> Self {
-        Self { id, sellable_item, created_at }
+        Self {
+            id,
+            sellable_item,
+            created_at,
+        }
     }
 
     pub fn reconstitute(
@@ -33,7 +37,15 @@ impl InventoryItem {
         Self::create(id, sellable_item, created_at)
     }
 
-    pub fn id(&self) -> InventoryItemId { self.id }
-    pub fn sellable_item(&self) -> SellableItemReference { self.sellable_item }
-    pub fn created_at(&self) -> DateTime<Utc> { self.created_at }
+    pub fn id(&self) -> InventoryItemId {
+
+        self.id
+
+    }
+    pub fn sellable_item(&self) -> SellableItemReference {
+        self.sellable_item
+    }
+    pub fn created_at(&self) -> DateTime<Utc> {
+        self.created_at
+    }
 }

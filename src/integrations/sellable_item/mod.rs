@@ -11,10 +11,16 @@ use uuid::Uuid;
 pub struct SellableItemReference(Uuid);
 
 impl SellableItemReference {
-    pub const fn from_uuid(value: Uuid) -> Self { Self(value) }
-    pub const fn value(self) -> Uuid { self.0 }
+    pub const fn from_uuid(value: Uuid) -> Self {
+        Self(value)
+    }
+    pub const fn value(self) -> Uuid {
+        self.0
+    }
 }
 
 impl From<Uuid> for SellableItemReference {
-    fn from(value: Uuid) -> Self { Self::from_uuid(value) }
+    fn from(value: Uuid) -> Self {
+        Self::from_uuid(value)
+    }
 }

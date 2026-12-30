@@ -92,7 +92,9 @@ fn sellable_identity_has_one_inventory_item_with_stock_per_warehouse() {
 
     // No FK to Product's sellable_items table is intentional: this is an
     // opaque integration reference, not cross-feature database ownership.
-    sql_query("INSERT INTO inventory_items (id, sellable_item_id, created_at) VALUES ($1, $2, now())")
+    sql_query(
+        "INSERT INTO inventory_items (id, sellable_item_id, created_at) VALUES ($1, $2, now())",
+    )
         .bind::<sql_types::Uuid, _>(item_id)
         .bind::<sql_types::Uuid, _>(sellable_id)
         .execute(&mut conn)
@@ -105,13 +107,22 @@ fn sellable_identity_has_one_inventory_item_with_stock_per_warehouse() {
         .execute(&mut conn)
         .expect("stock exists independently in both warehouses");
 
-    assert_eq!(count(&mut conn, "SELECT count(*) AS count FROM inventory_stock_levels"), 2);
+    assert_eq!(
+        count(
+            &mut conn,
+            "SELECT count(*) AS count FROM inventory_stock_levels"
+        ),
+        2
+    );
 
     let duplicate = sql_query("INSERT INTO inventory_items (id, sellable_item_id, created_at) VALUES ($1, $2, now())")
         .bind::<sql_types::Uuid, _>(Uuid::new_v4())
         .bind::<sql_types::Uuid, _>(sellable_id)
         .execute(&mut conn);
-    assert!(duplicate.is_err(), "one sellable identity has at most one inventory item");
+    assert!(
+        duplicate.is_err(),
+        "one sellable identity has at most one inventory item"
+    );
 }
 
 #[test]

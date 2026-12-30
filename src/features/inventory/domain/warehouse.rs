@@ -73,10 +73,24 @@ impl Warehouse {
         self.updated_at = std::cmp::max(now, self.updated_at);
     }
 
-    pub fn id(&self) -> WarehouseId { self.id }
-    pub fn code(&self) -> &WarehouseCode { &self.code }
-    pub fn name(&self) -> &WarehouseName { &self.name }
-    pub fn status(&self) -> WarehouseStatus { self.status }
-    pub fn created_at(&self) -> DateTime<Utc> { self.created_at }
-    pub fn updated_at(&self) -> DateTime<Utc> { self.updated_at }
+    pub fn id(&self) -> WarehouseId {
+
+        self.id
+
+    }
+    pub fn code(&self) -> &WarehouseCode {
+        &self.code
+    }
+    pub fn name(&self) -> &WarehouseName {
+        &self.name
+    }
+    pub fn status(&self) -> WarehouseStatus {
+        self.status
+    }
+    pub fn created_at(&self) -> DateTime<Utc> {
+        self.created_at
+    }
+    pub fn updated_at(&self) -> DateTime<Utc> {
+        self.updated_at
+    }
 }
