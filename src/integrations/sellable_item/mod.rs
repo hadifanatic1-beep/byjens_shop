@@ -8,10 +8,10 @@
 
 mod inventory_sellable_item_adapter;
 
-use std::error::Error;
+use std::error::Error as StdError;
 
 use async_trait::async_trait;
-use thiserror::Error as ThisError;
+use thiserror::Error;
 use uuid::Uuid;
 
 pub use inventory_sellable_item_adapter::InventorySellableItemAdapter;
@@ -37,12 +37,12 @@ impl From<Uuid> for SellableItemReference {
 }
 
 /// Failure returned by the Inventory-facing sellable-item contract.
-#[derive(Debug, ThisError)]
+#[derive(Debug, Error)]
 pub enum SellableItemRegistryError {
     #[error("Sellable item cannot be unregistered while Inventory stock exists")]
     HasStock,
     #[error("Inventory sellable-item registry is unavailable")]
-    Unavailable(#[source] Box<dyn Error + Send + Sync>),
+    Unavailable(#[source] Box<dyn StdError + Send + Sync>),
 }
 
 /// Integration contract for ensuring that an externally-owned sellable
