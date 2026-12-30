@@ -1,0 +1,76 @@
+name: Diagnostics (temporary)
+
+on:
+  push:
+    branches:
+      - 'arena/5cb38d1b-byjens-shop'
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: byjens_shop
+          POSTGRES_PASSWORD: ci-test-password
+          POSTGRES_DB: byjens_shop_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U byjens_shop -d byjens_shop_test"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 12
+    env:
+      DATABASE_URL: postgres://byjens_shop:ci-test-password@localhost:5432/byjens_shop_test
+      TEST_DATABASE_URL: postgres://byjens_shop:ci-test-password@localhost:5432/byjens_shop_test
+      CARGO_TERM_COLOR: never
+    steps:
+      - uses: actions/checkout@v6
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Install libpq
+        run: sudo apt-get update && sudo apt-get install -y libpq-dev
+      - name: Install Diesel CLI
+        run: cargo install diesel_cli --locked --no-default-features --features postgres
+      - name: Run migrations
+        run: diesel migration run
+      - name: Clippy
+        id: clippy
+        continue-on-error: true
+        run: |
+          cargo clippy --locked --all-targets -- -D warnings > /tmp/clippy.log 2>&1 || echo "clippy_failed=1" >> $GITHUB_OUTPUT
+      - name: Integration tests
+        id: tests
+        continue-on-error: true
+        run: |
+          cargo test --locked --tests -- --test-threads=1 > /tmp/tests.log 2>&1 || echo "tests_failed=1" >> $GITHUB_OUTPUT
+      - name: Post diagnostics as PR comment
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          {
+            echo "### Diagnostics"
+            echo
+            echo "#### Clippy (size: $(wc -c < /tmp/clippy.log 2>/dev/null || echo 0))"
+            echo '```'
+            (tail -n 300 /tmp/clippy.log 2>/dev/null || true) | sed 's/```/``~/g' | tail -c 18000
+            echo '```'
+            echo
+            echo "#### Integration tests"
+            echo '```'
+            (grep -n -E "^(error|warning|failures:|---- .* stdout ----|thread '.*' panicked|test .* FAILED|FAILED|test result:)" /tmp/tests.log 2>/dev/null | head -n 120 || true) | tail -c 12000
+            echo '--- tail ---'
+            (tail -n 120 /tmp/tests.log 2>/dev/null || true) | sed 's/```/``~/g' | tail -c 12000
+            echo '```'
+          } > /tmp/comment.md
+          wc -c /tmp/comment.md
+          gh pr comment 51 --body-file /tmp/comment.md
