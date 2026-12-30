@@ -47,6 +47,22 @@ fn map_database_error(error: DieselError) -> InventoryRepositoryError {
                 }
             }
         }
+        DieselError::DatabaseError(DatabaseErrorKind::ForeignKeyViolation, info) => {
+            match info.constraint_name() {
+                Some("fk_inventory_stock_levels_item") => {
+                    InventoryRepositoryError::InventoryItemHasStock
+                }
+                _ => {
+                    tracing::error!(
+                        constraint = ?info.constraint_name(),
+                        "Unexpected Inventory foreign key violation"
+                    );
+                    InventoryRepositoryError::Storage(
+                        "Unexpected foreign key constraint violation".into(),
+                    )
+                }
+            }
+        }
         other => {
             tracing::error!("Inventory database operation failed: {other}");
             InventoryRepositoryError::Storage(Box::new(other))
@@ -181,6 +197,20 @@ impl InventoryRepository for PostgresInventoryRepository {
             .optional()
             .map_err(map_database_error)?;
         Ok(row.map(map_inventory_item_row))
+    }
+
+    async fn unregister_inventory_item_by_sellable_item(
+        &self,
+        reference: crate::integrations::sellable_item::SellableItemReference,
+    ) -> Result<(), InventoryRepositoryError> {
+        let mut conn = self.pool.get().await.map_err(map_pool_error)?;
+        diesel::delete(
+            inventory_items::table.filter(inventory_items::sellable_item_id.eq(reference.value())),
+        )
+        .execute(&mut conn)
+        .await
+        .map_err(map_database_error)?;
+        Ok(())
     }
 
     async fn find_stock_level(

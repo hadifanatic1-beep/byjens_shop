@@ -1,10 +1,20 @@
-//! Integration contract for referencing a Product-owned sellable identity.
+//! Integration contract for Product-owned sellable identities.
 //!
 //! Inventory stores this opaque identity but does not import Product's
-//! domain types or own the referenced entity. A composition-boundary adapter
-//! translates Product's SellableItemId into this contract type.
+//! domain types or own the referenced entity. The registry contract is
+//! intentionally independent of either feature so the composition boundary
+//! can connect Product lifecycle events to Inventory now, and to a remote
+//! Inventory service if the application is later split into services.
 
+mod inventory_sellable_item_adapter;
+
+use std::error::Error as StdError;
+
+use async_trait::async_trait;
+use thiserror::Error;
 use uuid::Uuid;
+
+pub use inventory_sellable_item_adapter::InventorySellableItemAdapter;
 
 /// Opaque reference to a Product-owned sellable identity.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -14,6 +24,7 @@ impl SellableItemReference {
     pub const fn from_uuid(value: Uuid) -> Self {
         Self(value)
     }
+
     pub const fn value(self) -> Uuid {
         self.0
     }
@@ -23,4 +34,33 @@ impl From<Uuid> for SellableItemReference {
     fn from(value: Uuid) -> Self {
         Self::from_uuid(value)
     }
+}
+
+/// Failure returned by the Inventory-facing sellable-item contract.
+#[derive(Debug, Error)]
+pub enum SellableItemRegistryError {
+    #[error("Sellable item cannot be unregistered while Inventory stock exists")]
+    HasStock,
+    #[error("Inventory sellable-item registry is unavailable")]
+    Unavailable(#[source] Box<dyn StdError + Send + Sync>),
+}
+
+/// Integration contract for ensuring that an externally-owned sellable
+/// identity is registered with Inventory.
+///
+/// Both operations are idempotent. Repeating registration must not create a
+/// second Inventory item; repeating unregistration when no item exists is a
+/// successful no-op. Inventory refuses unregistration while stock-level rows
+/// still reference the item.
+#[async_trait]
+pub trait SellableItemRegistry: Send + Sync {
+    async fn register(
+        &self,
+        reference: SellableItemReference,
+    ) -> Result<(), SellableItemRegistryError>;
+
+    async fn unregister(
+        &self,
+        reference: SellableItemReference,
+    ) -> Result<(), SellableItemRegistryError>;
 }

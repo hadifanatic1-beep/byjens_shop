@@ -16,6 +16,8 @@ pub enum InventoryRepositoryError {
     WarehouseNotFound,
     #[error("Inventory item not found")]
     InventoryItemNotFound,
+    #[error("Inventory item has stock levels and cannot be unregistered")]
+    InventoryItemHasStock,
     #[error("Stored inventory data is invalid: {0}")]
     InvalidStoredData(String),
     #[error("Inventory storage error: {0}")]
@@ -59,6 +61,14 @@ pub trait InventoryRepository: Send + Sync {
         &self,
         reference: SellableItemReference,
     ) -> Result<Option<InventoryItem>, InventoryRepositoryError>;
+
+    /// Removes the Inventory registration for an external sellable identity.
+    /// The operation is idempotent when no registration exists. Persistence
+    /// must reject deletion while stock-level rows still reference the item.
+    async fn unregister_inventory_item_by_sellable_item(
+        &self,
+        reference: SellableItemReference,
+    ) -> Result<(), InventoryRepositoryError>;
 
     async fn find_stock_level(
         &self,
