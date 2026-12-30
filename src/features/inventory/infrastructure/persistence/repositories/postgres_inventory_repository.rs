@@ -47,7 +47,10 @@ fn map_database_error(error: DieselError) -> InventoryRepositoryError {
                 }
             }
         }
-        DieselError::DatabaseError(DatabaseErrorKind::ForeignKeyViolation, info) => {
+        DieselError::DatabaseError(
+            DatabaseErrorKind::ForeignKeyViolation | DatabaseErrorKind::RestrictViolation,
+            info,
+        ) => {
             match info.constraint_name() {
                 Some("fk_inventory_stock_levels_item") => {
                     InventoryRepositoryError::InventoryItemHasStock
