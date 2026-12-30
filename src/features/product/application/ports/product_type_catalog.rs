@@ -1,7 +1,7 @@
 use async_trait::async_trait;
 use thiserror::Error;
 
-use crate::shared::kernel::{AttributeId, ProductTypeId};
+use crate::shared::kernel::{AttributeId, ProductTypeAxisConfigVersionId, ProductTypeId};
 
 /// One attribute link of a product type, with the semantics the
 /// product type assigns to it.
@@ -17,12 +17,18 @@ pub struct ProductTypeAttributeLink {
 }
 
 /// A minimal view of a product type, as needed to validate products:
-/// whether the type is active and which attributes belong to it,
-/// with each link's required/axis semantics.
+/// whether the type is active, which attributes belong to it with each
+/// link's required/axis semantics, and which sealed axis configuration
+/// version is currently published for new products.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProductTypeSnapshot {
     pub status: ProductTypeStatus,
     pub attributes: Vec<ProductTypeAttributeLink>,
+    /// The product type's current published (sealed) axis configuration
+    /// version, which a newly created product binds to. `None` when the
+    /// product type has never published a version — represented
+    /// explicitly, never invented.
+    pub current_axis_config_version_id: Option<ProductTypeAxisConfigVersionId>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

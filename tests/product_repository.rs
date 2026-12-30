@@ -1,6 +1,7 @@
 mod common;
 
 mod product_repository {
+    mod axis_config_binding;
     mod categories;
     mod concurrency;
     mod create;

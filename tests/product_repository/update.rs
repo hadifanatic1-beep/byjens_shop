@@ -192,6 +192,7 @@ async fn should_return_not_found_when_updating_nonexistent_product() {
         "nonexistent-test-product",
         None,
         ProductTypeId::new(),
+        byjens_shop::shared::kernel::ProductTypeAxisConfigVersionId::new(),
         Utc::now(),
     )
     .expect("Invalid product");

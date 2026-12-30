@@ -2,7 +2,9 @@ use chrono::{TimeZone, Utc};
 
 use crate::{
     features::product::domain::{Product, ProductAttributeValue, ProductError, ProductId},
-    shared::kernel::{AttributeId, AttributeOptionId, ProductTypeId},
+    shared::kernel::{
+        AttributeId, AttributeOptionId, ProductTypeAxisConfigVersionId, ProductTypeId,
+    },
 };
 
 fn now() -> chrono::DateTime<Utc> {
@@ -17,6 +19,7 @@ fn product() -> Product {
         "smartphone",
         None,
         ProductTypeId::new(),
+        ProductTypeAxisConfigVersionId::new(),
         now(),
     )
     .unwrap()

@@ -26,7 +26,8 @@ use crate::{
     },
     schema::{
         attribute_options, attributes, product_attribute_values, product_categories,
-        product_images, product_type_attributes, product_types, product_variants, products,
+        product_images, product_type_attributes, product_type_axis_config_versions, product_types,
+        product_variants, products,
     },
     shared::{
         database::DbPool,
@@ -46,21 +47,36 @@ impl PostgresProductRepository {
     }
 }
 
+/// The product type facts read under its row lock inside a write
+/// transaction.
+struct LockedProductType {
+    status: String,
+    current_axis_config_version_id: Option<Uuid>,
+    /// `(attribute_id, is_required, is_variant_axis)` link triples.
+    links: Vec<(Uuid, bool, bool)>,
+}
+
 /// Locks the product type row (`FOR UPDATE`) on the caller's
-/// transaction connection and returns its stored status plus its
-/// current attribute links as `(attribute_id, is_required,
-/// is_variant_axis)` triples. The type row lock is the first lock
-/// of the established protocol (type -> product -> attribute), so
-/// status and links read here stay stable for the transaction.
+/// transaction connection and reads its stored status, its current
+/// published axis configuration version pointer, and its current
+/// attribute links. The type row lock is the first lock of the
+/// established protocol (type -> product -> attribute), and it is
+/// also the lock axis configuration publication takes, so status,
+/// pointer, and links read here are stable for the transaction: a
+/// concurrent seal-and-publish either committed before this lock
+/// (and is visible here) or waits for it.
 async fn lock_product_type(
     conn: &mut AsyncPgConnection,
     product_type_id: Uuid,
-) -> Result<(String, Vec<(Uuid, bool, bool)>), TransactionError> {
-    let status = product_types::table
+) -> Result<LockedProductType, TransactionError> {
+    let (status, current_axis_config_version_id) = product_types::table
         .find(product_type_id)
         .for_update()
-        .select(product_types::status)
-        .first::<String>(conn)
+        .select((
+            product_types::status,
+            product_types::current_axis_config_version_id,
+        ))
+        .first::<(String, Option<Uuid>)>(conn)
         .await
         .optional()?
         .ok_or(ProductRepositoryError::ProductTypeNotFound)?;
@@ -75,7 +91,11 @@ async fn lock_product_type(
         .load::<(Uuid, bool, bool)>(conn)
         .await?;
 
-    Ok((status, links))
+    Ok(LockedProductType {
+        status,
+        current_axis_config_version_id,
+        links,
+    })
 }
 
 /// Locks every referenced attribute row (in id order, for a
@@ -201,6 +221,7 @@ impl ProductRepository for PostgresProductRepository {
             .collect();
 
         let product_type_id = product.product_type_id().value();
+        let requested_axis_config_version_id = product.axis_config_version_id().value();
         let provided_attribute_ids: HashSet<Uuid> = product
             .attribute_values()
             .iter()
@@ -224,13 +245,50 @@ impl ProductRepository for PostgresProductRepository {
                 // here is the configuration the insert commits
                 // against. Attribute/option lifecycle is then
                 // revalidated under the attribute row locks.
-                let (type_status, links) = lock_product_type(conn, product_type_id).await?;
+                let locked_type = lock_product_type(conn, product_type_id).await?;
 
-                if type_status != "active" {
+                if locked_type.status != "active" {
                     return Err(ProductRepositoryError::ProductTypeNotActive.into());
                 }
 
-                let linked_ids: HashSet<Uuid> = links
+                // Phase C: bind the product to the exact sealed axis
+                // configuration version that is current right now,
+                // under the same product type row lock that
+                // seal-and-publish takes. The application selected its
+                // version from an earlier snapshot; that snapshot is
+                // authoritative only if the pointer still names it.
+                let Some(current_axis_config_version_id) =
+                    locked_type.current_axis_config_version_id
+                else {
+                    return Err(ProductRepositoryError::ProductTypeAxisConfigNotPublished.into());
+                };
+
+                if requested_axis_config_version_id != current_axis_config_version_id {
+                    return Err(ProductRepositoryError::ProductTypeAxisConfigChanged.into());
+                }
+
+                // The target must be a sealed version owned by this
+                // very product type. Same-type ownership is
+                // additionally enforced by the composite FK and
+                // sealed-ness by the deferred constraint trigger;
+                // checking here produces the deterministic conflict
+                // error before any row is written.
+                let bound_version_status = product_type_axis_config_versions::table
+                    .filter(product_type_axis_config_versions::product_type_id.eq(product_type_id))
+                    .filter(
+                        product_type_axis_config_versions::id.eq(current_axis_config_version_id),
+                    )
+                    .select(product_type_axis_config_versions::status)
+                    .first::<String>(conn)
+                    .await
+                    .optional()?;
+
+                if bound_version_status.as_deref() != Some("sealed") {
+                    return Err(ProductRepositoryError::ProductTypeAxisConfigChanged.into());
+                }
+
+                let linked_ids: HashSet<Uuid> = locked_type
+                    .links
                     .iter()
                     .map(|(attribute_id, _, _)| *attribute_id)
                     .collect();
@@ -239,9 +297,15 @@ impl ProductRepository for PostgresProductRepository {
                     return Err(ProductRepositoryError::AttributeNotAllowedForProductType.into());
                 }
 
-                let required_missing = links.iter().any(|(attribute_id, is_required, is_axis)| {
-                    *is_required && !*is_axis && !provided_attribute_ids.contains(attribute_id)
-                });
+                let required_missing =
+                    locked_type
+                        .links
+                        .iter()
+                        .any(|(attribute_id, is_required, is_axis)| {
+                            *is_required
+                                && !*is_axis
+                                && !provided_attribute_ids.contains(attribute_id)
+                        });
 
                 if required_missing {
                     return Err(ProductRepositoryError::RequiredAttributesMissing.into());
@@ -371,7 +435,7 @@ impl ProductRepository for PostgresProductRepository {
                 // revalidation below. The type's status is not
                 // re-checked: details updates on existing products
                 // stay allowed for archived types, as before.
-                let (_, links) = lock_product_type(conn, product_type_id).await?;
+                let locked_type = lock_product_type(conn, product_type_id).await?;
 
                 // Lock the product row next (Phase D protocol): this
                 // serializes the update against first-variant
@@ -493,7 +557,8 @@ impl ProductRepository for PostgresProductRepository {
                     .collect();
 
                 if !changed_references.is_empty() {
-                    let linked_ids: HashSet<Uuid> = links
+                    let linked_ids: HashSet<Uuid> = locked_type
+                        .links
                         .iter()
                         .map(|(attribute_id, _, _)| *attribute_id)
                         .collect();

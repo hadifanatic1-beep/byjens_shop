@@ -61,6 +61,16 @@ impl CreateProduct {
             return Err(CreateProductError::ProductTypeNotActive);
         }
 
+        // Phase C: the product binds to the product type's current
+        // published (sealed) axis configuration version. The
+        // repository re-verifies under the product type row lock
+        // (the same lock publication takes) that this version is
+        // still the current one; a version published in between
+        // rejects the creation deterministically.
+        let axis_config_version_id = snapshot
+            .current_axis_config_version_id
+            .ok_or(CreateProductError::ProductTypeAxisConfigNotPublished)?;
+
         let required_product_level_ids: HashSet<AttributeId> = snapshot
             .attributes
             .iter()
@@ -81,6 +91,7 @@ impl CreateProduct {
             command.slug,
             command.description,
             command.product_type_id,
+            axis_config_version_id,
             Utc::now(),
         )?;
 
@@ -168,6 +179,12 @@ pub enum CreateProductError {
     #[error("Product type is not active")]
     ProductTypeNotActive,
 
+    #[error("Product type has no published axis configuration version")]
+    ProductTypeAxisConfigNotPublished,
+
+    #[error("Product type axis configuration changed during product creation")]
+    ProductTypeAxisConfigChanged,
+
     #[error("Required attributes are missing for this product type")]
     RequiredAttributesMissing,
 
@@ -185,6 +202,12 @@ impl From<ProductRepositoryError> for CreateProductError {
             ProductRepositoryError::CategoryNotFound => Self::CategoryNotFound,
             ProductRepositoryError::ProductTypeNotFound => Self::ProductTypeNotFound,
             ProductRepositoryError::ProductTypeNotActive => Self::ProductTypeNotActive,
+            ProductRepositoryError::ProductTypeAxisConfigNotPublished => {
+                Self::ProductTypeAxisConfigNotPublished
+            }
+            ProductRepositoryError::ProductTypeAxisConfigChanged => {
+                Self::ProductTypeAxisConfigChanged
+            }
             ProductRepositoryError::RequiredAttributesMissing => Self::RequiredAttributesMissing,
             // Transaction-time revalidation failures surface with
             // the same codes as pre-transaction catalog validation.
@@ -220,10 +243,20 @@ mod tests {
                 ValidatedAttributeValue,
             },
         },
-        shared::kernel::{AttributeId, ProductTypeId},
+        shared::kernel::{AttributeId, ProductTypeAxisConfigVersionId, ProductTypeId},
     };
 
     fn active_product_type_catalog(attribute_ids: Vec<AttributeId>) -> MockProductTypeCatalog {
+        active_product_type_catalog_with_version(
+            attribute_ids,
+            Some(ProductTypeAxisConfigVersionId::new()),
+        )
+    }
+
+    fn active_product_type_catalog_with_version(
+        attribute_ids: Vec<AttributeId>,
+        current_axis_config_version_id: Option<ProductTypeAxisConfigVersionId>,
+    ) -> MockProductTypeCatalog {
         let mut catalog = MockProductTypeCatalog::new();
         catalog
             .expect_product_type_snapshot()
@@ -239,6 +272,7 @@ mod tests {
                             is_variant_axis: false,
                         })
                         .collect(),
+                    current_axis_config_version_id,
                 }))
             });
         catalog
@@ -597,6 +631,7 @@ mod tests {
                 Ok(Some(ProductTypeSnapshot {
                     status: ProductTypeStatus::Draft,
                     attributes: Vec::new(),
+                    current_axis_config_version_id: None,
                 }))
             });
 
@@ -632,6 +667,7 @@ mod tests {
                         is_required: true,
                         is_variant_axis: false,
                     }],
+                    current_axis_config_version_id: Some(ProductTypeAxisConfigVersionId::new()),
                 }))
             });
 
@@ -646,6 +682,84 @@ mod tests {
         assert!(matches!(
             result,
             Err(CreateProductError::RequiredAttributesMissing)
+        ));
+    }
+
+    #[tokio::test]
+    async fn should_bind_the_new_product_to_the_snapshot_axis_config_version() {
+        let version_id = ProductTypeAxisConfigVersionId::new();
+        let mut repository = MockProductRepository::new();
+        let attribute_catalog = MockAttributeCatalog::new();
+
+        repository
+            .expect_insert()
+            .times(1)
+            .returning(move |product| {
+                assert_eq!(
+                    product.axis_config_version_id(),
+                    version_id,
+                    "the product must be built with the version the snapshot published"
+                );
+                Ok(())
+            });
+
+        let use_case = CreateProduct::new(
+            Arc::new(repository),
+            Arc::new(attribute_catalog),
+            Arc::new(active_product_type_catalog_with_version(
+                Vec::new(),
+                Some(version_id),
+            )),
+        );
+
+        let result = use_case.execute(command(Vec::new())).await;
+
+        assert!(result.is_ok());
+    }
+
+    #[tokio::test]
+    async fn should_return_not_published_when_type_has_no_current_axis_config_version() {
+        let repository = MockProductRepository::new();
+        let attribute_catalog = MockAttributeCatalog::new();
+
+        let use_case = CreateProduct::new(
+            Arc::new(repository),
+            Arc::new(attribute_catalog),
+            Arc::new(active_product_type_catalog_with_version(Vec::new(), None)),
+        );
+
+        let result = use_case.execute(command(Vec::new())).await;
+
+        assert!(
+            matches!(
+                result,
+                Err(CreateProductError::ProductTypeAxisConfigNotPublished)
+            ),
+            "an active type without a published version must not produce a product"
+        );
+    }
+
+    #[tokio::test]
+    async fn should_return_axis_config_changed_when_repository_rejects_a_stale_version() {
+        let mut repository = MockProductRepository::new();
+        let attribute_catalog = MockAttributeCatalog::new();
+
+        repository
+            .expect_insert()
+            .times(1)
+            .returning(|_| Err(ProductRepositoryError::ProductTypeAxisConfigChanged));
+
+        let use_case = CreateProduct::new(
+            Arc::new(repository),
+            Arc::new(attribute_catalog),
+            Arc::new(active_product_type_catalog(Vec::new())),
+        );
+
+        let result = use_case.execute(command(Vec::new())).await;
+
+        assert!(matches!(
+            result,
+            Err(CreateProductError::ProductTypeAxisConfigChanged)
         ));
     }
 

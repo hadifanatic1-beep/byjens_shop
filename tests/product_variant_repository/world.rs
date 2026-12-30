@@ -27,11 +27,13 @@ use byjens_shop::{
             },
         },
         product_type::{
-            application::ports::ProductTypeRepository,
+            application::ports::{AxisConfigRepository, ProductTypeRepository},
             domain::{
                 ProductType, ProductTypeCode, ProductTypeId, ProductTypeTitleEn, ProductTypeTitleFa,
             },
-            infrastructure::persistence::PostgresProductTypeRepository,
+            infrastructure::persistence::{
+                PostgresAxisConfigRepository, PostgresProductTypeRepository,
+            },
         },
     },
     shared::database::DbPool,
@@ -67,6 +69,23 @@ impl VariantWorld {
 
     pub fn variant_repository(&self) -> PostgresProductVariantRepository {
         PostgresProductVariantRepository::new(self.pool.clone())
+    }
+
+    /// Seals and publishes an empty axis configuration version for
+    /// the product type and returns its id.
+    pub async fn publish_axis_config_version(
+        &self,
+        product_type_id: ProductTypeId,
+    ) -> TestResult<byjens_shop::shared::kernel::ProductTypeAxisConfigVersionId> {
+        let axis_config_repository = PostgresAxisConfigRepository::new(self.pool.clone());
+        let draft = axis_config_repository
+            .create_draft(product_type_id, Utc::now())
+            .await?;
+        let sealed = axis_config_repository
+            .seal_and_publish(product_type_id, draft.id(), Utc::now())
+            .await?;
+
+        Ok(sealed.id())
     }
 
     /// Creates an active select attribute with three options
@@ -185,6 +204,7 @@ impl VariantWorld {
         axis_value: Option<(AttributeId, AttributeOptionId)>,
     ) -> TestResult<Product> {
         let unique_id = Uuid::new_v4().simple().to_string();
+        let axis_config_version_id = self.publish_axis_config_version(product_type_id).await?;
 
         let mut product = Product::create(
             ProductId::new(),
@@ -193,6 +213,7 @@ impl VariantWorld {
             format!("test-product-{unique_id}"),
             Some("Product created for variant tests".to_string()),
             product_type_id,
+            axis_config_version_id,
             Utc::now(),
         )?;
 
@@ -251,6 +272,12 @@ impl VariantWorld {
                 .execute(&mut connection)
                 .await?;
         }
+
+        crate::common::fixtures::purge_product_type_axis_history(
+            &mut connection,
+            &self.created_product_type_ids,
+        )
+        .await?;
 
         for product_type_id in &self.created_product_type_ids {
             sql_query("DELETE FROM product_types WHERE id = $1")

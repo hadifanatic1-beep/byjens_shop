@@ -13,7 +13,9 @@ use crate::{
             ProductTitleFa, ProductVariant, ProductVariantId,
         },
     },
-    shared::kernel::{AttributeId, AttributeOptionId, CategoryId, ProductTypeId},
+    shared::kernel::{
+        AttributeId, AttributeOptionId, CategoryId, ProductTypeAxisConfigVersionId, ProductTypeId,
+    },
 };
 
 /// Display details of the attribute option selected by a stored
@@ -101,6 +103,10 @@ pub struct ProductDetails {
     pub description: Option<String>,
     pub category_ids: Vec<CategoryId>,
     pub product_type_id: ProductTypeId,
+    /// The exact sealed axis configuration version of the product type
+    /// this product is bound to (fixed at creation, never follows later
+    /// publications).
+    pub axis_config_version_id: ProductTypeAxisConfigVersionId,
     pub price_minor: i64,
     pub currency: String,
     pub stock_quantity: i64,
@@ -184,6 +190,7 @@ impl ProductDetails {
             description: product.description().map(str::to_owned),
             category_ids: product.category_ids().to_vec(),
             product_type_id: product.product_type_id(),
+            axis_config_version_id: product.axis_config_version_id(),
             price_minor: product.price_minor(),
             currency: product.currency().to_owned(),
             stock_quantity: product.stock_quantity(),

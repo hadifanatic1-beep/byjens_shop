@@ -526,6 +526,14 @@ async fn product_creation_rejects_values_for_draft_attributes() {
         .await
         .expect("type activation persists");
 
+    // Phase C: products bind to the type's published (sealed) axis
+    // configuration version, so the type must publish one before a
+    // product can be created.
+    let axis_config_version_id = product_type_fixtures
+        .publish_axis_config_version(product_type_id)
+        .await
+        .expect("axis config version publishes");
+
     let unique_id = Uuid::new_v4().simple().to_string();
     let payload = json!({
         "title_fa": "محصول آزمایشی",
@@ -562,6 +570,12 @@ async fn product_creation_rejects_values_for_draft_attributes() {
         .as_str()
         .expect("created product id present")
         .to_owned();
+    // Phase C: the response exposes the exact published version the
+    // product was bound to; clients never supply it themselves.
+    assert_eq!(
+        body["body"]["axis_config_version_id"],
+        axis_config_version_id.value().to_string()
+    );
 
     delete_rows(
         &pool,
@@ -620,6 +634,11 @@ async fn variant_responses_include_nested_attribute_and_option_details() {
         .await
         .expect("type activation persists");
 
+    let axis_config_version_id = product_type_fixtures
+        .publish_axis_config_version(product_type_id)
+        .await
+        .expect("axis config version publishes");
+
     let unique_id = Uuid::new_v4().simple().to_string();
     let product = Product::create(
         ProductId::new(),
@@ -628,6 +647,7 @@ async fn variant_responses_include_nested_attribute_and_option_details() {
         format!("test-product-{unique_id}"),
         None,
         product_type_id,
+        axis_config_version_id,
         Utc::now(),
     )
     .expect("product creates");

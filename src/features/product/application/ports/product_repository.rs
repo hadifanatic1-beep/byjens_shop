@@ -31,6 +31,18 @@ pub enum ProductRepositoryError {
     #[error("Product type is not active")]
     ProductTypeNotActive,
 
+    /// Raised by `insert` when the product type has no published
+    /// (sealed) axis configuration version to bind the product to.
+    #[error("Product type has no published axis configuration version")]
+    ProductTypeAxisConfigNotPublished,
+
+    /// Raised by `insert` when the axis configuration version the
+    /// product was built with is no longer the product type's current
+    /// published version (another version was sealed in between), or
+    /// the version is not a sealed version of the product's own type.
+    #[error("Product type axis configuration changed during product creation")]
+    ProductTypeAxisConfigChanged,
+
     /// Raised by `insert` when the locked product type requires a
     /// product-level attribute the new product does not carry.
     #[error("Required attributes are missing for this product type")]

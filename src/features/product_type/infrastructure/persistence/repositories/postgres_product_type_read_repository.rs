@@ -343,7 +343,13 @@ impl ProductTypeReadRepository for PostgresProductTypeReadRepository {
 
                 let attributes = Self::load_attribute_links(conn, id).await?;
 
-                Ok(Some(ProductTypeSnapshot { status, attributes }))
+                Ok(Some(ProductTypeSnapshot {
+                    status,
+                    attributes,
+                    current_axis_config_version_id: row
+                        .current_axis_config_version_id
+                        .map(AxisConfigVersionId::from_uuid),
+                }))
             })
             .await;
 
