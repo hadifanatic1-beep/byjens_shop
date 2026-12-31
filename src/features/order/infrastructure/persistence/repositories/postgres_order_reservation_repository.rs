@@ -53,10 +53,6 @@ struct OrderReservationOrderRow {
 struct OrderReservationItemSeed {
     #[diesel(sql_type = sql_types::Uuid)]
     id: Uuid,
-    #[diesel(sql_type = sql_types::Uuid)]
-    product_id: Uuid,
-    #[diesel(sql_type = sql_types::Nullable<sql_types::Uuid>)]
-    variant_id: Option<Uuid>,
     #[diesel(sql_type = sql_types::BigInt)]
     quantity: i64,
 }
@@ -201,8 +197,9 @@ impl PostgresOrderReservationRepository {
                 )
                 .bind::<sql_types::Uuid, _>(order_id)
                 .bind::<sql_types::Uuid, _>(claim_token)
-                .get_result::<OrderReservationIdRow>(conn)
-                .await?;
+                 .get_result::<OrderReservationIdRow>(conn)
+                .await?
+                .id;
 
                 let affected = match (order_item_id, extra_text) {
                     (Some(item_id), Some(text)) => {
@@ -296,7 +293,7 @@ impl OrderReservationRepository for PostgresOrderReservationRepository {
         })?;
 
         let items = sql_query(
-            "SELECT id, product_id, variant_id, quantity
+            "SELECT id, quantity
              FROM order_items
              WHERE order_id = $1
              ORDER BY id",
@@ -323,8 +320,9 @@ impl OrderReservationRepository for PostgresOrderReservationRepository {
             // two first-time checkout workers.
             sql_query("SELECT id FROM orders WHERE id = $1 FOR UPDATE")
                 .bind::<sql_types::Uuid, _>(order_id)
-                .get_result::<OrderReservationIdRow>(conn)
-                .await?;
+                 .get_result::<OrderReservationIdRow>(conn)
+                .await?
+                .id;
 
             sql_query(
                 "INSERT INTO order_reservation_attempts (
@@ -459,8 +457,9 @@ impl OrderReservationRepository for PostgresOrderReservationRepository {
                 )
                 .bind::<sql_types::Uuid, _>(order_id)
                 .bind::<sql_types::Uuid, _>(claim_token)
-                .get_result::<OrderReservationIdRow>(conn)
-                .await?;
+                 .get_result::<OrderReservationIdRow>(conn)
+                .await?
+                .id;
 
                 let affected = sql_query(
                     "UPDATE order_item_reservations AS line
