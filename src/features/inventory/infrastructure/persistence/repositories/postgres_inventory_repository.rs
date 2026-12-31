@@ -202,6 +202,12 @@ impl InventoryRepository for PostgresInventoryRepository {
         &self,
         event: SellableItemLifecycleEvent,
     ) -> Result<(), InventoryRepositoryError> {
+        if event.schema_version != 1 {
+            return Err(InventoryRepositoryError::InvalidStoredData(
+                "Unsupported sellable-item lifecycle schema version".to_owned(),
+            ));
+        }
+
         let status = match (event.revision, event.transition) {
             (1, SellableItemTransition::Registered) => "active",
             (2, SellableItemTransition::Retired) => "retired",
