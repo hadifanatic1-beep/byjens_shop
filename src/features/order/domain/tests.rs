@@ -174,7 +174,7 @@ fn cancellation_is_rejected_after_any_fulfillment() {
 
     assert_eq!(
         order.cancel(now() + Duration::seconds(2)),
-        Err(OrderDomainError::InvalidStatusTransition)
+        Err(OrderDomainError::OrderCannotBeCancelledAfterFulfillment)
     );
     assert_eq!(order.status(), OrderStatus::PartiallyFulfilled);
 }
