@@ -149,3 +149,151 @@ fn order_snapshots_are_persisted_and_order_items_cascade_with_the_order() {
         "order item rows are owned by and cascade with their order"
     );
 }
+
+
+#[derive(QueryableByName)]
+struct ClaimedAttemptRow {
+    #[diesel(sql_type = sql_types::Uuid)]
+    order_id: Uuid,
+    #[diesel(sql_type = sql_types::Uuid)]
+    claim_token: Uuid,
+    #[diesel(sql_type = sql_types::Timestamptz)]
+    claimed_until: chrono::DateTime<chrono::Utc>,
+    #[diesel(sql_type = sql_types::Text)]
+    status: String,
+    #[diesel(sql_type = sql_types::Integer)]
+    attempt_count: i32,
+}
+
+const CLAIM_NEXT_RESERVATION_ATTEMPT: &str = r#"
+    WITH candidate AS (
+        SELECT order_id
+        FROM order_reservation_attempts
+        WHERE status IN ('pending', 'reserving', 'compensating')
+          AND (claimed_until IS NULL OR claimed_until <= NOW())
+        ORDER BY created_at, order_id
+        FOR UPDATE SKIP LOCKED
+        LIMIT 1
+    )
+    UPDATE order_reservation_attempts AS attempt
+    SET claim_token = $1,
+        claimed_until = NOW() + make_interval(secs => $2),
+        attempt_count = attempt.attempt_count + 1,
+        status = CASE
+            WHEN attempt.status = 'pending' THEN 'reserving'
+            ELSE attempt.status
+        END,
+        updated_at = NOW()
+    FROM candidate
+    WHERE attempt.order_id = candidate.order_id
+    RETURNING
+        attempt.order_id,
+        attempt.claim_token,
+        attempt.claimed_until,
+        attempt.status,
+        attempt.attempt_count
+"#;
+
+fn insert_order_with_reservation_attempt(conn: &mut PgConnection, order_id: Uuid) {
+    sql_query(
+        "INSERT INTO orders (
+            id, number, buyer_user_id, status,
+            buyer_first_name, buyer_last_name, buyer_phone, buyer_email,
+            recipient_name, recipient_phone, shipping_country, shipping_region,
+            shipping_city, shipping_postal_code, shipping_address_line_1,
+            shipping_address_line_2, shipping_latitude_e7, shipping_longitude_e7,
+            currency, subtotal_minor, total_minor, total_quantity,
+            reservation_expires_at, created_at, updated_at
+        ) VALUES (
+            $1, 'ORD-CLAIM-0001', $2, 'pending_payment',
+            'Ada', 'Lovelace', '+12025550100', NULL,
+            'Ada Lovelace', '+12025550100', 'US', NULL,
+            'Ashburn', NULL, '123 Main Street',
+            NULL, NULL, NULL,
+            'USD', 1000, 1000, 1, NOW() + INTERVAL '15 minutes', NOW(), NOW()
+        )",
+    )
+    .bind::<sql_types::Uuid, _>(order_id)
+    .bind::<sql_types::Uuid, _>(Uuid::new_v4())
+    .execute(conn)
+    .expect("order insert succeeds");
+
+    sql_query(
+        "INSERT INTO order_reservation_attempts (
+            order_id, warehouse_code, reservation_expires_at
+        ) VALUES ($1, 'MAIN', NOW() + INTERVAL '15 minutes')",
+    )
+    .bind::<sql_types::Uuid, _>(order_id)
+    .execute(conn)
+    .expect("reservation attempt insert succeeds");
+}
+
+#[test]
+fn reservation_attempt_claim_is_exclusive_and_recoverable_after_lease_expiry() {
+    let db = ScratchDatabase::create();
+    let order_id = Uuid::new_v4();
+    let first_token = Uuid::new_v4();
+    let second_token = Uuid::new_v4();
+
+    let mut first_conn = db.connect();
+    insert_order_with_reservation_attempt(&mut first_conn, order_id);
+
+    // Keep the first claim transaction open: a second worker must skip the
+    // locked row rather than wait for it or claim the same attempt.
+    first_conn.batch_execute("BEGIN").expect("transaction begins");
+    let first_claim = sql_query(CLAIM_NEXT_RESERVATION_ATTEMPT)
+        .bind::<sql_types::Uuid, _>(first_token)
+        .bind::<sql_types::BigInt, _>(60_i64)
+        .get_result::<ClaimedAttemptRow>(&mut first_conn)
+        .expect("first worker claims the attempt");
+
+    assert_eq!(first_claim.order_id, order_id);
+    assert_eq!(first_claim.claim_token, first_token);
+    assert_eq!(first_claim.status, "reserving");
+    assert_eq!(first_claim.attempt_count, 1);
+
+    let mut second_conn = db.connect();
+    let competing_claim = sql_query(CLAIM_NEXT_RESERVATION_ATTEMPT)
+        .bind::<sql_types::Uuid, _>(second_token)
+        .bind::<sql_types::BigInt, _>(60_i64)
+        .get_result::<ClaimedAttemptRow>(&mut second_conn)
+        .optional()
+        .expect("competing claim query succeeds");
+    assert!(
+        competing_claim.is_none(),
+        "a concurrent worker must not claim a row locked by another worker"
+    );
+
+    first_conn.batch_execute("ROLLBACK").expect("first transaction rolls back");
+
+    let recovered_claim = sql_query(CLAIM_NEXT_RESERVATION_ATTEMPT)
+        .bind::<sql_types::Uuid, _>(second_token)
+        .bind::<sql_types::BigInt, _>(60_i64)
+        .get_result::<ClaimedAttemptRow>(&mut second_conn)
+        .expect("second worker claims after rollback");
+
+    assert_eq!(recovered_claim.claim_token, second_token);
+    assert_eq!(recovered_claim.attempt_count, 1);
+
+    // Simulate a worker crash: expire its lease, then ensure a new worker can
+    // reclaim the same durable attempt with a new fencing token.
+    sql_query(
+        "UPDATE order_reservation_attempts
+         SET claimed_until = NOW() - INTERVAL '1 second'
+         WHERE order_id = $1",
+    )
+    .bind::<sql_types::Uuid, _>(order_id)
+    .execute(&mut second_conn)
+    .expect("lease expires");
+
+    let recovery_token = Uuid::new_v4();
+    let reclaimed = sql_query(CLAIM_NEXT_RESERVATION_ATTEMPT)
+        .bind::<sql_types::Uuid, _>(recovery_token)
+        .bind::<sql_types::BigInt, _>(60_i64)
+        .get_result::<ClaimedAttemptRow>(&mut second_conn)
+        .expect("expired lease is reclaimed");
+
+    assert_eq!(reclaimed.claim_token, recovery_token);
+    assert_eq!(reclaimed.attempt_count, 2);
+    assert_eq!(reclaimed.status, "reserving");
+}
