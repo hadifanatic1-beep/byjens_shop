@@ -312,3 +312,54 @@ async fn duplicate_event_id_is_applied_only_once() {
     assert_eq!(inventory_item_status(&pool, reference).await, "active");
     cleanup(&pool, reference, None).await;
 }
+
+#[tokio::test]
+async fn reconciliation_repairs_missing_or_behind_inventory_lifecycle_state() {
+    let pool = common::database::setup()
+        .await
+        .expect("connect to guarded test database");
+    let repository = PostgresInventoryRepository::new(pool.clone());
+    let reference = reference();
+    let now = Utc::now();
+
+    repository
+        .apply_lifecycle_event(SellableItemLifecycleEvent {
+            event_id: Uuid::new_v4(),
+            reference,
+            revision: 1,
+            transition: SellableItemTransition::Registered,
+            schema_version: 1,
+            occurred_at: now,
+        })
+        .await
+        .expect("initial registration");
+
+    repository
+        .reconcile_lifecycle_event(SellableItemLifecycleEvent {
+            event_id: Uuid::new_v4(),
+            reference,
+            revision: 2,
+            transition: SellableItemTransition::Retired,
+            schema_version: 1,
+            occurred_at: now,
+        })
+        .await
+        .expect("reconciliation applies newer durable snapshot");
+
+    repository
+        .reconcile_lifecycle_event(SellableItemLifecycleEvent {
+            event_id: Uuid::new_v4(),
+            reference,
+            revision: 1,
+            transition: SellableItemTransition::Registered,
+            schema_version: 1,
+            occurred_at: now,
+        })
+        .await
+        .expect("stale reconciliation is harmless");
+
+    assert_eq!(inventory_item_count(&pool, reference).await, 1);
+    assert_eq!(inventory_item_status(&pool, reference).await, "retired");
+    cleanup(&pool, reference, None).await;
+}
+
