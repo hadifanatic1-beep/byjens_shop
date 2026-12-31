@@ -2,8 +2,9 @@ use super::error::OrderDomainError;
 
 const FIELD_MAX: usize = 160;
 const ADDRESS_LINE_MAX: usize = 240;
+const COORDINATE_SCALE: f64 = 10_000_000.0;
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ShippingAddressSnapshot {
     recipient: String,
     phone: String,
@@ -13,8 +14,10 @@ pub struct ShippingAddressSnapshot {
     postal_code: Option<String>,
     address_line_1: String,
     address_line_2: Option<String>,
-    latitude: Option<f64>,
-    longitude: Option<f64>,
+    // Coordinates are stored as signed degrees × 10^7 to keep the domain
+    // value object exactly comparable and avoid floating-point equality.
+    latitude_e7: Option<i32>,
+    longitude_e7: Option<i32>,
 }
 
 impl ShippingAddressSnapshot {
@@ -57,17 +60,20 @@ impl ShippingAddressSnapshot {
             return Err(OrderDomainError::InvalidShippingAddress);
         }
 
-        match (latitude, longitude) {
+        let (latitude_e7, longitude_e7) = match (latitude, longitude) {
             (Some(lat), Some(lon))
                 if lat.is_finite() && (-90.0..=90.0).contains(&lat)
-                    && lon.is_finite() && (-180.0..=180.0).contains(&lon) => {}
-            (None, None) => {}
+                    && lon.is_finite() && (-180.0..=180.0).contains(&lon) =>
+            {
+                ((lat * COORDINATE_SCALE).round() as i32, (lon * COORDINATE_SCALE).round() as i32).into()
+            }
+            (None, None) => (None, None),
             _ => return Err(OrderDomainError::InvalidCoordinates),
-        }
+        };
 
         Ok(Self {
             recipient, phone, country, region, city, postal_code,
-            address_line_1, address_line_2, latitude, longitude,
+            address_line_1, address_line_2, latitude_e7, longitude_e7,
         })
     }
 
@@ -79,6 +85,6 @@ impl ShippingAddressSnapshot {
     pub fn postal_code(&self) -> Option<&str> { self.postal_code.as_deref() }
     pub fn address_line_1(&self) -> &str { &self.address_line_1 }
     pub fn address_line_2(&self) -> Option<&str> { self.address_line_2.as_deref() }
-    pub fn latitude(&self) -> Option<f64> { self.latitude }
-    pub fn longitude(&self) -> Option<f64> { self.longitude }
+    pub fn latitude(&self) -> Option<f64> { self.latitude_e7.map(|value| f64::from(value) / COORDINATE_SCALE) }
+    pub fn longitude(&self) -> Option<f64> { self.longitude_e7.map(|value| f64::from(value) / COORDINATE_SCALE) }
 }
