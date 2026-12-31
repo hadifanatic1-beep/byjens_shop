@@ -28,9 +28,12 @@ use crate::{
             state::CategoryState,
         },
         inventory::{
-            application::ports::{
-                InventoryRepository, StockMovementReadRepository, StockReservationReadRepository,
-                StockReservationRepository,
+            application::{
+                ExpireDueStockReservations, ExpireDueStockReservationsRequest,
+                ports::{
+                    InventoryRepository, StockMovementReadRepository,
+                    StockReservationReadRepository, StockReservationRepository,
+                },
             },
             infrastructure::{
                 PostgresInventoryRepository, PostgresStockMovementReadRepository,
@@ -121,6 +124,10 @@ pub async fn run() -> Result<()> {
     let (shutdown_tx, shutdown_rx) = watch::channel(false);
     let reservation_worker = tokio::spawn(run_order_reservation_worker(
         reservation_workflow,
+        shutdown_rx.clone(),
+    ));
+    let expiry_worker = tokio::spawn(run_stock_reservation_expiry_worker(
+        ExpireDueStockReservations::new(Arc::clone(&inventory_reservation_repository)),
         shutdown_rx,
     ));
     let shutdown_tx_for_signal = shutdown_tx.clone();
@@ -136,6 +143,9 @@ pub async fn run() -> Result<()> {
     reservation_worker
         .await
         .context("Order reservation worker task failed")?;
+    expiry_worker
+        .await
+        .context("Stock reservation expiry worker task failed")?;
 
     server_result.context("HTTP server terminated unexpectedly")?;
 
@@ -220,7 +230,6 @@ fn build_app(pool: DbPool, config: &Config) -> (Router, Arc<ProcessOrderReservat
         pool.clone(),
         Arc::clone(&inventory_repository),
         Arc::clone(&inventory_reservation_repository),
-        config.default_warehouse_code.clone(),
     ));
     let reservation_workflow = Arc::new(
         ProcessOrderReservations::new(
@@ -302,6 +311,43 @@ fn build_app(pool: DbPool, config: &Config) -> (Router, Arc<ProcessOrderReservat
     );
 
     (app_router(state), reservation_workflow)
+}
+
+async fn run_stock_reservation_expiry_worker(
+    expiry: ExpireDueStockReservations,
+    mut shutdown: watch::Receiver<bool>,
+) {
+    let mut interval = tokio::time::interval(Duration::from_secs(30));
+    interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+
+    loop {
+        tokio::select! {
+            _ = interval.tick() => {
+                match expiry.execute(ExpireDueStockReservationsRequest {
+                    now: chrono::Utc::now(),
+                    limit: 100,
+                }).await {
+                    Ok(result) if result.expired_count > 0 => {
+                        tracing::info!(
+                            expired_count = result.expired_count,
+                            "Expired due inventory stock reservations"
+                        );
+                    }
+                    Ok(_) => {}
+                    Err(error) => {
+                        tracing::error!(%error, "Inventory stock reservation expiry failed");
+                    }
+                }
+            }
+            changed = shutdown.changed() => {
+                if changed.is_err() || *shutdown.borrow() {
+                    break;
+                }
+            }
+        }
+    }
+
+    tracing::info!("Inventory stock reservation expiry worker stopped");
 }
 
 async fn run_order_reservation_worker(

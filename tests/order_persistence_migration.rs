@@ -178,8 +178,9 @@ const CLAIM_NEXT_RESERVATION_ATTEMPT: &str = r#"
         SELECT order_id
         FROM order_reservation_attempts
         WHERE status IN ('pending', 'reserving', 'compensating')
+          AND next_attempt_at <= NOW()
           AND (claimed_until IS NULL OR claimed_until <= NOW())
-        ORDER BY created_at, order_id
+        ORDER BY next_attempt_at, created_at, order_id
         FOR UPDATE SKIP LOCKED
         LIMIT 1
     )

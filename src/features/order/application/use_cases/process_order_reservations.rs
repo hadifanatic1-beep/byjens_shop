@@ -1,5 +1,6 @@
 use std::{sync::Arc, time::Duration};
 
+use chrono::Utc;
 use thiserror::Error;
 use uuid::Uuid;
 
@@ -100,6 +101,19 @@ impl ProcessOrderReservations {
             return self.compensate(claim).await;
         }
 
+        if claim.reservation_expires_at <= Utc::now() {
+            self.fail_pending_lines(
+                &mut claim,
+                "Order reservation deadline has passed",
+            )
+            .await?;
+            self.repository
+                .begin_compensation(claim.order_id, claim.claim_token)
+                .await?;
+            claim.status = OrderReservationAttemptStatus::Compensating;
+            return self.compensate(claim).await;
+        }
+
         for index in 0..claim.lines.len() {
             if claim.lines[index].status != OrderItemReservationStatus::Pending {
                 if claim.lines[index].status != OrderItemReservationStatus::Reserved {
@@ -124,6 +138,7 @@ impl ProcessOrderReservations {
             };
             let request = ReserveOrderLine {
                 order_id: claim.order_id,
+                warehouse_code: claim.warehouse_code.clone(),
                 product_id,
                 variant_id,
                 quantity,
@@ -217,6 +232,22 @@ impl ProcessOrderReservations {
                     };
 
                     self.renew(&mut claim).await?;
+                    if claim.reservation_expires_at <= Utc::now() {
+                        if claim.lines[index].status == OrderItemReservationStatus::Reserved {
+                            self.repository
+                                .mark_release_pending(
+                                    claim.order_id,
+                                    claim.claim_token,
+                                    order_item_id,
+                                )
+                                .await?;
+                        }
+                        self.repository
+                            .record_released(claim.order_id, claim.claim_token, order_item_id)
+                            .await?;
+                        claim.lines[index].status = OrderItemReservationStatus::Released;
+                        continue;
+                    }
                     if claim.lines[index].status == OrderItemReservationStatus::Reserved {
                         self.repository
                             .mark_release_pending(claim.order_id, claim.claim_token, order_item_id)
@@ -305,6 +336,8 @@ fn is_definitive_reservation_error(error: &OrderInventoryGatewayError) -> bool {
         OrderInventoryGatewayError::SellableItemNotFound
             | OrderInventoryGatewayError::WarehouseUnavailable
             | OrderInventoryGatewayError::InventoryItemUnavailable
+            | OrderInventoryGatewayError::InsufficientStock
+            | OrderInventoryGatewayError::ReservationExpired
     )
 }
 
@@ -378,7 +411,8 @@ mod tests {
             .returning(|_, _, _| Ok(()));
 
         let mut inventory = MockOrderInventoryGateway::new();
-        inventory.expect_reserve().once().returning(move |_| {
+        inventory.expect_reserve().once().returning(move |request| {
+            assert_eq!(request.warehouse_code, "MAIN");
             Ok(ReservedOrderLine {
                 inventory_item_id,
                 reservation_id,

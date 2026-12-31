@@ -10,7 +10,11 @@ use crate::{
         inventory::{
             application::{
                 ReleaseStock, ReleaseStockRequest, ReserveStock, ReserveStockRequest,
-                ports::{InventoryRepository, StockReservationRepository},
+                StockReservationCommandError,
+                ports::{
+                    InventoryRepository, StockReservationRepository,
+                    StockReservationRepositoryError,
+                },
             },
             domain::{
                 InventoryItemStatus, ReservationReferenceType, StockReservationId, WarehouseCode,
@@ -32,7 +36,6 @@ pub struct InventoryOrderGateway {
     pool: DbPool,
     inventory_repository: Arc<dyn InventoryRepository>,
     reservation_repository: Arc<dyn StockReservationRepository>,
-    warehouse_code: WarehouseCode,
 }
 
 impl InventoryOrderGateway {
@@ -40,13 +43,11 @@ impl InventoryOrderGateway {
         pool: DbPool,
         inventory_repository: Arc<dyn InventoryRepository>,
         reservation_repository: Arc<dyn StockReservationRepository>,
-        warehouse_code: WarehouseCode,
     ) -> Self {
         Self {
             pool,
             inventory_repository,
             reservation_repository,
-            warehouse_code,
         }
     }
 
@@ -96,13 +97,19 @@ impl OrderInventoryGateway for InventoryOrderGateway {
             ));
         }
 
+        if request.expires_at <= chrono::Utc::now() {
+            return Err(OrderInventoryGatewayError::ReservationExpired);
+        }
+
+        let warehouse_code = WarehouseCode::new(request.warehouse_code.clone())
+            .map_err(|error| OrderInventoryGatewayError::OperationFailed(error.to_string()))?;
         let sellable_reference = self
             .resolve_sellable_item(request.product_id, request.variant_id)
             .await?;
 
         let warehouse = self
             .inventory_repository
-            .find_warehouse_by_code(self.warehouse_code.as_str())
+            .find_warehouse_by_code(warehouse_code.as_str())
             .await
             .map_err(|error| OrderInventoryGatewayError::OperationFailed(error.to_string()))?
             .filter(|warehouse| warehouse.status() == WarehouseStatus::Active)
@@ -119,6 +126,7 @@ impl OrderInventoryGateway for InventoryOrderGateway {
         let reference_type = ReservationReferenceType::new("sales_order")
             .map_err(|error| OrderInventoryGatewayError::OperationFailed(error.to_string()))?;
         let reserve = ReserveStock::new(Arc::clone(&self.reservation_repository));
+        let expires_at = request.expires_at;
         let result = reserve
             .execute(ReserveStockRequest {
                 inventory_item_id: inventory_item.id(),
@@ -127,10 +135,28 @@ impl OrderInventoryGateway for InventoryOrderGateway {
                 reference_id: request.order_id,
                 quantity: request.quantity,
                 idempotency_key: request.idempotency_key,
-                expires_at: Some(request.expires_at),
+                expires_at: Some(expires_at),
             })
             .await
-            .map_err(|error| OrderInventoryGatewayError::OperationFailed(error.to_string()))?;
+            .map_err(|error| match error {
+                StockReservationCommandError::Repository(
+                    StockReservationRepositoryError::InsufficientAvailableStock,
+                ) => OrderInventoryGatewayError::InsufficientStock,
+                StockReservationCommandError::Repository(
+                    StockReservationRepositoryError::InventoryItemNotFound
+                    | StockReservationRepositoryError::InventoryItemRetired,
+                ) => OrderInventoryGatewayError::InventoryItemUnavailable,
+                StockReservationCommandError::Repository(
+                    StockReservationRepositoryError::WarehouseNotFound
+                    | StockReservationRepositoryError::WarehouseInactive,
+                ) => OrderInventoryGatewayError::WarehouseUnavailable,
+                StockReservationCommandError::Repository(
+                    StockReservationRepositoryError::InvalidReservation(_),
+                ) if expires_at <= chrono::Utc::now() => {
+                    OrderInventoryGatewayError::ReservationExpired
+                }
+                other => OrderInventoryGatewayError::OperationFailed(other.to_string()),
+            })?;
 
         Ok(ReservedOrderLine {
             inventory_item_id: inventory_item.id().value(),

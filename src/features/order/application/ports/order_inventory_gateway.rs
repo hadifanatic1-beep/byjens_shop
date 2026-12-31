@@ -6,6 +6,7 @@ use uuid::Uuid;
 #[derive(Debug, Clone)]
 pub struct ReserveOrderLine {
     pub order_id: Uuid,
+    pub warehouse_code: String,
     pub product_id: Uuid,
     pub variant_id: Option<Uuid>,
     pub quantity: i64,
@@ -34,6 +35,10 @@ pub enum OrderInventoryGatewayError {
     WarehouseUnavailable,
     #[error("Inventory item is unavailable")]
     InventoryItemUnavailable,
+    #[error("The warehouse does not have enough available stock")]
+    InsufficientStock,
+    #[error("The order reservation deadline has passed")]
+    ReservationExpired,
     #[error("Inventory reservation operation failed: {0}")]
     OperationFailed(String),
 }
