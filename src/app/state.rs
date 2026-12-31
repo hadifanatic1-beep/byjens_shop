@@ -43,7 +43,7 @@ pub struct AppState {
     pub product_type_reader: ProductTypeReaderState,
     pub inventory_reader: InventoryReaderState,
     pub inventory_writer: InventoryWriterState,
-    pub order: OrderState,
+    pub order: Option<OrderState>,
     pub admin_api_key: Option<String>,
     pub db_pool: Option<DbPool>,
     pub request_timeout_secs: u64,
