@@ -115,14 +115,14 @@ async fn mark_failed(
     attempts: i32,
     error: &str,
 ) -> Result<(), diesel::result::Error> {
-    let safe_error = if error.len() > 500 { &error[..500] } else { error };
+    let safe_error: String = error.chars().take(500).collect();
     sql_query(
         r#"
         UPDATE product_sellable_item_outbox
         SET dead_lettered_at = CASE WHEN $3 >= 12 THEN NOW() ELSE NULL END,
             available_at = CASE
                 WHEN $3 >= 12 THEN available_at
-                ELSE NOW() + make_interval(secs => LEAST(300, power(2, LEAST($3, 8))::integer))
+                ELSE NOW() + make_interval(secs => LEAST(300, power(2, LEAST($3, 8))::integer) + floor(random() * 3)::integer))
             END,
             claimed_until = NULL,
             claim_token = NULL,
@@ -133,7 +133,7 @@ async fn mark_failed(
     .bind::<SqlUuid, _>(id)
     .bind::<SqlUuid, _>(claim_token)
     .bind::<Integer, _>(attempts)
-    .bind::<Text, _>(safe_error)
+    .bind::<Text, _>(&safe_error)
     .execute(conn)
     .await?;
     Ok(())
