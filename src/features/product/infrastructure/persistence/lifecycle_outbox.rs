@@ -3,7 +3,10 @@ use diesel::prelude::*;
 use diesel_async::{AsyncPgConnection, RunQueryDsl};
 use uuid::Uuid;
 
-use crate::schema::product_sellable_item_outbox;
+use crate::{
+    integrations::sellable_item::{SellableItemLifecycleEvent, SellableItemReference, SellableItemTransition},
+    schema::product_sellable_item_outbox,
+};
 
 /// Inserts one immutable lifecycle fact on the caller's Product transaction.
 /// The outbox intentionally has no FK to the sellable identity: retirement
@@ -16,19 +19,22 @@ pub(super) async fn enqueue_sellable_item_lifecycle(
     occurred_at: DateTime<Utc>,
 ) -> Result<(), diesel::result::Error> {
     let event_id = Uuid::new_v4();
-    let event_type = match transition {
-        "registered" => "sellable_item.registered",
-        "retired" => "sellable_item.retired",
+    let (event_type, transition) = match (revision, transition) {
+        (1, "registered") => ("sellable_item.registered", SellableItemTransition::Registered),
+        (2, "retired") => ("sellable_item.retired", SellableItemTransition::Retired),
         _ => return Err(diesel::result::Error::RollbackTransaction),
     };
-    let payload = serde_json::json!({
-        "event_id": event_id,
-        "reference": reference,
-        "revision": revision,
-        "transition": transition,
-        "schema_version": 1,
-        "occurred_at": occurred_at,
-    });
+    let event = SellableItemLifecycleEvent {
+        event_id,
+        reference: SellableItemReference::from_uuid(reference),
+        revision: u8::try_from(revision)
+            .map_err(|_| diesel::result::Error::RollbackTransaction)?,
+        transition,
+        schema_version: 1,
+        occurred_at,
+    };
+    let payload = serde_json::to_value(event)
+        .map_err(|error| diesel::result::Error::SerializationError(Box::new(error)))?;
 
     diesel::insert_into(product_sellable_item_outbox::table)
         .values((
