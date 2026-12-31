@@ -76,6 +76,40 @@ async fn stock_level_count(pool: &DbPool, inventory_item_id: Uuid) -> i64 {
 async fn cleanup(pool: &DbPool, reference: SellableItemReference, warehouse_id: Option<Uuid>) {
     let mut connection = pool.get().await.expect("test database connection");
 
+    // Test-only fixture cleanup: production history is append-only and is never
+    // deleted. Disable the row trigger transactionally so the test can remove
+    // the complete fixture, then restore it before leaving the transaction.
+    connection
+        .transaction::<(), diesel::result::Error, _>(async |connection| {
+            sql_query(
+                "ALTER TABLE inventory_stock_movements
+                 DISABLE TRIGGER trg_inventory_stock_movements_immutable",
+            )
+            .execute(connection)
+            .await?;
+
+            sql_query(
+                "DELETE FROM inventory_stock_movements
+                 WHERE inventory_item_id IN (
+                     SELECT id FROM inventory_items WHERE sellable_item_id = $1
+                 )",
+            )
+            .bind::<sql_types::Uuid, _>(reference.value())
+            .execute(connection)
+            .await?;
+
+            sql_query(
+                "ALTER TABLE inventory_stock_movements
+                 ENABLE TRIGGER trg_inventory_stock_movements_immutable",
+            )
+            .execute(connection)
+            .await?;
+
+            Ok(())
+        })
+        .await
+        .expect("test-only movement history cleanup");
+
     sql_query(
         "DELETE FROM inventory_stock_levels          WHERE inventory_item_id IN (              SELECT id FROM inventory_items WHERE sellable_item_id = $1          )",
     )
