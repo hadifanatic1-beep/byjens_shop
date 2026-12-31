@@ -36,24 +36,49 @@ pub enum CreateDeliveryAddressError {
     Unexpected(#[source] DeliveryAddressRepositoryError),
 }
 
-pub struct CreateDeliveryAddress { repository: Arc<dyn DeliveryAddressRepository> }
+pub struct CreateDeliveryAddress {
+    repository: Arc<dyn DeliveryAddressRepository>,
+}
 
 impl CreateDeliveryAddress {
-    pub fn new(repository: Arc<dyn DeliveryAddressRepository>) -> Self { Self { repository } }
+    pub fn new(repository: Arc<dyn DeliveryAddressRepository>) -> Self {
+        Self { repository }
+    }
 
-    pub async fn execute(&self, command: CreateDeliveryAddressCommand) -> Result<DeliveryAddress, CreateDeliveryAddressError> {
+    pub async fn execute(
+        &self,
+        command: CreateDeliveryAddressCommand,
+    ) -> Result<DeliveryAddress, CreateDeliveryAddressError> {
         let address = DeliveryAddress::new(
-            command.owner_user_id, command.label, command.recipient_name,
-            command.recipient_phone, command.country_code, command.region,
-            command.city, command.postal_code, command.address_line_1,
-            command.address_line_2, command.latitude, command.longitude,
-            command.is_default, command.now,
+            command.owner_user_id,
+            command.label,
+            command.recipient_name,
+            command.recipient_phone,
+            command.country_code,
+            command.region,
+            command.city,
+            command.postal_code,
+            command.address_line_1,
+            command.address_line_2,
+            command.latitude,
+            command.longitude,
+            command.is_default,
+            command.now,
         )?;
-        self.repository.insert(address.clone()).await.map_err(|error| match error {
-            DeliveryAddressRepositoryError::Domain(error) => CreateDeliveryAddressError::Domain(error),
-            DeliveryAddressRepositoryError::DuplicateDefault => CreateDeliveryAddressError::DuplicateDefault,
-            other => CreateDeliveryAddressError::Unexpected(other),
-        })?;
+
+        self.repository
+            .insert(address.clone())
+            .await
+            .map_err(|error| match error {
+                DeliveryAddressRepositoryError::Domain(error) => {
+                    CreateDeliveryAddressError::Domain(error)
+                }
+                DeliveryAddressRepositoryError::DuplicateDefault => {
+                    CreateDeliveryAddressError::DuplicateDefault
+                }
+                other => CreateDeliveryAddressError::Unexpected(other),
+            })?;
+
         Ok(address)
     }
 }
@@ -62,12 +87,23 @@ impl CreateDeliveryAddress {
 #[error("Unexpected error while listing delivery addresses")]
 pub struct ListDeliveryAddressesError(#[source] pub DeliveryAddressRepositoryError);
 
-pub struct ListDeliveryAddresses { repository: Arc<dyn DeliveryAddressRepository> }
+pub struct ListDeliveryAddresses {
+    repository: Arc<dyn DeliveryAddressRepository>,
+}
 
 impl ListDeliveryAddresses {
-    pub fn new(repository: Arc<dyn DeliveryAddressRepository>) -> Self { Self { repository } }
-    pub async fn execute(&self, owner_user_id: Uuid) -> Result<Vec<DeliveryAddress>, ListDeliveryAddressesError> {
-        self.repository.list_by_owner(owner_user_id).await.map_err(ListDeliveryAddressesError)
+    pub fn new(repository: Arc<dyn DeliveryAddressRepository>) -> Self {
+        Self { repository }
+    }
+
+    pub async fn execute(
+        &self,
+        owner_user_id: Uuid,
+    ) -> Result<Vec<DeliveryAddress>, ListDeliveryAddressesError> {
+        self.repository
+            .list_by_owner(owner_user_id)
+            .await
+            .map_err(ListDeliveryAddressesError)
     }
 }
 
@@ -75,12 +111,24 @@ impl ListDeliveryAddresses {
 #[error("Unexpected error while loading delivery address")]
 pub struct GetDeliveryAddressError(#[source] pub DeliveryAddressRepositoryError);
 
-pub struct GetDeliveryAddress { repository: Arc<dyn DeliveryAddressRepository> }
+pub struct GetDeliveryAddress {
+    repository: Arc<dyn DeliveryAddressRepository>,
+}
 
 impl GetDeliveryAddress {
-    pub fn new(repository: Arc<dyn DeliveryAddressRepository>) -> Self { Self { repository } }
-    pub async fn execute(&self, owner_user_id: Uuid, address_id: Uuid) -> Result<Option<DeliveryAddress>, GetDeliveryAddressError> {
-        self.repository.find_by_id(owner_user_id, address_id).await.map_err(GetDeliveryAddressError)
+    pub fn new(repository: Arc<dyn DeliveryAddressRepository>) -> Self {
+        Self { repository }
+    }
+
+    pub async fn execute(
+        &self,
+        owner_user_id: Uuid,
+        address_id: Uuid,
+    ) -> Result<Option<DeliveryAddress>, GetDeliveryAddressError> {
+        self.repository
+            .find_by_id(owner_user_id, address_id)
+            .await
+            .map_err(GetDeliveryAddressError)
     }
 }
 
@@ -114,26 +162,56 @@ pub enum UpdateDeliveryAddressError {
     Unexpected(#[source] DeliveryAddressRepositoryError),
 }
 
-pub struct UpdateDeliveryAddress { repository: Arc<dyn DeliveryAddressRepository> }
+pub struct UpdateDeliveryAddress {
+    repository: Arc<dyn DeliveryAddressRepository>,
+}
 
 impl UpdateDeliveryAddress {
-    pub fn new(repository: Arc<dyn DeliveryAddressRepository>) -> Self { Self { repository } }
-    pub async fn execute(&self, command: UpdateDeliveryAddressCommand) -> Result<DeliveryAddress, UpdateDeliveryAddressError> {
-        let existing = self.repository.find_by_id(command.owner_user_id, command.address_id).await
+    pub fn new(repository: Arc<dyn DeliveryAddressRepository>) -> Self {
+        Self { repository }
+    }
+
+    pub async fn execute(
+        &self,
+        command: UpdateDeliveryAddressCommand,
+    ) -> Result<DeliveryAddress, UpdateDeliveryAddressError> {
+        let existing = self
+            .repository
+            .find_by_id(command.owner_user_id, command.address_id)
+            .await
             .map_err(UpdateDeliveryAddressError::Unexpected)?
             .ok_or(UpdateDeliveryAddressError::NotFound)?;
+
         let updated = existing.with_updated_details(
-            command.label, command.recipient_name, command.recipient_phone,
-            command.country_code, command.region, command.city, command.postal_code,
-            command.address_line_1, command.address_line_2, command.latitude,
-            command.longitude, command.now,
+            command.label,
+            command.recipient_name,
+            command.recipient_phone,
+            command.country_code,
+            command.region,
+            command.city,
+            command.postal_code,
+            command.address_line_1,
+            command.address_line_2,
+            command.latitude,
+            command.longitude,
+            command.now,
         )?;
-        self.repository.replace(updated, existing.updated_at()).await.map_err(|error| match error {
-            DeliveryAddressRepositoryError::NotFound => UpdateDeliveryAddressError::NotFound,
-            DeliveryAddressRepositoryError::Conflict => UpdateDeliveryAddressError::Conflict,
-            DeliveryAddressRepositoryError::Domain(error) => UpdateDeliveryAddressError::Domain(error),
-            other => UpdateDeliveryAddressError::Unexpected(other),
-        })
+
+        self.repository
+            .replace(updated, existing.updated_at())
+            .await
+            .map_err(|error| match error {
+                DeliveryAddressRepositoryError::NotFound => {
+                    UpdateDeliveryAddressError::NotFound
+                }
+                DeliveryAddressRepositoryError::Conflict => {
+                    UpdateDeliveryAddressError::Conflict
+                }
+                DeliveryAddressRepositoryError::Domain(error) => {
+                    UpdateDeliveryAddressError::Domain(error)
+                }
+                other => UpdateDeliveryAddressError::Unexpected(other),
+            })
     }
 }
 
@@ -145,15 +223,30 @@ pub enum SetDefaultDeliveryAddressError {
     Unexpected(#[source] DeliveryAddressRepositoryError),
 }
 
-pub struct SetDefaultDeliveryAddress { repository: Arc<dyn DeliveryAddressRepository> }
+pub struct SetDefaultDeliveryAddress {
+    repository: Arc<dyn DeliveryAddressRepository>,
+}
 
 impl SetDefaultDeliveryAddress {
-    pub fn new(repository: Arc<dyn DeliveryAddressRepository>) -> Self { Self { repository } }
-    pub async fn execute(&self, owner_user_id: Uuid, address_id: Uuid, now: DateTime<Utc>) -> Result<(), SetDefaultDeliveryAddressError> {
-        self.repository.set_default(owner_user_id, address_id, now).await.map_err(|error| match error {
-            DeliveryAddressRepositoryError::NotFound => SetDefaultDeliveryAddressError::NotFound,
-            other => SetDefaultDeliveryAddressError::Unexpected(other),
-        })
+    pub fn new(repository: Arc<dyn DeliveryAddressRepository>) -> Self {
+        Self { repository }
+    }
+
+    pub async fn execute(
+        &self,
+        owner_user_id: Uuid,
+        address_id: Uuid,
+        now: DateTime<Utc>,
+    ) -> Result<(), SetDefaultDeliveryAddressError> {
+        self.repository
+            .set_default(owner_user_id, address_id, now)
+            .await
+            .map_err(|error| match error {
+                DeliveryAddressRepositoryError::NotFound => {
+                    SetDefaultDeliveryAddressError::NotFound
+                }
+                other => SetDefaultDeliveryAddressError::Unexpected(other),
+            })
     }
 }
 
@@ -165,14 +258,28 @@ pub enum DeleteDeliveryAddressError {
     Unexpected(#[source] DeliveryAddressRepositoryError),
 }
 
-pub struct DeleteDeliveryAddress { repository: Arc<dyn DeliveryAddressRepository> }
+pub struct DeleteDeliveryAddress {
+    repository: Arc<dyn DeliveryAddressRepository>,
+}
 
 impl DeleteDeliveryAddress {
-    pub fn new(repository: Arc<dyn DeliveryAddressRepository>) -> Self { Self { repository } }
-    pub async fn execute(&self, owner_user_id: Uuid, address_id: Uuid) -> Result<(), DeleteDeliveryAddressError> {
-        self.repository.delete(owner_user_id, address_id).await.map_err(|error| match error {
-            DeliveryAddressRepositoryError::NotFound => DeleteDeliveryAddressError::NotFound,
-            other => DeleteDeliveryAddressError::Unexpected(other),
-        })
+    pub fn new(repository: Arc<dyn DeliveryAddressRepository>) -> Self {
+        Self { repository }
+    }
+
+    pub async fn execute(
+        &self,
+        owner_user_id: Uuid,
+        address_id: Uuid,
+    ) -> Result<(), DeleteDeliveryAddressError> {
+        self.repository
+            .delete(owner_user_id, address_id)
+            .await
+            .map_err(|error| match error {
+                DeliveryAddressRepositoryError::NotFound => {
+                    DeleteDeliveryAddressError::NotFound
+                }
+                other => DeleteDeliveryAddressError::Unexpected(other),
+            })
     }
 }

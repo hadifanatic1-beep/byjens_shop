@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
 use crate::features::delivery::application::{
-    CreateDeliveryAddress, DeleteDeliveryAddress, DeliveryAddressRepository,
-    GetDeliveryAddress, ListDeliveryAddresses, SetDefaultDeliveryAddress, UpdateDeliveryAddress,
+    CreateDeliveryAddress, DeleteDeliveryAddress, DeliveryAddressRepository, GetDeliveryAddress,
+    ListDeliveryAddresses, SetDefaultDeliveryAddress, UpdateDeliveryAddress,
 };
 
 #[derive(Clone)]

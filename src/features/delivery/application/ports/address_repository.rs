@@ -24,9 +24,34 @@ pub enum DeliveryAddressRepositoryError {
 #[async_trait]
 pub trait DeliveryAddressRepository: Send + Sync {
     async fn insert(&self, address: DeliveryAddress) -> Result<(), DeliveryAddressRepositoryError>;
-    async fn list_by_owner(&self, owner_user_id: Uuid) -> Result<Vec<DeliveryAddress>, DeliveryAddressRepositoryError>;
-    async fn find_by_id(&self, owner_user_id: Uuid, address_id: Uuid) -> Result<Option<DeliveryAddress>, DeliveryAddressRepositoryError>;
-    async fn replace(&self, address: DeliveryAddress, expected_updated_at: chrono::DateTime<chrono::Utc>) -> Result<DeliveryAddress, DeliveryAddressRepositoryError>;
-    async fn set_default(&self, owner_user_id: Uuid, address_id: Uuid, now: chrono::DateTime<chrono::Utc>) -> Result<(), DeliveryAddressRepositoryError>;
-    async fn delete(&self, owner_user_id: Uuid, address_id: Uuid) -> Result<(), DeliveryAddressRepositoryError>;
+
+    async fn list_by_owner(
+        &self,
+        owner_user_id: Uuid,
+    ) -> Result<Vec<DeliveryAddress>, DeliveryAddressRepositoryError>;
+
+    async fn find_by_id(
+        &self,
+        owner_user_id: Uuid,
+        address_id: Uuid,
+    ) -> Result<Option<DeliveryAddress>, DeliveryAddressRepositoryError>;
+
+    async fn replace(
+        &self,
+        address: DeliveryAddress,
+        expected_updated_at: chrono::DateTime<chrono::Utc>,
+    ) -> Result<DeliveryAddress, DeliveryAddressRepositoryError>;
+
+    async fn set_default(
+        &self,
+        owner_user_id: Uuid,
+        address_id: Uuid,
+        now: chrono::DateTime<chrono::Utc>,
+    ) -> Result<(), DeliveryAddressRepositoryError>;
+
+    async fn delete(
+        &self,
+        owner_user_id: Uuid,
+        address_id: Uuid,
+    ) -> Result<(), DeliveryAddressRepositoryError>;
 }

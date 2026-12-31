@@ -1,5 +1,5 @@
 use async_trait::async_trait;
-use chrono::{DateTime, Duration, Utc};
+use chrono::{DateTime, Utc};
 use diesel::{prelude::*, sql_query};
 use diesel_async::{AsyncConnection, RunQueryDsl};
 use uuid::Uuid;
@@ -36,6 +36,7 @@ impl DeliveryAddressRepository for PostgresDeliveryAddressRepository {
                 lock_owner(conn, address.owner_user_id()).await?;
                 clear_default(conn, address.owner_user_id()).await?;
             }
+
             let row = NewDeliveryAddressRow::from(&address);
             diesel::insert_into(delivery_addresses::table)
                 .values(&row)
@@ -47,11 +48,18 @@ impl DeliveryAddressRepository for PostgresDeliveryAddressRepository {
         .map_err(map_transaction_error)
     }
 
-    async fn list_by_owner(&self, owner_user_id: Uuid) -> Result<Vec<DeliveryAddress>, DeliveryAddressRepositoryError> {
+    async fn list_by_owner(
+        &self,
+        owner_user_id: Uuid,
+    ) -> Result<Vec<DeliveryAddress>, DeliveryAddressRepositoryError> {
         let mut conn = self.pool.get().await.map_err(map_pool_error)?;
         let rows = delivery_addresses::table
             .filter(delivery_addresses::owner_user_id.eq(owner_user_id))
-            .order((delivery_addresses::is_default.desc(), delivery_addresses::created_at.desc(), delivery_addresses::id.desc()))
+            .order((
+                delivery_addresses::is_default.desc(),
+                delivery_addresses::created_at.desc(),
+                delivery_addresses::id.desc(),
+            ))
             .select(DeliveryAddressRow::as_select())
             .load::<DeliveryAddressRow>(&mut conn)
             .await
@@ -59,7 +67,11 @@ impl DeliveryAddressRepository for PostgresDeliveryAddressRepository {
         rows.into_iter().map(map_address_row).collect()
     }
 
-    async fn find_by_id(&self, owner_user_id: Uuid, address_id: Uuid) -> Result<Option<DeliveryAddress>, DeliveryAddressRepositoryError> {
+    async fn find_by_id(
+        &self,
+        owner_user_id: Uuid,
+        address_id: Uuid,
+    ) -> Result<Option<DeliveryAddress>, DeliveryAddressRepositoryError> {
         let mut conn = self.pool.get().await.map_err(map_pool_error)?;
         let row = delivery_addresses::table
             .filter(delivery_addresses::owner_user_id.eq(owner_user_id))
@@ -72,7 +84,11 @@ impl DeliveryAddressRepository for PostgresDeliveryAddressRepository {
         row.map(map_address_row).transpose()
     }
 
-    async fn replace(&self, address: DeliveryAddress, expected_updated_at: DateTime<Utc>) -> Result<DeliveryAddress, DeliveryAddressRepositoryError> {
+    async fn replace(
+        &self,
+        address: DeliveryAddress,
+        expected_updated_at: DateTime<Utc>,
+    ) -> Result<DeliveryAddress, DeliveryAddressRepositoryError> {
         let mut conn = self.pool.get().await.map_err(map_pool_error)?;
         conn.transaction::<DeliveryAddress, TransactionError, _>(async |conn| {
             lock_owner(conn, address.owner_user_id()).await?;
@@ -94,7 +110,10 @@ impl DeliveryAddressRepository for PostgresDeliveryAddressRepository {
                 clear_default(conn, address.owner_user_id()).await?;
             }
 
-            let updated_at = std::cmp::max(address.updated_at(), existing.updated_at + Duration::microseconds(1));
+            let updated_at = std::cmp::max(
+                address.updated_at(),
+                existing.updated_at + chrono::Duration::microseconds(1),
+            );
             diesel::update(
                 delivery_addresses::table
                     .filter(delivery_addresses::owner_user_id.eq(address.owner_user_id()))
@@ -130,7 +149,12 @@ impl DeliveryAddressRepository for PostgresDeliveryAddressRepository {
         .map_err(map_transaction_error)
     }
 
-    async fn set_default(&self, owner_user_id: Uuid, address_id: Uuid, _now: DateTime<Utc>) -> Result<(), DeliveryAddressRepositoryError> {
+    async fn set_default(
+        &self,
+        owner_user_id: Uuid,
+        address_id: Uuid,
+        _now: DateTime<Utc>,
+    ) -> Result<(), DeliveryAddressRepositoryError> {
         let mut conn = self.pool.get().await.map_err(map_pool_error)?;
         conn.transaction::<(), TransactionError, _>(async |conn| {
             lock_owner(conn, owner_user_id).await?;
@@ -174,20 +198,28 @@ impl DeliveryAddressRepository for PostgresDeliveryAddressRepository {
         .map_err(map_transaction_error)
     }
 
-    async fn delete(&self, owner_user_id: Uuid, address_id: Uuid) -> Result<(), DeliveryAddressRepositoryError> {
+    async fn delete(
+        &self,
+        owner_user_id: Uuid,
+        address_id: Uuid,
+    ) -> Result<(), DeliveryAddressRepositoryError> {
         let mut conn = self.pool.get().await.map_err(map_pool_error)?;
-        let affected = diesel::delete(
-            delivery_addresses::table
-                .filter(delivery_addresses::owner_user_id.eq(owner_user_id))
-                .filter(delivery_addresses::id.eq(address_id)),
-        )
-        .execute(&mut conn)
+        conn.transaction::<(), TransactionError, _>(async |conn| {
+            lock_owner(conn, owner_user_id).await?;
+            let affected = diesel::delete(
+                delivery_addresses::table
+                    .filter(delivery_addresses::owner_user_id.eq(owner_user_id))
+                    .filter(delivery_addresses::id.eq(address_id)),
+            )
+            .execute(conn)
+            .await?;
+            if affected == 0 {
+                return Err(DeliveryAddressRepositoryError::NotFound.into());
+            }
+            Ok(())
+        })
         .await
-        .map_err(map_diesel_error)?;
-        if affected == 0 {
-            return Err(DeliveryAddressRepositoryError::NotFound);
-        }
-        Ok(())
+        .map_err(map_transaction_error)
     }
 }
 
@@ -201,12 +233,13 @@ async fn lock_owner(
         acquired: bool,
     }
 
-    let _: LockResult = sql_query(
+    let lock_result: LockResult = sql_query(
         "SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0)) IS NULL AS acquired",
     )
     .bind::<diesel::sql_types::Text, _>(owner_user_id.to_string())
     .get_result(conn)
     .await?;
+    let _ = lock_result.acquired;
     Ok(())
 }
 

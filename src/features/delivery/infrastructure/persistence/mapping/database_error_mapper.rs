@@ -17,7 +17,9 @@ pub fn map_diesel_error(error: DieselError) -> DeliveryAddressRepositoryError {
     }
 }
 
-pub fn map_pool_error(error: diesel_async::pooled_connection::deadpool::PoolError) -> DeliveryAddressRepositoryError {
+pub fn map_pool_error(
+    error: diesel_async::pooled_connection::deadpool::PoolError,
+) -> DeliveryAddressRepositoryError {
     tracing::error!("Failed to get database connection: {error}");
     DeliveryAddressRepositoryError::Storage(Box::new(error))
 }
