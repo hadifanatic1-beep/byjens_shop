@@ -16,7 +16,7 @@ use byjens_shop::{
         infrastructure::persistence::PostgresInventoryRepository,
     },
     integrations::sellable_item::{
-        InventorySellableItemAdapter, SellableItemReference, SellableItemRegistry,
+        InventorySellableItemAdapter, SellableItemLifecycleEvent, SellableItemReference, SellableItemRegistry, SellableItemTransition,
     },
     shared::database::DbPool,
 };
@@ -241,3 +241,71 @@ async fn retirement_preserves_existing_stock_and_stale_registration_cannot_react
 
     cleanup(&pool, reference, Some(warehouse_id)).await;
 }
+
+#[tokio::test]
+async fn retired_event_arriving_first_creates_tombstone_and_stale_registration_cannot_reactivate() {
+    let pool = common::database::setup()
+        .await
+        .expect("connect to guarded test database");
+    let repository = PostgresInventoryRepository::new(pool.clone());
+    let reference = reference();
+    let now = Utc::now();
+
+    repository
+        .apply_lifecycle_event(SellableItemLifecycleEvent {
+            event_id: Uuid::new_v4(),
+            reference,
+            revision: 2,
+            transition: SellableItemTransition::Retired,
+            schema_version: 1,
+            occurred_at: now,
+        })
+        .await
+        .expect("retirement tombstone");
+    repository
+        .apply_lifecycle_event(SellableItemLifecycleEvent {
+            event_id: Uuid::new_v4(),
+            reference,
+            revision: 1,
+            transition: SellableItemTransition::Registered,
+            schema_version: 1,
+            occurred_at: now,
+        })
+        .await
+        .expect("stale registration is ignored");
+
+    assert_eq!(inventory_item_count(&pool, reference).await, 1);
+    assert_eq!(inventory_item_status(&pool, reference).await, "retired");
+    cleanup(&pool, reference, None).await;
+}
+
+#[tokio::test]
+async fn duplicate_event_id_is_applied_only_once() {
+    let pool = common::database::setup()
+        .await
+        .expect("connect to guarded test database");
+    let repository = PostgresInventoryRepository::new(pool.clone());
+    let reference = reference();
+    let event = SellableItemLifecycleEvent {
+        event_id: Uuid::new_v4(),
+        reference,
+        revision: 1,
+        transition: SellableItemTransition::Registered,
+        schema_version: 1,
+        occurred_at: Utc::now(),
+    };
+
+    repository
+        .apply_lifecycle_event(event.clone())
+        .await
+        .expect("first delivery");
+    repository
+        .apply_lifecycle_event(event)
+        .await
+        .expect("duplicate delivery");
+
+    assert_eq!(inventory_item_count(&pool, reference).await, 1);
+    assert_eq!(inventory_item_status(&pool, reference).await, "active");
+    cleanup(&pool, reference, None).await;
+}
+
