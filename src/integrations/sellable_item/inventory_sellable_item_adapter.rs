@@ -4,14 +4,13 @@ use async_trait::async_trait;
 use chrono::Utc;
 use uuid::Uuid;
 
-use crate::features::inventory::{
-    application::ports::{InventoryRepository, InventoryRepositoryError},
-    domain::{},
+use crate::features::inventory::application::ports::{
+    InventoryRepository, InventoryRepositoryError,
 };
 
-use super::{SellableItemReference, SellableItemRegistry, SellableItemRegistryError};
+use super::{SellableItemLifecycleEvent, SellableItemReference, SellableItemRegistry, SellableItemRegistryError};
 
-/// Composition-boundary adapter from the shared sellable-item contract
+/// Composition-boundary adapter from the shared lifecycle contract
 /// into Inventory's application repository port.
 pub struct InventorySellableItemAdapter {
     repository: Arc<dyn InventoryRepository>,
@@ -33,7 +32,7 @@ impl SellableItemRegistry for InventorySellableItemAdapter {
         &self,
         reference: SellableItemReference,
     ) -> Result<(), SellableItemRegistryError> {
-        self.apply_lifecycle_event(super::SellableItemLifecycleEvent {
+        self.apply_lifecycle_event(SellableItemLifecycleEvent {
             event_id: Uuid::new_v4(),
             reference,
             revision: 1,
@@ -44,21 +43,11 @@ impl SellableItemRegistry for InventorySellableItemAdapter {
         .await
     }
 
-    async fn apply_lifecycle_event(
-        &self,
-        event: super::SellableItemLifecycleEvent,
-    ) -> Result<(), SellableItemRegistryError> {
-        self.repository
-            .apply_lifecycle_event(event)
-            .await
-            .map_err(Self::unavailable)
-    }
-
     async fn unregister(
         &self,
         reference: SellableItemReference,
     ) -> Result<(), SellableItemRegistryError> {
-        self.apply_lifecycle_event(super::SellableItemLifecycleEvent {
+        self.apply_lifecycle_event(SellableItemLifecycleEvent {
             event_id: Uuid::new_v4(),
             reference,
             revision: 2,
@@ -68,19 +57,25 @@ impl SellableItemRegistry for InventorySellableItemAdapter {
         })
         .await
     }
+
+    async fn apply_lifecycle_event(
+        &self,
+        event: SellableItemLifecycleEvent,
+    ) -> Result<(), SellableItemRegistryError> {
+        self.repository
+            .apply_lifecycle_event(event)
+            .await
+            .map_err(Self::unavailable)
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use std::sync::Arc;
 
-    use chrono::Utc;
     use uuid::Uuid;
 
-    use crate::features::inventory::{
-        application::ports::{InventoryRepositoryError, MockInventoryRepository},
-        domain::{},
-    };
+    use crate::features::inventory::application::ports::MockInventoryRepository;
 
     use super::*;
 
@@ -89,98 +84,34 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn register_is_idempotent_when_item_already_exists() {
-        let reference = reference();
-        let existing = item(reference);
+    async fn register_dispatches_revision_one_registered_event() {
         let mut repository = MockInventoryRepository::new();
-
         repository
-            .expect_find_inventory_item_by_sellable_item()
+            .expect_apply_lifecycle_event()
             .times(1)
-            .returning(move |_| Ok(Some(existing.clone())));
-        repository.expect_register_inventory_item().times(0);
-
-        let adapter = InventorySellableItemAdapter::new(Arc::new(repository));
-
-        adapter
-            .register(reference)
-            .await
-            .expect("already registered");
-    }
-
-    #[tokio::test]
-    async fn register_creates_inventory_item_when_missing() {
-        let reference = reference();
-        let mut repository = MockInventoryRepository::new();
-
-        repository
-            .expect_find_inventory_item_by_sellable_item()
-            .times(1)
-            .returning(|_| Ok(None));
-        repository
-            .expect_register_inventory_item()
-            .times(1)
-            .returning(Ok);
-
-        let adapter = InventorySellableItemAdapter::new(Arc::new(repository));
-
-        adapter.register(reference).await.expect("registered");
-    }
-
-    #[tokio::test]
-    async fn register_treats_a_concurrent_duplicate_as_success() {
-        let reference = reference();
-        let mut repository = MockInventoryRepository::new();
-
-        repository
-            .expect_find_inventory_item_by_sellable_item()
-            .times(1)
-            .returning(|_| Ok(None));
-        repository
-            .expect_register_inventory_item()
-            .times(1)
-            .returning(|_| Err(InventoryRepositoryError::SellableItemAlreadyRegistered));
-
-        let adapter = InventorySellableItemAdapter::new(Arc::new(repository));
-
-        adapter
-            .register(reference)
-            .await
-            .expect("concurrent registration is idempotent");
-    }
-
-    #[tokio::test]
-    async fn unregister_rejects_items_that_still_have_stock() {
-        let reference = reference();
-        let mut repository = MockInventoryRepository::new();
-
-        repository
-            .expect_unregister_inventory_item_by_sellable_item()
-            .times(1)
-            .returning(|_| Err(InventoryRepositoryError::InventoryItemHasStock));
-
-        let adapter = InventorySellableItemAdapter::new(Arc::new(repository));
-
-        let result = adapter.unregister(reference).await;
-
-        assert!(matches!(result, Err(SellableItemRegistryError::HasStock)));
-    }
-
-    #[tokio::test]
-    async fn unregister_is_idempotent_when_registration_is_missing() {
-        let reference = reference();
-        let mut repository = MockInventoryRepository::new();
-
-        repository
-            .expect_unregister_inventory_item_by_sellable_item()
-            .times(1)
+            .withf(|event| {
+                event.revision == 1
+                    && event.transition == super::super::SellableItemTransition::Registered
+            })
             .returning(|_| Ok(()));
 
         let adapter = InventorySellableItemAdapter::new(Arc::new(repository));
+        adapter.register(reference()).await.expect("registered");
+    }
 
-        adapter
-            .unregister(reference)
-            .await
-            .expect("missing is a no-op");
+    #[tokio::test]
+    async fn unregister_dispatches_revision_two_retired_event() {
+        let mut repository = MockInventoryRepository::new();
+        repository
+            .expect_apply_lifecycle_event()
+            .times(1)
+            .withf(|event| {
+                event.revision == 2
+                    && event.transition == super::super::SellableItemTransition::Retired
+            })
+            .returning(|_| Ok(()));
+
+        let adapter = InventorySellableItemAdapter::new(Arc::new(repository));
+        adapter.unregister(reference()).await.expect("retired");
     }
 }
