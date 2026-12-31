@@ -161,13 +161,14 @@ There is necessarily a bounded eventual-consistency window between Product retir
 
 ## 8. Reconciliation
 
-E5 provides an operator-invoked reconciliation capability, not an automatic cross-feature database join:
+E5 runs a periodic reconciliation pass every five minutes; it does not join Product and Inventory tables directly:
 
-- Product can publish the current lifecycle snapshot for a known SellableItem reference or re-enqueue the canonical revision.
-- Inventory can report status/revision by opaque reference.
-- A reconciliation task compares the Product lifecycle fact with Inventory's stored revision and safely replays missing transitions.
-- Reconciliation never deletes InventoryItems or stock rows.
-- Reconciliation actions are observable and auditable.
+- Product's durable outbox retains the canonical latest lifecycle fact per SellableItem reference.
+- The reconciliation query selects only the latest revision when its outbox event has been delivered.
+- Inventory reports status/revision by opaque reference through its repository port.
+- If Inventory is missing or behind, the composition-level reconciliation path applies the latest snapshot through an Inventory-owned transaction. It bypasses the inbox because it is repairing state from an already-delivered durable fact, not accepting a new delivery.
+- Revision-conditional upsert and the database monotonicity trigger prevent stale snapshots from reactivating a retired identity.
+- Reconciliation never deletes InventoryItems or stock rows; checked/repaired counts are emitted as structured logs.
 
 Because Product physically deletes identity rows today, Product must retain the lifecycle fact needed for reconciliation in durable outbox/event history. E5 must not prune delivered outbox rows until the retention/reconciliation policy is defined.
 
@@ -220,7 +221,7 @@ The first implementation pass adds:
 - An application-boundary relay. It claims a bounded batch with `FOR UPDATE SKIP LOCKED`, commits the claim, releases the Product connection before dispatch, and fences acknowledgements with the claim token.
 - Retry delay uses bounded exponential backoff (maximum 300 seconds) with a small random jitter. Rows are dead-lettered after 12 attempts. The original event ID and payload remain unchanged.
 
-The relay starts with the application process and is safe to run in multiple instances. It currently dispatches sequentially within each claimed batch. Dead-letter inspection/replay and operational metrics are intentionally operator-facing follow-up work; the durable rows and claim metadata are available for those operations.
+The relay starts with the application process and is safe to run in multiple instances. It dispatches sequentially within each claimed batch. It also reconciles latest delivered lifecycle snapshots every five minutes and emits outbox health logs every minute (pending count, oldest pending age, and dead-letter count).
 
 ### 10.1 Manual dead-letter replay
 
@@ -243,4 +244,4 @@ This is safe because Inventory deduplicates by event ID and independently enforc
 
 ### 10.2 Remaining operational hardening
 
-Before production traffic depends on E5, add dashboards/alerts for pending count, oldest pending age, expired claims, delivery latency, and dead-letter count; add an operator workflow for dead-letter replay; and define retention/reconciliation procedures before pruning delivered outbox or inbox rows.
+Before production traffic depends on E5, add dashboards/alerts for the structured health logs, expired claims, and delivery latency; add an operator workflow for dead-letter replay; and define retention procedures before pruning delivered outbox or inbox rows.
