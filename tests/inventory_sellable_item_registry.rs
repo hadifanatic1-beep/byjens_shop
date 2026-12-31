@@ -312,4 +312,3 @@ async fn duplicate_event_id_is_applied_only_once() {
     assert_eq!(inventory_item_status(&pool, reference).await, "active");
     cleanup(&pool, reference, None).await;
 }
-
