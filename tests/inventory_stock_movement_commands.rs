@@ -251,3 +251,95 @@ async fn concurrent_receipts_get_consecutive_sequences_and_correct_balance() {
     .expect("stock balance");
     assert_eq!(balance.on_hand_quantity, 10);
 }
+
+#[tokio::test]
+async fn retired_items_and_inactive_warehouses_reject_new_movements() {
+    let pool = common::database::setup()
+        .await
+        .expect("guarded test database");
+    let repository = repo(&pool);
+
+    let (retired_item, active_warehouse) = fixture(&pool).await;
+    let mut conn = pool.get().await.expect("test connection");
+    sql_query("UPDATE inventory_items SET status = 'retired', lifecycle_revision = 2 WHERE id = $1")
+        .bind::<sql_types::Uuid, _>(retired_item.value())
+        .execute(&mut conn)
+        .await
+        .expect("retire inventory item");
+
+    let retired_result = ReceiveStock::new(repository.clone())
+        .execute(ReceiveStockRequest {
+            inventory_item_id: retired_item,
+            warehouse_id: active_warehouse,
+            quantity: 3,
+            reason_code: None,
+            idempotency_key: Uuid::new_v4(),
+            source: None,
+        })
+        .await;
+    assert!(matches!(
+        retired_result,
+        Err(
+            byjens_shop::features::inventory::application::stock_movement_commands::StockMovementCommandError::Repository(
+                StockMovementRepositoryError::InventoryItemRetired
+            )
+        )
+    ));
+
+    let (active_item, inactive_warehouse) = fixture(&pool).await;
+    sql_query("UPDATE warehouses SET status = 'inactive', updated_at = now() WHERE id = $1")
+        .bind::<sql_types::Uuid, _>(inactive_warehouse.value())
+        .execute(&mut conn)
+        .await
+        .expect("deactivate warehouse");
+
+    let inactive_result = ReceiveStock::new(repository)
+        .execute(ReceiveStockRequest {
+            inventory_item_id: active_item,
+            warehouse_id: inactive_warehouse,
+            quantity: 3,
+            reason_code: None,
+            idempotency_key: Uuid::new_v4(),
+            source: None,
+        })
+        .await;
+    assert!(matches!(
+        inactive_result,
+        Err(
+            byjens_shop::features::inventory::application::stock_movement_commands::StockMovementCommandError::Repository(
+                StockMovementRepositoryError::WarehouseInactive
+            )
+        )
+    ));
+}
+
+#[tokio::test]
+async fn concurrent_same_key_requests_apply_one_movement_and_replay_the_winner() {
+    let pool = common::database::setup()
+        .await
+        .expect("guarded test database");
+    let (item, warehouse) = fixture(&pool).await;
+    let repository = repo(&pool);
+    let request = ReceiveStockRequest {
+        inventory_item_id: item,
+        warehouse_id: warehouse,
+        quantity: 8,
+        reason_code: None,
+        idempotency_key: Uuid::new_v4(),
+        source: None,
+    };
+    let first_command = ReceiveStock::new(repository.clone());
+    let second_command = ReceiveStock::new(repository);
+    let first = first_command.execute(request.clone());
+    let second = second_command.execute(request);
+    let (first, second) = tokio::join!(first, second);
+    let first = first.expect("first duplicate request succeeds");
+    let second = second.expect("second duplicate request succeeds");
+
+    assert_eq!(first.movement.id(), second.movement.id());
+    assert_ne!(first.replayed, second.replayed);
+    assert_eq!(first.stock_level.on_hand_quantity(), 8);
+    assert_eq!(second.stock_level.on_hand_quantity(), 8);
+    assert_eq!(first.movement.sequence(), 1);
+    assert_eq!(second.movement.sequence(), 1);
+}
