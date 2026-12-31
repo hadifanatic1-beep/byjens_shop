@@ -287,10 +287,9 @@ async fn reconciliation_restores_a_missing_inventory_tombstone_from_delivered_ou
         .expect("insert delivered retirement fact");
     }
 
-    let (checked, repaired) =
-        reconcile_sellable_item_lifecycle_snapshots(&pool, &repository)
-            .await
-            .expect("reconciliation pass");
+    let (checked, repaired) = reconcile_sellable_item_lifecycle_snapshots(&pool, &repository)
+        .await
+        .expect("reconciliation pass");
     assert_eq!((checked, repaired), (1, 1));
     assert_eq!(
         count(
@@ -312,10 +311,9 @@ async fn reconciliation_restores_a_missing_inventory_tombstone_from_delivered_ou
         "snapshot reconciliation is distinct from inbox delivery"
     );
 
-    let (checked, repaired) =
-        reconcile_sellable_item_lifecycle_snapshots(&pool, &repository)
-            .await
-            .expect("idempotent reconciliation pass");
+    let (checked, repaired) = reconcile_sellable_item_lifecycle_snapshots(&pool, &repository)
+        .await
+        .expect("idempotent reconciliation pass");
     assert_eq!((checked, repaired), (1, 0));
 
     let mut conn = pool.get().await.expect("test database connection");
