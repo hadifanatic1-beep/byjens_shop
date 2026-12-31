@@ -3,7 +3,7 @@ use std::sync::Arc;
 use diesel::{
     prelude::*,
     sql_query,
-    sql_types::{BigInt, Integer, Jsonb, Nullable, Text, Uuid as SqlUuid},
+    sql_types::{BigInt, Integer, Jsonb, Nullable, SmallInt, Text, Uuid as SqlUuid},
 };
 use diesel_async::RunQueryDsl;
 use serde_json::Value;
@@ -29,6 +29,10 @@ struct ClaimedOutboxEvent {
 
 #[derive(QueryableByName)]
 struct LatestLifecycleSnapshot {
+    #[diesel(sql_type = SqlUuid)]
+    subject_id: Uuid,
+    #[diesel(sql_type = SmallInt)]
+    subject_revision: i16,
     #[diesel(sql_type = Jsonb)]
     payload: Value,
 }
@@ -180,69 +184,100 @@ async fn reconcile_latest_snapshots(
     pool: &DbPool,
     inventory_repository: &dyn InventoryRepository,
 ) -> Result<(usize, usize), Box<dyn std::error::Error + Send + Sync>> {
-    let mut conn = pool.get().await?;
-    let snapshots = sql_query(
-        r#"
-        SELECT latest.payload
-        FROM (
-            SELECT DISTINCT ON (subject_id)
-                subject_id, payload, delivered_at, subject_revision
-            FROM product_sellable_item_outbox
-            ORDER BY subject_id, subject_revision DESC
-        ) AS latest
-        WHERE latest.delivered_at IS NOT NULL
-        "#,
-    )
-    .load::<LatestLifecycleSnapshot>(&mut conn)
-    .await?;
-    drop(conn);
-
+    const PAGE_SIZE: i32 = 500;
+    let mut cursor: Option<Uuid> = None;
     let mut checked = 0;
     let mut repaired = 0;
 
-    for snapshot in snapshots {
-        let event = match serde_json::from_value::<SellableItemLifecycleEvent>(snapshot.payload) {
-            Ok(event) => event,
-            Err(error) => {
-                tracing::error!(error = %error, "Invalid lifecycle snapshot in Product outbox");
-                continue;
-            }
-        };
-        checked += 1;
+    loop {
+        let mut conn = pool.get().await?;
+        let snapshots = sql_query(
+            r#"
+            SELECT latest.subject_id, latest.subject_revision, latest.payload
+            FROM (
+                SELECT DISTINCT ON (subject_id)
+                    subject_id, subject_revision, payload, delivered_at
+                FROM product_sellable_item_outbox
+                ORDER BY subject_id, subject_revision DESC
+            ) AS latest
+            WHERE latest.delivered_at IS NOT NULL
+              AND ($1::uuid IS NULL OR latest.subject_id > $1)
+            ORDER BY latest.subject_id
+            LIMIT $2
+            "#,
+        )
+        .bind::<Nullable<SqlUuid>, _>(cursor)
+        .bind::<Integer, _>(PAGE_SIZE)
+        .load::<LatestLifecycleSnapshot>(&mut conn)
+        .await?;
+        drop(conn);
 
-        let current = match inventory_repository
-            .find_inventory_item_by_sellable_item(event.reference)
-            .await
-        {
-            Ok(current) => current,
-            Err(error) => {
-                tracing::warn!(
-                    reference = %event.reference.value(),
-                    error = %error,
-                    "Could not read Inventory lifecycle snapshot"
+        if snapshots.is_empty() {
+            break;
+        }
+
+        let page_len = snapshots.len();
+        let next_cursor = snapshots.last().map(|snapshot| snapshot.subject_id);
+
+        for snapshot in snapshots {
+            let event = match serde_json::from_value::<SellableItemLifecycleEvent>(snapshot.payload) {
+                Ok(event) => event,
+                Err(error) => {
+                    tracing::error!(error = %error, "Invalid lifecycle snapshot in Product outbox");
+                    continue;
+                }
+            };
+            if event.reference.value() != snapshot.subject_id
+                || i16::from(event.revision) != snapshot.subject_revision
+            {
+                tracing::error!(
+                    subject_id = %snapshot.subject_id,
+                    subject_revision = snapshot.subject_revision,
+                    "Lifecycle outbox columns do not match the event payload"
                 );
                 continue;
             }
-        };
+            checked += 1;
 
-        let is_behind = current
-            .as_ref()
-            .is_none_or(|item| item.lifecycle_revision() < event.revision);
-        if !is_behind {
-            continue;
+            let current = match inventory_repository
+                .find_inventory_item_by_sellable_item(event.reference)
+                .await
+            {
+                Ok(current) => current,
+                Err(error) => {
+                    tracing::warn!(
+                        reference = %event.reference.value(),
+                        error = %error,
+                        "Could not read Inventory lifecycle snapshot"
+                    );
+                    continue;
+                }
+            };
+
+            let is_behind = current
+                .as_ref()
+                .is_none_or(|item| item.lifecycle_revision() < event.revision);
+            if !is_behind {
+                continue;
+            }
+
+            match inventory_repository
+                .reconcile_lifecycle_event(event.clone())
+                .await
+            {
+                Ok(()) => repaired += 1,
+                Err(error) => tracing::warn!(
+                    reference = %event.reference.value(),
+                    error = %error,
+                    "Could not repair Inventory lifecycle snapshot"
+                ),
+            }
         }
 
-        match inventory_repository
-            .reconcile_lifecycle_event(event.clone())
-            .await
-        {
-            Ok(()) => repaired += 1,
-            Err(error) => tracing::warn!(
-                reference = %event.reference.value(),
-                error = %error,
-                "Could not repair Inventory lifecycle snapshot"
-            ),
+        if page_len < PAGE_SIZE as usize {
+            break;
         }
+        cursor = next_cursor;
     }
 
     Ok((checked, repaired))
