@@ -48,8 +48,9 @@ pub async fn list_stock_movement_history(
         ));
     }
 
-    if let (Some(from), Some(to)) = (query.recorded_from.as_ref(), query.recorded_to.as_ref()) {
-        if from > to {
+    if let (Some(from), Some(to)) = (query.recorded_from, query.recorded_to)
+        && from > to
+    {
             return Err(ApiError::unprocessable_entity(
                 "INVALID_MOVEMENT_DATE_RANGE",
                 "recorded_from must be earlier than or equal to recorded_to",
@@ -69,8 +70,8 @@ pub async fn list_stock_movement_history(
         inventory_item_id: InventoryItemId::from_uuid(inventory_item_id),
         warehouse_id: WarehouseId::from_uuid(warehouse_id),
         movement_type,
-        recorded_from: query.recorded_from.clone(),
-        recorded_to: query.recorded_to.clone(),
+        recorded_from: query.recorded_from,
+        recorded_to: query.recorded_to,
         source_type,
         source_id: query.source_id,
         pagination: Pagination::new(query.page, query.per_page),
