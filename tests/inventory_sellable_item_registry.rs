@@ -16,7 +16,8 @@ use byjens_shop::{
         infrastructure::persistence::PostgresInventoryRepository,
     },
     integrations::sellable_item::{
-        InventorySellableItemAdapter, SellableItemLifecycleEvent, SellableItemReference, SellableItemRegistry, SellableItemTransition,
+        InventorySellableItemAdapter, SellableItemLifecycleEvent, SellableItemReference,
+        SellableItemRegistry, SellableItemTransition,
     },
     shared::database::DbPool,
 };
@@ -177,7 +178,10 @@ async fn retirement_preserves_registration_and_is_idempotent() {
 
     adapter.register(reference).await.expect("registration");
     adapter.unregister(reference).await.expect("retirement");
-    adapter.unregister(reference).await.expect("repeated retirement");
+    adapter
+        .unregister(reference)
+        .await
+        .expect("repeated retirement");
 
     assert_eq!(inventory_item_count(&pool, reference).await, 1);
     assert_eq!(inventory_item_status(&pool, reference).await, "retired");
