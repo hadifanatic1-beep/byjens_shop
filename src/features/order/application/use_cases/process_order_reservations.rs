@@ -114,13 +114,22 @@ impl ProcessOrderReservations {
             }
 
             self.renew(&mut claim).await?;
-            let line = &claim.lines[index];
+            let (order_item_id, product_id, variant_id, quantity, idempotency_key) = {
+                let line = &claim.lines[index];
+                (
+                    line.order_item_id,
+                    line.product_id,
+                    line.variant_id,
+                    line.quantity,
+                    line.idempotency_key,
+                )
+            };
             let request = ReserveOrderLine {
                 order_id: claim.order_id,
-                product_id: line.product_id,
-                variant_id: line.variant_id,
-                quantity: line.quantity,
-                idempotency_key: line.idempotency_key,
+                product_id,
+                variant_id,
+                quantity,
+                idempotency_key,
                 expires_at: claim.reservation_expires_at,
             };
 
@@ -130,7 +139,7 @@ impl ProcessOrderReservations {
                         .record_reserved(
                             claim.order_id,
                             claim.claim_token,
-                            line.order_item_id,
+                            order_item_id,
                             reserved.inventory_item_id,
                             reserved.reservation_id,
                         )
@@ -146,7 +155,7 @@ impl ProcessOrderReservations {
                         .record_line_failed(
                             claim.order_id,
                             claim.claim_token,
-                            line.order_item_id,
+                            order_item_id,
                             &reason,
                         )
                         .await?;
@@ -193,13 +202,21 @@ impl ProcessOrderReservations {
             match claim.lines[index].status {
                 OrderItemReservationStatus::Reserved
                 | OrderItemReservationStatus::ReleasePending => {
-                    let line = &claim.lines[index];
-                    let reservation_id = line.reservation_id.ok_or_else(|| {
-                        OrderReservationWorkflowError::InvalidState(format!(
-                            "Reserved order item {} has no reservation ID",
-                            line.order_item_id
-                        ))
-                    })?;
+                    let (order_item_id, quantity, release_idempotency_key, reservation_id) = {
+                        let line = &claim.lines[index];
+                        let reservation_id = line.reservation_id.ok_or_else(|| {
+                            OrderReservationWorkflowError::InvalidState(format!(
+                                "Reserved order item {} has no reservation ID",
+                                line.order_item_id
+                            ))
+                        })?;
+                        (
+                            line.order_item_id,
+                            line.quantity,
+                            line.release_idempotency_key,
+                            reservation_id,
+                        )
+                    };
 
                     self.renew(&mut claim).await?;
                     if claim.lines[index].status == OrderItemReservationStatus::Reserved {
@@ -207,7 +224,7 @@ impl ProcessOrderReservations {
                             .mark_release_pending(
                                 claim.order_id,
                                 claim.claim_token,
-                                line.order_item_id,
+                                order_item_id,
                             )
                             .await?;
                         claim.lines[index].status = OrderItemReservationStatus::ReleasePending;
@@ -215,8 +232,8 @@ impl ProcessOrderReservations {
 
                     let request = ReleaseOrderLine {
                         reservation_id,
-                        quantity: line.quantity,
-                        idempotency_key: line.release_idempotency_key,
+                        quantity,
+                        idempotency_key: release_idempotency_key,
                     };
 
                     if let Err(error) = self.inventory.release(request).await {
@@ -234,7 +251,7 @@ impl ProcessOrderReservations {
                         .record_released(
                             claim.order_id,
                             claim.claim_token,
-                            line.order_item_id,
+                            order_item_id,
                         )
                         .await?;
                     claim.lines[index].status = OrderItemReservationStatus::Released;
