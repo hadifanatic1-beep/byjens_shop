@@ -4,7 +4,7 @@ use chrono::Utc;
 use diesel::{
     prelude::*,
     sql_query,
-    sql_types::{BigInt, Jsonb, SmallInt, Text, Timestamptz, Uuid as SqlUuid},
+    sql_types::{BigInt, Jsonb, Timestamptz, Uuid as SqlUuid},
 };
 use diesel_async::RunQueryDsl;
 use uuid::Uuid;
@@ -15,6 +15,7 @@ use byjens_shop::{
         application::ports::InventoryRepository,
         infrastructure::PostgresInventoryRepository,
     },
+    shared::database::DbPool,
     integrations::sellable_item::{
         InventorySellableItemAdapter, SellableItemLifecycleEvent, SellableItemReference,
         SellableItemTransition,
@@ -27,7 +28,7 @@ struct CountRow {
     count: i64,
 }
 
-async fn count(pool: &common::database::DbPool, query: &str, id: Uuid) -> i64 {
+async fn count(pool: &DbPool, query: &str, id: Uuid) -> i64 {
     let mut conn = pool.get().await.expect("test database connection");
     sql_query(query)
         .bind::<SqlUuid, _>(id)
