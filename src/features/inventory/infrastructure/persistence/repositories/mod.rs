@@ -1,6 +1,8 @@
 mod postgres_inventory_repository;
+mod postgres_stock_ledger_reconciliation_repository;
 mod postgres_stock_movement_read_repository;
 mod postgres_stock_movement_repository;
 pub use postgres_inventory_repository::PostgresInventoryRepository;
+pub use postgres_stock_ledger_reconciliation_repository::PostgresStockLedgerReconciliationRepository;
 pub use postgres_stock_movement_read_repository::PostgresStockMovementReadRepository;
 pub use postgres_stock_movement_repository::PostgresStockMovementRepository;
