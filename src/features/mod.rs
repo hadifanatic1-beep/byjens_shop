@@ -1,3 +1,4 @@
+pub mod auth;
 pub mod attribute;
 pub mod category;
 pub mod delivery;

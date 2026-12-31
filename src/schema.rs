@@ -1,6 +1,100 @@
 // @generated automatically by Diesel CLI.
 
 diesel::table! {
+    auth_users (id) {
+        id -> Uuid,
+        #[max_length = 16]
+        phone_number -> Varchar,
+        phone_verified_at -> Nullable<Timestamptz>,
+        #[max_length = 80]
+        first_name -> Nullable<Varchar>,
+        #[max_length = 80]
+        last_name -> Nullable<Varchar>,
+        #[max_length = 254]
+        email -> Nullable<Varchar>,
+        #[max_length = 16]
+        status -> Varchar,
+        created_at -> Timestamptz,
+        updated_at -> Timestamptz,
+    }
+}
+
+diesel::table! {
+    auth_roles (id) {
+        id -> Uuid,
+        #[max_length = 48]
+        code -> Varchar,
+        #[max_length = 100]
+        title -> Varchar,
+        is_system -> Bool,
+        created_at -> Timestamptz,
+    }
+}
+
+diesel::table! {
+    auth_permissions (id) {
+        id -> Uuid,
+        #[max_length = 80]
+        code -> Varchar,
+        #[max_length = 240]
+        description -> Varchar,
+        created_at -> Timestamptz,
+    }
+}
+
+diesel::table! {
+    auth_user_roles (user_id, role_id) {
+        user_id -> Uuid,
+        role_id -> Uuid,
+        assigned_at -> Timestamptz,
+        assigned_by -> Nullable<Uuid>,
+    }
+}
+
+diesel::table! {
+    auth_role_permissions (role_id, permission_id) {
+        role_id -> Uuid,
+        permission_id -> Uuid,
+    }
+}
+
+diesel::table! {
+    auth_sessions (id) {
+        id -> Uuid,
+        user_id -> Uuid,
+        #[max_length = 12]
+        audience -> Varchar,
+        token_hash -> Binary,
+        #[max_length = 120]
+        device_name -> Nullable<Varchar>,
+        #[max_length = 512]
+        user_agent -> Nullable<Varchar>,
+        ip_address -> Nullable<Inet>,
+        created_at -> Timestamptz,
+        last_seen_at -> Timestamptz,
+        idle_expires_at -> Timestamptz,
+        absolute_expires_at -> Timestamptz,
+        revoked_at -> Nullable<Timestamptz>,
+    }
+}
+
+diesel::table! {
+    auth_otp_challenges (id) {
+        id -> Uuid,
+        #[max_length = 16]
+        phone_number -> Varchar,
+        #[max_length = 20]
+        purpose -> Varchar,
+        code_hash -> Binary,
+        created_at -> Timestamptz,
+        expires_at -> Timestamptz,
+        resend_after -> Timestamptz,
+        attempt_count -> Int2,
+        consumed_at -> Nullable<Timestamptz>,
+    }
+}
+
+diesel::table! {
     delivery_methods (id) {
         id -> Uuid,
         #[max_length = 32]
@@ -475,6 +569,11 @@ diesel::table! {
     }
 }
 
+diesel::joinable!(auth_sessions -> auth_users (user_id));
+diesel::joinable!(auth_user_roles -> auth_users (user_id));
+diesel::joinable!(auth_user_roles -> auth_roles (role_id));
+diesel::joinable!(auth_role_permissions -> auth_roles (role_id));
+diesel::joinable!(auth_role_permissions -> auth_permissions (permission_id));
 diesel::joinable!(delivery_coverage_rules -> delivery_methods (delivery_method_id));
 diesel::joinable!(order_items -> orders (order_id));
 diesel::joinable!(order_reservation_attempts -> orders (order_id));
@@ -504,6 +603,13 @@ diesel::joinable!(sellable_items -> products (product_id));
 diesel::joinable!(variant_attribute_options -> product_variants (variant_id));
 
 diesel::allow_tables_to_appear_in_same_query!(
+    auth_users,
+    auth_roles,
+    auth_permissions,
+    auth_user_roles,
+    auth_role_permissions,
+    auth_sessions,
+    auth_otp_challenges,
     delivery_methods,
     delivery_coverage_rules,
     delivery_addresses,
