@@ -211,15 +211,17 @@ fn phase_e5_adds_monotonic_inventory_lifecycle_and_durable_outbox_inbox() {
     );
 
     sql_query(
-        "INSERT INTO inventory_lifecycle_inbox (event_id) VALUES ($1) ON CONFLICT DO NOTHING",
+        "INSERT INTO inventory_lifecycle_inbox (event_id, subject_id, subject_revision, event_type) VALUES ($1, $2, 2, 'sellable_item.retired') ON CONFLICT DO NOTHING",
     )
     .bind::<sql_types::Uuid, _>(event_id)
+    .bind::<sql_types::Uuid, _>(reference)
     .execute(&mut conn)
     .expect("first inbox delivery");
     sql_query(
         "INSERT INTO inventory_lifecycle_inbox (event_id) VALUES ($1) ON CONFLICT DO NOTHING",
     )
     .bind::<sql_types::Uuid, _>(event_id)
+    .bind::<sql_types::Uuid, _>(reference)
     .execute(&mut conn)
     .expect("duplicate inbox delivery is ignored");
     assert_eq!(
