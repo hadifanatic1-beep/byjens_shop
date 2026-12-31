@@ -2,6 +2,7 @@ use async_trait::async_trait;
 use diesel::{
     prelude::*,
     result::{DatabaseErrorKind, Error as DieselError},
+    sql_query, sql_types,
 };
 use diesel_async::{AsyncConnection, RunQueryDsl};
 
@@ -143,6 +144,123 @@ impl OrderRepository for PostgresOrderRepository {
                 .values(&item_rows)
                 .execute(conn)
                 .await?;
+
+            Ok(())
+        })
+        .await
+        .map_err(map_database_error)?;
+
+        Ok(order)
+    }
+
+    async fn insert_with_reservation(
+        &self,
+        order: Order,
+        warehouse_code: &str,
+    ) -> Result<Order, OrderRepositoryError> {
+        let reservation_expires_at = order.reservation_expires_at().ok_or_else(|| {
+            OrderRepositoryError::InvalidStoredData(
+                "A reservable checkout order must have a reservation expiry".to_owned(),
+            )
+        })?;
+        if order.status().as_str() != "pending_payment" {
+            return Err(OrderRepositoryError::InvalidStoredData(
+                "Only pending-payment orders can initialize inventory reservations".to_owned(),
+            ));
+        }
+        if warehouse_code.trim().is_empty() || warehouse_code.trim() != warehouse_code {
+            return Err(OrderRepositoryError::InvalidStoredData(
+                "Reservation warehouse code must be non-empty and trimmed".to_owned(),
+            ));
+        }
+
+        let mut conn = self.pool.get().await.map_err(map_pool_error)?;
+        let order_id = order.id().value();
+        let buyer = order.buyer();
+        let address = order.shipping_address();
+
+        let order_row = NewOrderRow {
+            id: order_id,
+            number: order.number().as_str().to_owned(),
+            buyer_user_id: order.buyer_id().value(),
+            status: order.status().as_str().to_owned(),
+            buyer_first_name: buyer.first_name().to_owned(),
+            buyer_last_name: buyer.last_name().to_owned(),
+            buyer_phone: buyer.phone().to_owned(),
+            buyer_email: buyer.email().map(str::to_owned),
+            recipient_name: address.recipient().to_owned(),
+            recipient_phone: address.phone().to_owned(),
+            shipping_country: address.country().to_owned(),
+            shipping_region: address.region().map(str::to_owned),
+            shipping_city: address.city().to_owned(),
+            shipping_postal_code: address.postal_code().map(str::to_owned),
+            shipping_address_line_1: address.address_line_1().to_owned(),
+            shipping_address_line_2: address.address_line_2().map(str::to_owned),
+            shipping_latitude_e7: address.latitude_e7(),
+            shipping_longitude_e7: address.longitude_e7(),
+            currency: order.currency().as_str().to_owned(),
+            subtotal_minor: order.subtotal_minor(),
+            total_minor: order.total_minor(),
+            total_quantity: order.total_quantity(),
+            reservation_expires_at: Some(reservation_expires_at),
+            created_at: order.created_at(),
+            updated_at: order.updated_at(),
+        };
+
+        let item_rows: Vec<NewOrderItemRow> = order
+            .items()
+            .iter()
+            .map(|item| NewOrderItemRow {
+                id: item.id().value(),
+                order_id,
+                product_id: item.product_id().value(),
+                variant_id: item.variant_id().map(|id| id.value()),
+                sku_snapshot: item.sku_snapshot().map(str::to_owned),
+                title_snapshot: item.title_snapshot().to_owned(),
+                quantity: item.quantity(),
+                fulfilled_quantity: item.fulfilled_quantity(),
+                unit_price_minor: item.unit_price().amount_minor(),
+                line_total_minor: item.line_total().amount_minor(),
+            })
+            .collect();
+
+        conn.transaction::<_, DieselError, _>(async |conn| {
+            diesel::insert_into(orders::table)
+                .values(&order_row)
+                .execute(conn)
+                .await?;
+
+            diesel::insert_into(order_items::table)
+                .values(&item_rows)
+                .execute(conn)
+                .await?;
+
+            sql_query(
+                "INSERT INTO order_reservation_attempts (
+                    order_id, warehouse_code, reservation_expires_at
+                 ) VALUES ($1, $2, $3)",
+            )
+            .bind::<sql_types::Uuid, _>(order_id)
+            .bind::<sql_types::Varchar, _>(warehouse_code)
+            .bind::<sql_types::Timestamptz, _>(reservation_expires_at)
+            .execute(conn)
+            .await?;
+
+            for item in order.items() {
+                sql_query(
+                    "INSERT INTO order_item_reservations (
+                        order_item_id, order_id, idempotency_key,
+                        release_idempotency_key, quantity, status
+                     ) VALUES ($1, $2, $3, $4, $5, 'pending')",
+                )
+                .bind::<sql_types::Uuid, _>(item.id().value())
+                .bind::<sql_types::Uuid, _>(order_id)
+                .bind::<sql_types::Uuid, _>(uuid::Uuid::new_v4())
+                .bind::<sql_types::Uuid, _>(uuid::Uuid::new_v4())
+                .bind::<sql_types::BigInt, _>(item.quantity())
+                .execute(conn)
+                .await?;
+            }
 
             Ok(())
         })
