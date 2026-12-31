@@ -373,7 +373,10 @@ fn expires_only_after_the_reservation_deadline() {
 
 #[test]
 fn rejects_out_of_order_timestamps_and_invalid_lifecycle_transitions() {
-    let mut order = order(vec![item(OrderItemId::new(), ProductId::new(), None, 1, 100)], None);
+    let mut order = order(
+        vec![item(OrderItemId::new(), ProductId::new(), None, 1, 100)],
+        None,
+    );
     assert_eq!(
         order.confirm_payment(now() - Duration::seconds(1)),
         Err(OrderDomainError::InvalidTimestamps)
