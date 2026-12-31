@@ -207,9 +207,7 @@ impl InventoryRepository for PostgresInventoryRepository {
         }
 
         let (status, event_type) = match (event.revision, event.transition) {
-            (1, SellableItemTransition::Registered) => {
-                ("active", "sellable_item.registered")
-            }
+            (1, SellableItemTransition::Registered) => ("active", "sellable_item.registered"),
             (2, SellableItemTransition::Retired) => ("retired", "sellable_item.retired"),
             _ => {
                 return Err(InventoryRepositoryError::InvalidStoredData(
