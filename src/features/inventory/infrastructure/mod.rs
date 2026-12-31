@@ -1,3 +1,6 @@
 pub mod persistence;
 
-pub use persistence::PostgresInventoryRepository;
+pub use persistence::{
+    PostgresInventoryRepository, PostgresStockMovementReadRepository,
+    PostgresStockMovementRepository,
+};

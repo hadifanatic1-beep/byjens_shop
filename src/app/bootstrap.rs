@@ -9,7 +9,7 @@ use tracing_subscriber::{EnvFilter, fmt};
 
 use crate::{
     app::{
-        AppState, AppStateOptions, config::Config, router::app_router,
+        AppFeatureStates, AppState, AppStateOptions, config::Config, router::app_router,
         sellable_item_lifecycle_relay::run_sellable_item_lifecycle_relay,
     },
     features::{
@@ -28,7 +28,9 @@ use crate::{
             state::CategoryState,
         },
         inventory::{
-            application::ports::InventoryRepository, infrastructure::PostgresInventoryRepository,
+            application::ports::{InventoryRepository, StockMovementReadRepository},
+            infrastructure::{PostgresInventoryRepository, PostgresStockMovementReadRepository},
+            state::InventoryReaderState,
         },
         product::{
             application::ports::{
@@ -195,6 +197,9 @@ fn build_app(pool: DbPool, config: &Config) -> Router {
     // and inbox. The relay is wired only at the application boundary.
     let inventory_repository: Arc<dyn InventoryRepository> =
         Arc::new(PostgresInventoryRepository::new(pool.clone()));
+    let inventory_read_repository: Arc<dyn StockMovementReadRepository> =
+        Arc::new(PostgresStockMovementReadRepository::new(pool.clone()));
+    let inventory_reader_state = InventoryReaderState::new(inventory_read_repository);
     let lifecycle_dispatcher: Arc<dyn SellableItemRegistry> = Arc::new(
         InventorySellableItemAdapter::new(Arc::clone(&inventory_repository)),
     );
@@ -253,12 +258,15 @@ fn build_app(pool: DbPool, config: &Config) -> Router {
     let product_type_reader_state = ProductTypeReaderState::new(product_type_read_repository);
 
     let state = AppState::new(
-        category_state,
-        attribute_state,
-        attribute_reader_state,
-        product_state,
-        product_type_state,
-        product_type_reader_state,
+        AppFeatureStates {
+            category: category_state,
+            attribute: attribute_state,
+            attribute_reader: attribute_reader_state,
+            product: product_state,
+            product_type: product_type_state,
+            product_type_reader: product_type_reader_state,
+            inventory_reader: inventory_reader_state,
+        },
         AppStateOptions {
             admin_api_key: config.admin_api_key.clone(),
             db_pool: Some(readiness_pool),

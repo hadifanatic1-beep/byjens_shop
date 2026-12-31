@@ -23,7 +23,7 @@ use uuid::Uuid;
 
 use byjens_shop::features::product::state::ProductState;
 use byjens_shop::{
-    app::{AppState, AppStateOptions, router::app_router},
+    app::{AppFeatureStates, AppState, AppStateOptions, router::app_router},
     features::{
         attribute::{
             application::{AttributeValueValidator, ports::AttributeRepository},
@@ -42,6 +42,9 @@ use byjens_shop::{
             domain::Category,
             infrastructure::{PostgresCategoryFilterRepository, PostgresCategoryRepository},
             state::CategoryState,
+        },
+        inventory::{
+            infrastructure::PostgresStockMovementReadRepository, state::InventoryReaderState,
         },
         product::{
             application::ports::{
@@ -146,14 +149,20 @@ fn build_app(pool: DbPool) -> Router {
         axis_config_repository,
     );
     let product_type_reader_state = ProductTypeReaderState::new(product_type_read_repository);
+    let inventory_reader_state = InventoryReaderState::new(Arc::new(
+        PostgresStockMovementReadRepository::new(pool.clone()),
+    ));
 
     let state = AppState::new(
-        category_state,
-        attribute_state,
-        attribute_reader_state,
-        product_state,
-        product_type_state,
-        product_type_reader_state,
+        AppFeatureStates {
+            category: category_state,
+            attribute: attribute_state,
+            attribute_reader: attribute_reader_state,
+            product: product_state,
+            product_type: product_type_state,
+            product_type_reader: product_type_reader_state,
+            inventory_reader: inventory_reader_state,
+        },
         AppStateOptions {
             admin_api_key: Some(ADMIN_KEY.to_owned()),
             db_pool: Some(pool),

@@ -23,6 +23,7 @@ use crate::{
     features::{
         attribute::presentation::http::route::attribute_routes,
         category::presentation::http::route::category_routes,
+        inventory::presentation::http::route::inventory_routes,
         product::presentation::http::route::product_routes,
         product_type::presentation::http::route::product_type_routes,
     },
@@ -43,6 +44,7 @@ pub fn app_router(state: AppState) -> Router {
         .nest("/attributes", attribute_routes())
         .nest("/products", product_routes())
         .nest("/product-types", product_type_routes())
+        .nest("/inventory", inventory_routes())
         .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
         .layer(TimeoutLayer::with_status_code(
             StatusCode::REQUEST_TIMEOUT,
@@ -207,6 +209,9 @@ mod tests {
             },
             state::CategoryState,
         },
+        inventory::{
+            application::ports::MockStockMovementReadRepository, state::InventoryReaderState,
+        },
         product::{
             application::{
                 MockProductRepository, MockProductTypeCatalog, MockProductVariantRepository,
@@ -240,26 +245,35 @@ mod tests {
                 .expect("pool builds without connecting");
 
         AppState::new(
-            CategoryState::new(
-                Arc::new(MockCategoryRepository::new()),
-                Arc::new(MockCategoryFilterRepository::new()),
-                Arc::new(MockCategoryProductTypeCatalog::new()),
-                Arc::new(MockCategoryAttributeCatalog::new()),
-            ),
-            AttributeState::new(Arc::new(MockAttributeRepository::new())),
-            AttributeReaderState::new(Arc::new(PostgresAttributeReadRepository::new(pool))),
-            ProductState::new(
-                Arc::new(MockProductRepository::new()),
-                Arc::new(MockProductVariantRepository::new()),
-                Arc::new(MockAttributeCatalog::new()),
-                Arc::new(MockProductTypeCatalog::new()),
-            ),
-            ProductTypeState::new(
-                Arc::new(MockProductTypeRepository::new()),
-                Arc::new(MockProductTypeAttributeCatalog::new()),
-                Arc::new(MockAxisConfigRepository::new()),
-            ),
-            ProductTypeReaderState::new(Arc::new(MockProductTypeReadRepository::new())),
+            crate::app::AppFeatureStates {
+                category: CategoryState::new(
+                    Arc::new(MockCategoryRepository::new()),
+                    Arc::new(MockCategoryFilterRepository::new()),
+                    Arc::new(MockCategoryProductTypeCatalog::new()),
+                    Arc::new(MockCategoryAttributeCatalog::new()),
+                ),
+                attribute: AttributeState::new(Arc::new(MockAttributeRepository::new())),
+                attribute_reader: AttributeReaderState::new(Arc::new(
+                    PostgresAttributeReadRepository::new(pool),
+                )),
+                product: ProductState::new(
+                    Arc::new(MockProductRepository::new()),
+                    Arc::new(MockProductVariantRepository::new()),
+                    Arc::new(MockAttributeCatalog::new()),
+                    Arc::new(MockProductTypeCatalog::new()),
+                ),
+                product_type: ProductTypeState::new(
+                    Arc::new(MockProductTypeRepository::new()),
+                    Arc::new(MockProductTypeAttributeCatalog::new()),
+                    Arc::new(MockAxisConfigRepository::new()),
+                ),
+                product_type_reader: ProductTypeReaderState::new(Arc::new(
+                    MockProductTypeReadRepository::new(),
+                )),
+                inventory_reader: InventoryReaderState::new(Arc::new(
+                    MockStockMovementReadRepository::new(),
+                )),
+            },
             crate::app::AppStateOptions {
                 admin_api_key,
                 db_pool: None,
@@ -444,5 +458,22 @@ mod tests {
                 .is_none(),
             "unconfigured origins must not receive an allow-origin grant"
         );
+    }
+
+    #[tokio::test]
+    async fn inventory_history_requires_source_type_and_source_id_together() {
+        let app = app_router(test_state(None));
+        let item_id = uuid::Uuid::new_v4();
+        let warehouse_id = uuid::Uuid::new_v4();
+        let uri = format!(
+            "/inventory/items/{item_id}/warehouses/{warehouse_id}/movements?source_type=supplier_delivery"
+        );
+
+        let response = app
+            .oneshot(Request::get(uri).body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+
+        assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
     }
 }
