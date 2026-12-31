@@ -13,7 +13,7 @@ use byjens_shop::{
         },
         domain::{
             InventoryItemId, MovementReasonCode, MovementSource, MovementSourceType,
-            StockMovementType, WarehouseId,
+            StockMovementId, StockMovementType, WarehouseId,
         },
         infrastructure::PostgresStockMovementReadRepository,
     },
@@ -224,6 +224,58 @@ async fn history_rejects_unknown_item_or_warehouse_instead_of_returning_empty_su
         missing_warehouse,
         Err(
             byjens_shop::features::inventory::application::ports::StockMovementReadRepositoryError::WarehouseNotFound
+        )
+    ));
+}
+
+
+#[tokio::test]
+async fn movement_detail_returns_the_scoped_immutable_ledger_entry() {
+    let pool = common::database::setup()
+        .await
+        .expect("guarded test database");
+    let (item, warehouse) = fixture(&pool).await;
+    let write_repository = Arc::new(
+        byjens_shop::features::inventory::infrastructure::PostgresStockMovementRepository::new(
+            pool.clone(),
+        ),
+    );
+    let created = ReceiveStock::new(write_repository)
+        .execute(ReceiveStockRequest {
+            inventory_item_id: item,
+            warehouse_id: warehouse,
+            quantity: 7,
+            reason_code: None,
+            idempotency_key: Uuid::new_v4(),
+            source: None,
+        })
+        .await
+        .expect("receipt");
+
+    let reader = PostgresStockMovementReadRepository::new(pool);
+    let found = reader
+        .find_by_id(item, warehouse, created.movement.id())
+        .await
+        .expect("movement detail");
+    assert_eq!(found, created.movement);
+
+    let missing = reader
+        .find_by_id(item, warehouse, StockMovementId::new())
+        .await;
+    assert!(matches!(
+        missing,
+        Err(
+            byjens_shop::features::inventory::application::ports::StockMovementReadRepositoryError::StockMovementNotFound
+        )
+    ));
+
+    let wrong_scope = reader
+        .find_by_id(InventoryItemId::new(), warehouse, created.movement.id())
+        .await;
+    assert!(matches!(
+        wrong_scope,
+        Err(
+            byjens_shop::features::inventory::application::ports::StockMovementReadRepositoryError::StockMovementNotFound
         )
     ));
 }
