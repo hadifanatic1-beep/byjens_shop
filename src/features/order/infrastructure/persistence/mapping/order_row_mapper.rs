@@ -39,6 +39,10 @@ pub(in crate::features::order::infrastructure::persistence) fn map_order_rows(
 
     let mut items = Vec::with_capacity(item_rows.len());
     for item_row in item_rows {
+        if item_row.order_id != row.id {
+            return Err("order item row references a different order".to_owned());
+        }
+
         let unit_price =
             Money::new(item_row.unit_price_minor, currency.clone()).map_err(domain_error)?;
         let item = OrderItem::reconstitute(
