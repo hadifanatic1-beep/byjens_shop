@@ -261,8 +261,10 @@ async fn retired_items_and_inactive_warehouses_reject_new_movements() {
 
     let (retired_item, active_warehouse) = fixture(&pool).await;
     let mut conn = pool.get().await.expect("test connection");
-    sql_query("UPDATE inventory_items SET status = 'retired', lifecycle_revision = 2 WHERE id = $1")
-        .bind::<sql_types::Uuid, _>(retired_item.value())
+    sql_query(
+        "UPDATE inventory_items SET status = 'retired', lifecycle_revision = 2 WHERE id = $1",
+    )
+    .bind::<sql_types::Uuid, _>(retired_item.value())
         .execute(&mut conn)
         .await
         .expect("retire inventory item");
