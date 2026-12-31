@@ -92,7 +92,7 @@ async fn idempotency_replays_same_command_and_rejects_changed_payload() {
         inventory_item_id: item, warehouse_id: warehouse, quantity: 10, reason_code: None,
         idempotency_key: key, source: None,
     }).await;
-    assert!(matches!(conflict, Err(crate::unreachable_placeholder)));
+    assert!(matches!(conflict, Err(byjens_shop::features::inventory::application::stock_movement_commands::StockMovementCommandError::Repository(StockMovementRepositoryError::IdempotencyConflict))));
 }
 
 #[tokio::test]
@@ -114,7 +114,7 @@ async fn issue_cannot_reduce_on_hand_below_reserved_quantity() {
         inventory_item_id: item, warehouse_id: warehouse, quantity: 7, reason_code: None,
         idempotency_key: Uuid::new_v4(), source: None,
     }).await;
-    assert!(matches!(result, Err(crate::unreachable_placeholder)));
+    assert!(matches!(result, Err(byjens_shop::features::inventory::application::stock_movement_commands::StockMovementCommandError::Repository(StockMovementRepositoryError::InsufficientAvailableStock))));
 }
 
 #[tokio::test]
