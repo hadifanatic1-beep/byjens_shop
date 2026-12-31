@@ -1,6 +1,8 @@
 use thiserror::Error;
 
-use super::value_objects::{WarehouseCodeError, WarehouseNameError};
+use super::value_objects::{
+    MovementReasonCodeError, MovementSourceTypeError, WarehouseCodeError, WarehouseNameError,
+};
 
 #[derive(Debug, Error, Clone, PartialEq, Eq)]
 pub enum InventoryDomainError {
@@ -8,6 +10,10 @@ pub enum InventoryDomainError {
     WarehouseCode(#[from] WarehouseCodeError),
     #[error(transparent)]
     WarehouseName(#[from] WarehouseNameError),
+    #[error(transparent)]
+    MovementReasonCode(#[from] MovementReasonCodeError),
+    #[error(transparent)]
+    MovementSourceType(#[from] MovementSourceTypeError),
     #[error("Stored warehouse timestamps are invalid")]
     InvalidStoredTimestamps,
     #[error("On-hand quantity cannot be negative")]
@@ -16,4 +22,24 @@ pub enum InventoryDomainError {
     NegativeReservedQuantity,
     #[error("Reserved quantity cannot exceed on-hand quantity")]
     ReservedExceedsOnHand,
+    #[error("Movement sequence must be positive")]
+    InvalidMovementSequence,
+    #[error("Movement quantity cannot be zero")]
+    ZeroMovementQuantity,
+    #[error("Movement sign does not match its movement type")]
+    InvalidMovementSign,
+    #[error("Movement balance cannot be negative")]
+    NegativeMovementBalance,
+    #[error("Movement quantity arithmetic overflowed")]
+    MovementQuantityOverflow,
+    #[error("Movement reason is required")]
+    MovementReasonRequired,
+    #[error("Opening balance movement is invalid")]
+    InvalidOpeningBalance,
+    #[error("Persisted movement quantities are inconsistent")]
+    InconsistentMovementQuantities,
+    #[error("Last movement sequence cannot be negative")]
+    NegativeLastMovementSequence,
+    #[error("A non-zero stock balance requires a movement history")]
+    StockLevelWithoutMovementHistory,
 }

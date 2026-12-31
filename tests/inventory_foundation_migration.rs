@@ -103,12 +103,52 @@ fn sellable_identity_has_one_inventory_item_with_stock_per_warehouse() {
     .execute(&mut conn)
     .expect("inventory item insert");
 
-    sql_query("INSERT INTO inventory_stock_levels (inventory_item_id, warehouse_id, on_hand_quantity, reserved_quantity, updated_at) VALUES ($1, $2, 5, 1, now()), ($1, $3, 7, 2, now())")
+    conn.transaction::<(), diesel::result::Error, _>(|conn| {
+        sql_query("INSERT INTO inventory_stock_levels (inventory_item_id, warehouse_id, on_hand_quantity, reserved_quantity, updated_at) VALUES ($1, $2, 0, 0, now()), ($1, $3, 0, 0, now())")
+            .bind::<sql_types::Uuid, _>(item_id)
+            .bind::<sql_types::Uuid, _>(warehouse_a)
+            .bind::<sql_types::Uuid, _>(warehouse_b)
+            .execute(conn)?;
+
+        // Every non-zero balance must be explained by an immutable ledger entry.
+        sql_query(
+            "INSERT INTO inventory_stock_movements
+             (id, inventory_item_id, warehouse_id, sequence, movement_type, quantity_delta,
+              quantity_before, quantity_after, reason_code, idempotency_key, recorded_at)
+             VALUES
+             ($1, $2, $3, 1, 'opening_balance', 5, 0, 5, 'opening_balance', $4, now()),
+             ($5, $2, $6, 1, 'opening_balance', 7, 0, 7, 'opening_balance', $7, now())",
+        )
+        .bind::<sql_types::Uuid, _>(Uuid::new_v4())
         .bind::<sql_types::Uuid, _>(item_id)
         .bind::<sql_types::Uuid, _>(warehouse_a)
+        .bind::<sql_types::Uuid, _>(Uuid::new_v4())
+        .bind::<sql_types::Uuid, _>(Uuid::new_v4())
         .bind::<sql_types::Uuid, _>(warehouse_b)
-        .execute(&mut conn)
-        .expect("stock exists independently in both warehouses");
+        .bind::<sql_types::Uuid, _>(Uuid::new_v4())
+        .execute(conn)?;
+
+        sql_query(
+            "UPDATE inventory_stock_levels
+             SET on_hand_quantity = 5, reserved_quantity = 1, last_movement_sequence = 1
+             WHERE inventory_item_id = $1 AND warehouse_id = $2",
+        )
+        .bind::<sql_types::Uuid, _>(item_id)
+        .bind::<sql_types::Uuid, _>(warehouse_a)
+        .execute(conn)?;
+
+        sql_query(
+            "UPDATE inventory_stock_levels
+             SET on_hand_quantity = 7, reserved_quantity = 2, last_movement_sequence = 1
+             WHERE inventory_item_id = $1 AND warehouse_id = $2",
+        )
+        .bind::<sql_types::Uuid, _>(item_id)
+        .bind::<sql_types::Uuid, _>(warehouse_b)
+        .execute(conn)?;
+
+        Ok(())
+    })
+    .expect("stock exists independently in both warehouses with ledger history");
 
     assert_eq!(
         count(
