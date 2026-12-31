@@ -20,7 +20,7 @@ pub struct AppFeatureStates {
     pub product_type_reader: ProductTypeReaderState,
     pub inventory_reader: InventoryReaderState,
     pub inventory_writer: InventoryWriterState,
-    pub order: OrderState,
+    pub order: Option<OrderState>,
 }
 
 macro_rules! impl_app_state_extractor {
@@ -85,4 +85,4 @@ impl_app_state_extractor!(AppState => ProductTypeState, product_type);
 impl_app_state_extractor!(AppState => ProductTypeReaderState, product_type_reader);
 impl_app_state_extractor!(AppState => InventoryReaderState, inventory_reader);
 impl_app_state_extractor!(AppState => InventoryWriterState, inventory_writer);
-impl_app_state_extractor!(AppState => OrderState, order);
+impl_app_state_extractor!(AppState => Option<OrderState>, order);

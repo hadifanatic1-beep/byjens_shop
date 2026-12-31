@@ -176,6 +176,7 @@ fn build_app(pool: DbPool) -> Router {
             product_type_reader: product_type_reader_state,
             inventory_reader: inventory_reader_state,
             inventory_writer: inventory_writer_state,
+            order: None,
         },
         AppStateOptions {
             admin_api_key: Some(ADMIN_KEY.to_owned()),

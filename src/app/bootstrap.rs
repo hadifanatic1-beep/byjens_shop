@@ -27,12 +27,6 @@ use crate::{
             infrastructure::{PostgresCategoryFilterRepository, PostgresCategoryRepository},
             state::CategoryState,
         },
-        order::{
-            application::ports::OrderReservationRepository,
-            infrastructure::PostgresOrderReservationRepository,
-            state::OrderState,
-            OrderReservationWorkflowOutcome, ProcessOrderReservations,
-        },
         inventory::{
             application::ports::{
                 InventoryRepository, StockMovementReadRepository, StockReservationReadRepository,
@@ -43,6 +37,12 @@ use crate::{
                 PostgresStockReservationReadRepository, PostgresStockReservationRepository,
             },
             state::{InventoryReaderState, InventoryWriterState},
+        },
+        order::{
+            application::ports::OrderReservationRepository,
+            infrastructure::PostgresOrderReservationRepository,
+            state::OrderState,
+            OrderReservationWorkflowOutcome, ProcessOrderReservations,
         },
         product::{
             application::ports::{
@@ -69,8 +69,8 @@ use crate::{
         product_attribute::AttributeCatalogAdapter,
         product_product_type::ProductTypeCatalogAdapter,
         product_type_attribute::ProductTypeAttributeCatalogAdapter,
-        order_inventory::InventoryOrderGateway,
         sellable_item::{InventorySellableItemAdapter, SellableItemRegistry},
+        order_inventory::InventoryOrderGateway,
     },
     shared::database::{DbPool, DbPoolSettings, create_pool_with_settings},
 };
@@ -292,7 +292,7 @@ fn build_app(pool: DbPool, config: &Config) -> (Router, Arc<ProcessOrderReservat
             product_type_reader: product_type_reader_state,
             inventory_reader: inventory_reader_state,
             inventory_writer: inventory_writer_state,
-            order: order_state,
+            order: Some(order_state),
         },
         AppStateOptions {
             admin_api_key: config.admin_api_key.clone(),
@@ -304,7 +304,6 @@ fn build_app(pool: DbPool, config: &Config) -> (Router, Arc<ProcessOrderReservat
 
     (app_router(state), reservation_workflow)
 }
-
 
 async fn run_order_reservation_worker(
     workflow: Arc<ProcessOrderReservations>,
