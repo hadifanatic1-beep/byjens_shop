@@ -900,7 +900,6 @@ impl PostgresStockReservationRepository {
     }
 }
 
-
 impl PostgresStockReservationRepository {
     async fn expire_one(
         &self,
@@ -919,8 +918,7 @@ impl PostgresStockReservationRepository {
                 // Expiration must remain possible after item retirement or warehouse deactivation.
                 lock_item_and_warehouse(connection, item_id, warehouse_id, false).await?;
                 let level = level_by_pair(connection, item_id, warehouse_id, true).await?;
-                let mut reservation =
-                    reservation_by_id(connection, reservation_id, true).await?;
+                let mut reservation = reservation_by_id(connection, reservation_id, true).await?;
 
                 if reservation.inventory_item_id() != item_id
                     || reservation.warehouse_id() != warehouse_id
@@ -931,7 +929,9 @@ impl PostgresStockReservationRepository {
                 }
 
                 if reservation.status() != StockReservationStatus::Active
-                    || reservation.expires_at().is_none_or(|expires_at| expires_at > now)
+                    || reservation
+                        .expires_at()
+                        .is_none_or(|expires_at| expires_at > now)
                 {
                     return Ok(false);
                 }

@@ -5,8 +5,7 @@ use crate::{
         application::ports::StockReservationHistoryFilter,
         domain::{InventoryItemId, ReservationReferenceType, StockReservationStatus, WarehouseId},
         presentation::http::{
-            requests::ListStockReservationsQuery,
-            responses::StockReservationHistoryResponse,
+            requests::ListStockReservationsQuery, responses::StockReservationHistoryResponse,
         },
         state::InventoryReaderState,
     },

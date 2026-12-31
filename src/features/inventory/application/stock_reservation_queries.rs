@@ -3,8 +3,8 @@ use std::sync::Arc;
 use crate::{
     features::inventory::{
         application::ports::{
-            StockReservationEvent, StockReservationHistoryFilter,
-            StockReservationReadRepository, StockReservationReadRepositoryError,
+            StockReservationEvent, StockReservationHistoryFilter, StockReservationReadRepository,
+            StockReservationReadRepositoryError,
         },
         domain::{StockReservation, StockReservationId},
     },

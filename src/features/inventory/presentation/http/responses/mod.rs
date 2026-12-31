@@ -8,6 +8,4 @@ pub use stock_movement_history_response::{
 pub use stock_reservation_event_response::{
     StockReservationEventResponse, StockReservationEventsResponse,
 };
-pub use stock_reservation_response::{
-    StockReservationHistoryResponse, StockReservationResponse,
-};
+pub use stock_reservation_response::{StockReservationHistoryResponse, StockReservationResponse};

@@ -1,10 +1,12 @@
-use axum::{Router, routing::{get, post}};
+use axum::{
+    Router,
+    routing::{get, post},
+};
 
 use crate::{
     app::AppState,
     features::inventory::presentation::http::handlers::{
-        expire_due_reservations::expire_due_reservations,
-        get_stock_movement::get_stock_movement,
+        expire_due_reservations::expire_due_reservations, get_stock_movement::get_stock_movement,
         get_stock_reservation::get_stock_reservation,
         list_stock_movement_history::list_stock_movement_history,
         list_stock_reservation_events::list_stock_reservation_events,

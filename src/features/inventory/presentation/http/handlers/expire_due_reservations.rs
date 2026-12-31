@@ -5,8 +5,7 @@ use serde::Serialize;
 use crate::{
     features::inventory::{
         application::ExpireDueStockReservationsRequest,
-        presentation::http::requests::ExpireDueReservationsQuery,
-        state::InventoryWriterState,
+        presentation::http::requests::ExpireDueReservationsQuery, state::InventoryWriterState,
     },
     shared::http::{error::ApiError, extractors::ValidatedQuery, response::ApiResponse},
 };

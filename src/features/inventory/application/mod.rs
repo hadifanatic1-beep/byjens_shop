@@ -17,8 +17,8 @@ pub use stock_reservation_commands::{
 };
 
 pub use stock_reservation_expiry::{
-    ExpireDueStockReservations, ExpireDueStockReservationsError,
-    ExpireDueStockReservationsRequest, ExpireDueStockReservationsResult,
+    ExpireDueStockReservations, ExpireDueStockReservationsError, ExpireDueStockReservationsRequest,
+    ExpireDueStockReservationsResult,
 };
 pub use stock_reservation_queries::{
     GetStockReservation, ListStockReservationEvents, ListStockReservations,

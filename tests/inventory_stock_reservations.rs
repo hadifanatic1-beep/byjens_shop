@@ -9,6 +9,7 @@ use byjens_shop::features::inventory::infrastructure::{
 };
 use byjens_shop::features::inventory::{
     application::{
+        ExpireDueStockReservations, ExpireDueStockReservationsRequest,
         ports::{
             StockMovementRepository, StockMovementRepositoryError, StockReservationHistoryFilter,
             StockReservationReadRepository, StockReservationRepository,
@@ -21,7 +22,6 @@ use byjens_shop::features::inventory::{
             FulfillStockReservation, FulfillStockReservationRequest, ReleaseStock,
             ReleaseStockRequest, ReserveStock, ReserveStockRequest,
         },
-        ExpireDueStockReservations, ExpireDueStockReservationsRequest,
     },
     domain::{InventoryItemId, ReservationReferenceType, StockReservationStatus, WarehouseId},
     infrastructure::PostgresStockReservationRepository,
@@ -413,7 +413,6 @@ struct StockLevelCountRow {
     reserved_quantity: i64,
 }
 
-
 #[tokio::test]
 async fn reservation_queries_find_external_reference_and_return_ordered_event_history() {
     let pool = common::database::setup()
@@ -422,7 +421,7 @@ async fn reservation_queries_find_external_reference_and_return_ordered_event_hi
     let (item, warehouse) = fixture(&pool).await;
     receive(&pool, item, warehouse, 10).await;
 
-    let mut request = reserve_request(item, warehouse, 6, Uuid::new_v4());
+    let request = reserve_request(item, warehouse, 6, Uuid::new_v4());
     let reference_id = request.reference_id;
     let created = ReserveStock::new(reservation_repo(&pool))
         .execute(request.clone())
@@ -566,19 +565,17 @@ async fn concurrent_expiry_workers_expire_a_reservation_only_once() {
 
     let repository = reservation_repo(&pool);
     let expiration_time = deadline + Duration::seconds(1);
+    let left_worker = ExpireDueStockReservations::new(Arc::clone(&repository));
+    let right_worker = ExpireDueStockReservations::new(repository);
     let (left, right) = tokio::join!(
-        ExpireDueStockReservations::new(Arc::clone(&repository)).execute(
-            ExpireDueStockReservationsRequest {
-                now: expiration_time,
-                limit: 10,
-            }
-        ),
-        ExpireDueStockReservations::new(repository).execute(
-            ExpireDueStockReservationsRequest {
-                now: expiration_time,
-                limit: 10,
-            }
-        )
+        left_worker.execute(ExpireDueStockReservationsRequest {
+            now: expiration_time,
+            limit: 10,
+        }),
+        right_worker.execute(ExpireDueStockReservationsRequest {
+            now: expiration_time,
+            limit: 10,
+        })
     );
     let left = left.expect("first worker succeeds");
     let right = right.expect("second worker succeeds");
@@ -592,7 +589,11 @@ async fn concurrent_expiry_workers_expire_a_reservation_only_once() {
         .expect("history loads");
     assert_eq!(events.total, 2);
     assert_eq!(
-        events.items.iter().filter(|event| event.event_type == "expired").count(),
+        events
+            .items
+            .iter()
+            .filter(|event| event.event_type == "expired")
+            .count(),
         1
     );
 }

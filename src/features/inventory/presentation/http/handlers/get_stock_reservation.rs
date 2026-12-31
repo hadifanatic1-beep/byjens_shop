@@ -3,8 +3,7 @@ use uuid::Uuid;
 
 use crate::{
     features::inventory::{
-        domain::StockReservationId,
-        presentation::http::responses::StockReservationResponse,
+        domain::StockReservationId, presentation::http::responses::StockReservationResponse,
         state::InventoryReaderState,
     },
     shared::http::{error::ApiError, extractors::ApiPath, response::ApiResponse},

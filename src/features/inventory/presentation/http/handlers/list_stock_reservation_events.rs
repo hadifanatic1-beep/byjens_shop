@@ -5,13 +5,16 @@ use crate::{
     features::inventory::{
         domain::StockReservationId,
         presentation::http::{
-            requests::PaginationQuery,
-            responses::StockReservationEventsResponse,
+            requests::PaginationQuery, responses::StockReservationEventsResponse,
         },
         state::InventoryReaderState,
     },
     shared::{
-        http::{error::ApiError, extractors::{ApiPath, ValidatedQuery}, response::ApiResponse},
+        http::{
+            error::ApiError,
+            extractors::{ApiPath, ValidatedQuery},
+            response::ApiResponse,
+        },
         pagination::Pagination,
     },
 };

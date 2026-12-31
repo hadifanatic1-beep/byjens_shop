@@ -1,7 +1,8 @@
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use diesel::{
-    prelude::*, sql_query,
+    prelude::*,
+    sql_query,
     sql_types::{BigInt, Nullable, Text, Timestamptz, Uuid as SqlUuid},
 };
 use diesel_async::RunQueryDsl;
@@ -10,8 +11,8 @@ use uuid::Uuid;
 use crate::{
     features::inventory::{
         application::ports::{
-            StockReservationEvent, StockReservationHistoryFilter,
-            StockReservationReadRepository, StockReservationReadRepositoryError,
+            StockReservationEvent, StockReservationHistoryFilter, StockReservationReadRepository,
+            StockReservationReadRepositoryError,
         },
         domain::{
             InventoryItemId, ReservationReferenceType, StockReservation, StockReservationId,
@@ -99,8 +100,9 @@ fn pool_error(
 fn map_reservation(
     row: ReservationRow,
 ) -> Result<StockReservation, StockReservationReadRepositoryError> {
-    let reference_type = ReservationReferenceType::new(row.reference_type)
-        .map_err(|error| StockReservationReadRepositoryError::InvalidStoredData(error.to_string()))?;
+    let reference_type = ReservationReferenceType::new(row.reference_type).map_err(|error| {
+        StockReservationReadRepositoryError::InvalidStoredData(error.to_string())
+    })?;
     let status = StockReservationStatus::parse(&row.status).ok_or_else(|| {
         StockReservationReadRepositoryError::InvalidStoredData("Unknown reservation status".into())
     })?;
@@ -163,7 +165,10 @@ impl StockReservationReadRepository for PostgresStockReservationReadRepository {
         let pagination = filter.pagination;
         let item_id = filter.inventory_item_id.map(InventoryItemId::value);
         let warehouse_id = filter.warehouse_id.map(WarehouseId::value);
-        let reference_type = filter.reference_type.as_ref().map(ReservationReferenceType::as_str);
+        let reference_type = filter
+            .reference_type
+            .as_ref()
+            .map(ReservationReferenceType::as_str);
         let reference_id = filter.reference_id;
         let status = filter.status.map(StockReservationStatus::as_str);
         let expires_from = filter.expires_from;
@@ -191,7 +196,9 @@ impl StockReservationReadRepository for PostgresStockReservationReadRepository {
         .map_err(|error| StockReservationReadRepositoryError::Storage(Box::new(error)))?
         .count;
         let total = u64::try_from(total).map_err(|_| {
-            StockReservationReadRepositoryError::InvalidStoredData("Invalid reservation count".into())
+            StockReservationReadRepositoryError::InvalidStoredData(
+                "Invalid reservation count".into(),
+            )
         })?;
 
         let rows = sql_query(
@@ -222,7 +229,10 @@ impl StockReservationReadRepository for PostgresStockReservationReadRepository {
         .await
         .map_err(|error| StockReservationReadRepositoryError::Storage(Box::new(error)))?;
 
-        let items = rows.into_iter().map(map_reservation).collect::<Result<Vec<_>, _>>()?;
+        let items = rows
+            .into_iter()
+            .map(map_reservation)
+            .collect::<Result<Vec<_>, _>>()?;
         Ok(PaginatedResult {
             items,
             total,
@@ -237,12 +247,13 @@ impl StockReservationReadRepository for PostgresStockReservationReadRepository {
         pagination: crate::shared::pagination::Pagination,
     ) -> Result<PaginatedResult<StockReservationEvent>, StockReservationReadRepositoryError> {
         let mut connection = self.pool.get().await.map_err(pool_error)?;
-        let exists = sql_query("SELECT COUNT(*) AS count FROM inventory_stock_reservations WHERE id = $1")
-            .bind::<SqlUuid, _>(reservation_id.value())
-            .get_result::<CountRow>(&mut connection)
-            .await
-            .map_err(|error| StockReservationReadRepositoryError::Storage(Box::new(error)))?
-            .count;
+        let exists =
+            sql_query("SELECT COUNT(*) AS count FROM inventory_stock_reservations WHERE id = $1")
+                .bind::<SqlUuid, _>(reservation_id.value())
+                .get_result::<CountRow>(&mut connection)
+                .await
+                .map_err(|error| StockReservationReadRepositoryError::Storage(Box::new(error)))?
+                .count;
         if exists == 0 {
             return Err(StockReservationReadRepositoryError::ReservationNotFound);
         }
@@ -254,7 +265,9 @@ impl StockReservationReadRepository for PostgresStockReservationReadRepository {
             .map_err(|error| StockReservationReadRepositoryError::Storage(Box::new(error)))?
             .count;
         let total = u64::try_from(total).map_err(|_| {
-            StockReservationReadRepositoryError::InvalidStoredData("Invalid reservation event count".into())
+            StockReservationReadRepositoryError::InvalidStoredData(
+                "Invalid reservation event count".into(),
+            )
         })?;
 
         let rows = sql_query(

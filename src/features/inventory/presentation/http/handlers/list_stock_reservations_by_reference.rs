@@ -6,8 +6,7 @@ use crate::{
         application::ports::StockReservationHistoryFilter,
         domain::ReservationReferenceType,
         presentation::http::{
-            requests::PaginationQuery,
-            responses::StockReservationHistoryResponse,
+            requests::PaginationQuery, responses::StockReservationHistoryResponse,
         },
         state::InventoryReaderState,
     },

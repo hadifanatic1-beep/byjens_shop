@@ -1,9 +1,9 @@
 use std::sync::Arc;
 
 use crate::features::inventory::application::{
-    ExpireDueStockReservations, FulfillStockReservation, GetStockMovement,
-    GetStockReservation, ListStockMovementHistory, ListStockReservationEvents,
-    ListStockReservations, ReleaseStock, ReserveStock,
+    ExpireDueStockReservations, FulfillStockReservation, GetStockMovement, GetStockReservation,
+    ListStockMovementHistory, ListStockReservationEvents, ListStockReservations, ReleaseStock,
+    ReserveStock,
     ports::{
         StockMovementReadRepository, StockReservationReadRepository, StockReservationRepository,
     },
@@ -28,9 +28,15 @@ impl InventoryReaderState {
                 &movement_repository,
             ))),
             get_stock_movement: Arc::new(GetStockMovement::new(movement_repository)),
-            get_stock_reservation: Arc::new(GetStockReservation::new(Arc::clone(&reservation_repository))),
-            list_stock_reservations: Arc::new(ListStockReservations::new(Arc::clone(&reservation_repository))),
-            list_stock_reservation_events: Arc::new(ListStockReservationEvents::new(reservation_repository)),
+            get_stock_reservation: Arc::new(GetStockReservation::new(Arc::clone(
+                &reservation_repository,
+            ))),
+            list_stock_reservations: Arc::new(ListStockReservations::new(Arc::clone(
+                &reservation_repository,
+            ))),
+            list_stock_reservation_events: Arc::new(ListStockReservationEvents::new(
+                reservation_repository,
+            )),
         }
     }
 }
@@ -48,7 +54,9 @@ impl InventoryWriterState {
         Self {
             reserve_stock: Arc::new(ReserveStock::new(Arc::clone(&repository))),
             release_stock: Arc::new(ReleaseStock::new(Arc::clone(&repository))),
-            fulfill_stock_reservation: Arc::new(FulfillStockReservation::new(Arc::clone(&repository))),
+            fulfill_stock_reservation: Arc::new(FulfillStockReservation::new(Arc::clone(
+                &repository,
+            ))),
             expire_due_stock_reservations: Arc::new(ExpireDueStockReservations::new(repository)),
         }
     }
