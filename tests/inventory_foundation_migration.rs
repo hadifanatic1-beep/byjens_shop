@@ -260,4 +260,3 @@ fn phase_e5_adds_monotonic_inventory_lifecycle_and_durable_outbox_inbox() {
         "outbox event facts are immutable"
     );
 }
-
