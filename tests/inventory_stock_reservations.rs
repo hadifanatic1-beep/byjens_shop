@@ -16,7 +16,7 @@ use byjens_shop::features::inventory::{
             ReleaseStockRequest, ReserveStock, ReserveStockRequest,
         },
     },
-    domain::{InventoryItemId, ReservationReferenceType, StockReservationId, WarehouseId},
+    domain::{InventoryItemId, ReservationReferenceType, WarehouseId},
     infrastructure::PostgresStockReservationRepository,
 };
 use byjens_shop::features::inventory::infrastructure::PostgresStockMovementRepository;
