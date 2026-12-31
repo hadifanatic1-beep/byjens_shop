@@ -19,7 +19,7 @@ use uuid::Uuid;
 pub use inventory_sellable_item_adapter::InventorySellableItemAdapter;
 
 /// Opaque reference to a Product-owned sellable identity.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct SellableItemReference(Uuid);
 
 impl SellableItemReference {
