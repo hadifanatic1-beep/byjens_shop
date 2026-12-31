@@ -673,5 +673,4 @@ mod tests {
             OrderReservationWorkflowOutcome::Compensated { order_id }
         );
     }
-
 }
