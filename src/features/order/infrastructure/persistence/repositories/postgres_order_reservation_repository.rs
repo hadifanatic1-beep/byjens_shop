@@ -192,7 +192,7 @@ impl PostgresOrderReservationRepository {
                 // fencing point: a stale worker cannot mutate line state
                 // after another worker has reclaimed the expired lease.
                 sql_query(
-                    "SELECT order_id
+                    "SELECT order_id AS id
                      FROM order_reservation_attempts
                      WHERE order_id = $1
                        AND claim_token = $2
@@ -452,7 +452,7 @@ impl OrderReservationRepository for PostgresOrderReservationRepository {
         let result = conn
             .transaction::<_, DieselError, _>(async |conn| {
                 sql_query(
-                    "SELECT order_id
+                    "SELECT order_id AS id
                      FROM order_reservation_attempts
                      WHERE order_id = $1
                        AND claim_token = $2
