@@ -63,6 +63,41 @@ diesel::table! {
 }
 
 diesel::table! {
+    order_reservation_attempts (order_id) {
+        order_id -> Uuid,
+        #[max_length = 32]
+        warehouse_code -> Varchar,
+        #[max_length = 20]
+        status -> Varchar,
+        reservation_expires_at -> Timestamptz,
+        next_attempt_at -> Timestamptz,
+        attempt_count -> Int4,
+        claimed_until -> Nullable<Timestamptz>,
+        claim_token -> Nullable<Uuid>,
+        last_error -> Nullable<Text>,
+        created_at -> Timestamptz,
+        updated_at -> Timestamptz,
+    }
+}
+
+diesel::table! {
+    order_item_reservations (order_item_id) {
+        order_item_id -> Uuid,
+        order_id -> Uuid,
+        inventory_item_id -> Nullable<Uuid>,
+        reservation_id -> Nullable<Uuid>,
+        idempotency_key -> Uuid,
+        release_idempotency_key -> Uuid,
+        quantity -> Int8,
+        #[max_length = 20]
+        status -> Varchar,
+        last_error -> Nullable<Text>,
+        created_at -> Timestamptz,
+        updated_at -> Timestamptz,
+    }
+}
+
+diesel::table! {
     attribute_options (id) {
         id -> Uuid,
         attribute_id -> Uuid,
@@ -374,6 +409,9 @@ diesel::table! {
 }
 
 diesel::joinable!(order_items -> orders (order_id));
+diesel::joinable!(order_reservation_attempts -> orders (order_id));
+diesel::joinable!(order_item_reservations -> orders (order_id));
+diesel::joinable!(order_item_reservations -> order_items (order_item_id));
 diesel::joinable!(attribute_options -> attributes (attribute_id));
 diesel::joinable!(categories -> product_types (product_type_id));
 diesel::joinable!(category_attribute_filters -> attributes (attribute_id));
@@ -400,6 +438,8 @@ diesel::joinable!(variant_attribute_options -> product_variants (variant_id));
 diesel::allow_tables_to_appear_in_same_query!(
     attribute_options,
     order_items,
+    order_reservation_attempts,
+    order_item_reservations,
     orders,
     attributes,
     categories,

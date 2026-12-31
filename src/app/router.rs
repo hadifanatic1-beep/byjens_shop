@@ -281,6 +281,7 @@ mod tests {
                 inventory_writer: InventoryWriterState::new(Arc::new(
                     MockStockReservationRepository::new(),
                 )),
+                order: None,
             },
             crate::app::AppStateOptions {
                 admin_api_key,

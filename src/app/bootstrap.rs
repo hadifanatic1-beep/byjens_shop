@@ -1,10 +1,10 @@
-use std::sync::Arc;
+use std::{sync::Arc, time::Duration};
 
 use anyhow::{Context, Result};
 use axum::{Router, serve};
 use diesel::{Connection, PgConnection};
 use diesel_migrations::{EmbeddedMigrations, MigrationHarness, embed_migrations};
-use tokio::net::TcpListener;
+use tokio::{net::TcpListener, sync::watch};
 use tracing_subscriber::{EnvFilter, fmt};
 
 use crate::{
@@ -28,15 +28,27 @@ use crate::{
             state::CategoryState,
         },
         inventory::{
-            application::ports::{
-                InventoryRepository, StockMovementReadRepository, StockReservationReadRepository,
-                StockReservationRepository,
+            application::{
+                ExpireDueStockReservations, ExpireDueStockReservationsRequest,
+                ports::{
+                    InventoryRepository, StockMovementReadRepository,
+                    StockReservationReadRepository, StockReservationRepository,
+                },
             },
             infrastructure::{
                 PostgresInventoryRepository, PostgresStockMovementReadRepository,
                 PostgresStockReservationReadRepository, PostgresStockReservationRepository,
             },
             state::{InventoryReaderState, InventoryWriterState},
+        },
+        order::{
+            OrderReservationWorkflowOutcome, ProcessOrderReservations,
+            application::{
+                ports::{OrderRepository, OrderReservationRepository},
+                use_cases::ExpirePendingOrders,
+            },
+            infrastructure::{PostgresOrderRepository, PostgresOrderReservationRepository},
+            state::OrderState,
         },
         product::{
             application::ports::{
@@ -60,6 +72,7 @@ use crate::{
     integrations::{
         category_attribute::CategoryAttributeCatalogAdapter,
         category_product_type::ProductTypeCatalogAdapter as CategoryProductTypeCatalogAdapter,
+        order_inventory::InventoryOrderGateway,
         product_attribute::AttributeCatalogAdapter,
         product_product_type::ProductTypeCatalogAdapter,
         product_type_attribute::ProductTypeAttributeCatalogAdapter,
@@ -104,7 +117,8 @@ pub async fn run() -> Result<()> {
     )
     .map_err(|err| anyhow::anyhow!("Failed to create database connection pool: {err:?}"))?;
 
-    let app = build_app(pool, &config);
+    let (app, reservation_workflow, stock_reservation_expiry, pending_order_expiry) =
+        build_app(pool, &config);
 
     let listener = TcpListener::bind(config.server_address)
         .await
@@ -112,10 +126,40 @@ pub async fn run() -> Result<()> {
 
     tracing::info!(address = %config.server_address, "HTTP server started successfully");
 
-    serve(listener, app)
-        .with_graceful_shutdown(shutdown_signal())
+    let (shutdown_tx, shutdown_rx) = watch::channel(false);
+    let reservation_worker = tokio::spawn(run_order_reservation_worker(
+        reservation_workflow,
+        shutdown_rx.clone(),
+    ));
+    let expiry_worker = tokio::spawn(run_stock_reservation_expiry_worker(
+        stock_reservation_expiry,
+        shutdown_rx.clone(),
+    ));
+    let order_expiry_worker = tokio::spawn(run_pending_order_expiry_worker(
+        pending_order_expiry,
+        shutdown_rx,
+    ));
+    let shutdown_tx_for_signal = shutdown_tx.clone();
+
+    let server_result = serve(listener, app)
+        .with_graceful_shutdown(async move {
+            shutdown_signal().await;
+            let _ = shutdown_tx_for_signal.send(true);
+        })
+        .await;
+
+    let _ = shutdown_tx.send(true);
+    reservation_worker
         .await
-        .context("HTTP server terminated unexpectedly")?;
+        .context("Order reservation worker task failed")?;
+    expiry_worker
+        .await
+        .context("Stock reservation expiry worker task failed")?;
+    order_expiry_worker
+        .await
+        .context("Pending order expiry worker task failed")?;
+
+    server_result.context("HTTP server terminated unexpectedly")?;
 
     Ok(())
 }
@@ -155,7 +199,15 @@ fn init_tracing() {
         .init();
 }
 
-fn build_app(pool: DbPool, config: &Config) -> Router {
+fn build_app(
+    pool: DbPool,
+    config: &Config,
+) -> (
+    Router,
+    Arc<ProcessOrderReservations>,
+    ExpireDueStockReservations,
+    Arc<ExpirePendingOrders>,
+) {
     let readiness_pool = pool.clone();
     let category_repository: Arc<dyn CategoryRepository> =
         Arc::new(PostgresCategoryRepository::new(pool.clone()));
@@ -189,7 +241,31 @@ fn build_app(pool: DbPool, config: &Config) -> Router {
     );
     let inventory_reservation_repository: Arc<dyn StockReservationRepository> =
         Arc::new(PostgresStockReservationRepository::new(pool.clone()));
-    let inventory_writer_state = InventoryWriterState::new(inventory_reservation_repository);
+    let stock_reservation_expiry =
+        ExpireDueStockReservations::new(Arc::clone(&inventory_reservation_repository));
+    let inventory_writer_state =
+        InventoryWriterState::new(Arc::clone(&inventory_reservation_repository));
+
+    let order_repository: Arc<dyn OrderRepository> =
+        Arc::new(PostgresOrderRepository::new(pool.clone()));
+    let pending_order_expiry = Arc::new(ExpirePendingOrders::new(Arc::clone(&order_repository)));
+
+    let order_reservation_repository: Arc<dyn OrderReservationRepository> =
+        Arc::new(PostgresOrderReservationRepository::new(pool.clone()));
+    let order_inventory_gateway = Arc::new(InventoryOrderGateway::new(
+        pool.clone(),
+        Arc::clone(&inventory_repository),
+        Arc::clone(&inventory_reservation_repository),
+    ));
+    let reservation_workflow = Arc::new(
+        ProcessOrderReservations::new(
+            order_reservation_repository,
+            order_inventory_gateway,
+            Duration::from_secs(60),
+        )
+        .expect("the configured order reservation lease is valid"),
+    );
+    let order_state = OrderState::new(Arc::clone(&reservation_workflow));
 
     let lifecycle_dispatcher: Arc<dyn SellableItemRegistry> = Arc::new(
         InventorySellableItemAdapter::new(Arc::clone(&inventory_repository)),
@@ -250,6 +326,7 @@ fn build_app(pool: DbPool, config: &Config) -> Router {
             product_type_reader: product_type_reader_state,
             inventory_reader: inventory_reader_state,
             inventory_writer: inventory_writer_state,
+            order: Some(order_state),
         },
         AppStateOptions {
             admin_api_key: config.admin_api_key.clone(),
@@ -259,5 +336,120 @@ fn build_app(pool: DbPool, config: &Config) -> Router {
         },
     );
 
-    app_router(state)
+    (
+        app_router(state),
+        reservation_workflow,
+        stock_reservation_expiry,
+        pending_order_expiry,
+    )
+}
+
+async fn run_stock_reservation_expiry_worker(
+    expiry: ExpireDueStockReservations,
+    mut shutdown: watch::Receiver<bool>,
+) {
+    let mut interval = tokio::time::interval(Duration::from_secs(30));
+    interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+
+    loop {
+        tokio::select! {
+            _ = interval.tick() => {
+                match expiry.execute(ExpireDueStockReservationsRequest {
+                    now: chrono::Utc::now(),
+                    limit: 100,
+                }).await {
+                    Ok(result) if result.expired_count > 0 => {
+                        tracing::info!(
+                            expired_count = result.expired_count,
+                            "Expired due inventory stock reservations"
+                        );
+                    }
+                    Ok(_) => {}
+                    Err(error) => {
+                        tracing::error!(%error, "Inventory stock reservation expiry failed");
+                    }
+                }
+            }
+            changed = shutdown.changed() => {
+                if changed.is_err() || *shutdown.borrow() {
+                    break;
+                }
+            }
+        }
+    }
+
+    tracing::info!("Inventory stock reservation expiry worker stopped");
+}
+
+async fn run_pending_order_expiry_worker(
+    expiry: Arc<ExpirePendingOrders>,
+    mut shutdown: watch::Receiver<bool>,
+) {
+    let mut interval = tokio::time::interval(Duration::from_secs(30));
+    interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+
+    loop {
+        tokio::select! {
+            _ = interval.tick() => {
+                match expiry.execute(chrono::Utc::now(), 100).await {
+                    Ok(expired) if !expired.is_empty() => {
+                        tracing::info!(expired_count = expired.len(), "Expired pending-payment orders");
+                    }
+                    Ok(_) => {}
+                    Err(error) => tracing::error!(%error, "Pending order expiry failed"),
+                }
+            }
+            changed = shutdown.changed() => {
+                if changed.is_err() || *shutdown.borrow() {
+                    break;
+                }
+            }
+        }
+    }
+
+    tracing::info!("Pending order expiry worker stopped");
+}
+
+async fn run_order_reservation_worker(
+    workflow: Arc<ProcessOrderReservations>,
+    mut shutdown: watch::Receiver<bool>,
+) {
+    loop {
+        if *shutdown.borrow() {
+            break;
+        }
+
+        let delay = match workflow.process_next().await {
+            Ok(OrderReservationWorkflowOutcome::NoWork) => Duration::from_secs(1),
+            Ok(OrderReservationWorkflowOutcome::Reserved { order_id }) => {
+                tracing::info!(%order_id, "Order inventory reservations completed");
+                Duration::ZERO
+            }
+            Ok(OrderReservationWorkflowOutcome::Compensated { order_id }) => {
+                tracing::warn!(%order_id, "Order inventory reservations were compensated");
+                Duration::ZERO
+            }
+            Ok(OrderReservationWorkflowOutcome::RetryReady { order_id, reason }) => {
+                tracing::warn!(%order_id, %reason, "Order reservation work is ready for retry");
+                Duration::from_secs(2)
+            }
+            Err(error) => {
+                tracing::error!(%error, "Order reservation worker failed to process an attempt");
+                Duration::from_secs(2)
+            }
+        };
+
+        if !delay.is_zero() {
+            tokio::select! {
+                _ = tokio::time::sleep(delay) => {}
+                changed = shutdown.changed() => {
+                    if changed.is_err() || *shutdown.borrow() {
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    tracing::info!("Order reservation worker stopped");
 }

@@ -1,4 +1,5 @@
 use async_trait::async_trait;
+use chrono::{DateTime, Utc};
 use thiserror::Error;
 
 use crate::features::order::domain::{Order, OrderId, OrderNumber};
@@ -17,6 +18,21 @@ pub enum OrderRepositoryError {
 #[async_trait]
 pub trait OrderRepository: Send + Sync {
     async fn insert(&self, order: Order) -> Result<Order, OrderRepositoryError>;
+
+    /// Atomically persists a checkout order and its durable inventory-reservation intents.
+    /// A worker can only observe the attempt after the order and all of its lines commit.
+    async fn insert_with_reservation(
+        &self,
+        order: Order,
+        warehouse_code: &str,
+    ) -> Result<Order, OrderRepositoryError>;
+
+    /// Atomically expires due pending-payment orders.
+    async fn expire_due_orders(
+        &self,
+        now: DateTime<Utc>,
+        limit: i64,
+    ) -> Result<Vec<OrderId>, OrderRepositoryError>;
 
     async fn find_by_id(&self, id: OrderId) -> Result<Option<Order>, OrderRepositoryError>;
 
