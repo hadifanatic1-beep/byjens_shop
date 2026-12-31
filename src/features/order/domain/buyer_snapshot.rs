@@ -19,7 +19,9 @@ impl BuyerSnapshot {
     ) -> std::result::Result<Self, OrderDomainError> {
         let name = name.into().trim().to_owned();
         let email = email.into().trim().to_ascii_lowercase();
-        let phone = phone.map(|v| v.trim().to_owned()).filter(|v| !v.is_empty());
+        let phone = phone
+            .map(|value| value.trim().to_owned())
+            .filter(|value| !value.is_empty());
 
         if name.is_empty() || name.chars().count() > NAME_MAX {
             return Err(OrderDomainError::InvalidBuyerName);
@@ -32,14 +34,25 @@ impl BuyerSnapshot {
         {
             return Err(OrderDomainError::InvalidBuyerEmail);
         }
-        if phone.as_ref().is_some_and(|v| v.chars().count() > PHONE_MAX) {
+        if phone
+            .as_ref()
+            .is_some_and(|value| value.chars().count() > PHONE_MAX)
+        {
             return Err(OrderDomainError::InvalidBuyerPhone);
         }
 
         Ok(Self { name, email, phone })
     }
 
-    pub fn name(&self) -> &str { &self.name }
-    pub fn email(&self) -> &str { &self.email }
-    pub fn phone(&self) -> Option<&str> { self.phone.as_deref() }
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    pub fn email(&self) -> &str {
+        &self.email
+    }
+
+    pub fn phone(&self) -> Option<&str> {
+        self.phone.as_deref()
+    }
 }
