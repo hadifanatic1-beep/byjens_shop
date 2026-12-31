@@ -4,13 +4,16 @@ mod common;
 
 use std::sync::Arc;
 
+use byjens_shop::features::inventory::infrastructure::PostgresStockMovementRepository;
 use byjens_shop::features::inventory::{
     application::{
         ports::{
             StockMovementRepository, StockMovementRepositoryError, StockReservationRepository,
             StockReservationRepositoryError,
         },
-        stock_movement_commands::{IssueStock, IssueStockRequest, ReceiveStock, ReceiveStockRequest},
+        stock_movement_commands::{
+            IssueStock, IssueStockRequest, ReceiveStock, ReceiveStockRequest,
+        },
         stock_reservation_commands::{
             FulfillStockReservation, FulfillStockReservationRequest, ReleaseStock,
             ReleaseStockRequest, ReserveStock, ReserveStockRequest,
@@ -19,7 +22,6 @@ use byjens_shop::features::inventory::{
     domain::{InventoryItemId, ReservationReferenceType, WarehouseId},
     infrastructure::PostgresStockReservationRepository,
 };
-use byjens_shop::features::inventory::infrastructure::PostgresStockMovementRepository;
 use diesel::{sql_query, sql_types};
 use diesel_async::RunQueryDsl;
 use uuid::Uuid;
@@ -57,9 +59,7 @@ fn reservation_repo(
     Arc::new(PostgresStockReservationRepository::new(pool.clone()))
 }
 
-fn movement_repo(
-    pool: &byjens_shop::shared::database::DbPool,
-) -> Arc<dyn StockMovementRepository> {
+fn movement_repo(pool: &byjens_shop::shared::database::DbPool) -> Arc<dyn StockMovementRepository> {
     Arc::new(PostgresStockMovementRepository::new(pool.clone()))
 }
 
@@ -123,7 +123,9 @@ async fn count(
 
 #[tokio::test]
 async fn reserve_release_and_fulfill_update_projection_and_ledger_atomically() {
-    let pool = common::database::setup().await.expect("guarded test database");
+    let pool = common::database::setup()
+        .await
+        .expect("guarded test database");
     let (item, warehouse) = fixture(&pool).await;
     receive(&pool, item, warehouse, 10).await;
 
@@ -181,7 +183,9 @@ async fn reserve_release_and_fulfill_update_projection_and_ledger_atomically() {
     assert_eq!(fulfilled.stock_level.available_quantity(), 5);
     assert_eq!(fulfilled.reservation.fulfilled_quantity(), 3);
 
-    let movement = fulfilled.movement.expect("fulfillment creates real issue movement");
+    let movement = fulfilled
+        .movement
+        .expect("fulfillment creates real issue movement");
     assert_eq!(movement.quantity_delta(), -3);
     assert_eq!(movement.quantity_before(), 10);
     assert_eq!(movement.quantity_after(), 7);
