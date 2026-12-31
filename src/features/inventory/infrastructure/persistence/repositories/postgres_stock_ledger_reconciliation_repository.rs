@@ -13,7 +13,10 @@ use crate::{
         StockLedgerReconciliationPage, StockLedgerReconciliationRepository,
         StockLedgerReconciliationRepositoryError,
     },
-    shared::{database::DbPool, pagination::{PaginatedResult, Pagination}},
+    shared::{
+        database::DbPool,
+        pagination::{PaginatedResult, Pagination},
+    },
 };
 
 #[derive(Clone)]
@@ -208,18 +211,16 @@ impl StockLedgerReconciliationRepository for PostgresStockLedgerReconciliationRe
             .repeatable_read()
             .read_only()
             .run::<_, ReconciliationTransactionError, _>(async |conn| {
-                let stock_levels_checked = sql_query(
-                    "SELECT COUNT(*) AS count FROM inventory_stock_levels",
-                )
-                .get_result::<CountRow>(conn)
-                .await?
-                .count;
-                let movements_checked = sql_query(
-                    "SELECT COUNT(*) AS count FROM inventory_stock_movements",
-                )
-                .get_result::<CountRow>(conn)
-                .await?
-                .count;
+                let stock_levels_checked =
+                    sql_query("SELECT COUNT(*) AS count FROM inventory_stock_levels")
+                        .get_result::<CountRow>(conn)
+                        .await?
+                        .count;
+                let movements_checked =
+                    sql_query("SELECT COUNT(*) AS count FROM inventory_stock_movements")
+                        .get_result::<CountRow>(conn)
+                        .await?
+                        .count;
                 let total = sql_query(format!(
                     "{ANOMALIES_CTE} SELECT COUNT(*) AS count FROM anomalies"
                 ))
@@ -263,7 +264,10 @@ impl StockLedgerReconciliationRepository for PostgresStockLedgerReconciliationRe
                         let code = StockLedgerReconciliationIssueCode::parse(&row.issue_code)
                             .ok_or_else(|| {
                                 StockLedgerReconciliationRepositoryError::InvalidStoredData(
-                                    format!("Unknown reconciliation issue code: {}", row.issue_code),
+                                    format!(
+                                        "Unknown reconciliation issue code: {}",
+                                        row.issue_code
+                                    ),
                                 )
                             })?;
                         Ok(StockLedgerReconciliationIssue {

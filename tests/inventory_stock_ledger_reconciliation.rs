@@ -7,11 +7,9 @@ use std::sync::Arc;
 use byjens_shop::{
     features::inventory::{
         application::{
-            ports::{
-                StockLedgerReconciliationIssueCode, StockLedgerReconciliationRepository,
-            },
-            stock_movement_commands::{ReceiveStock, ReceiveStockRequest},
             ReconcileStockLedger,
+            ports::{StockLedgerReconciliationIssueCode, StockLedgerReconciliationRepository},
+            stock_movement_commands::{ReceiveStock, ReceiveStockRequest},
         },
         domain::{InventoryItemId, WarehouseId},
         infrastructure::{
@@ -121,7 +119,9 @@ async fn reconciliation_reports_projection_sequence_and_quantity_drift() {
     .expect("restore the consistency trigger");
     drop(conn);
 
-    let repository = Arc::new(PostgresStockLedgerReconciliationRepository::new(pool.clone()));
+    let repository = Arc::new(PostgresStockLedgerReconciliationRepository::new(
+        pool.clone(),
+    ));
     let report = ReconcileStockLedger::new(repository)
         .execute(Pagination::new(Some(1), Some(1)))
         .await

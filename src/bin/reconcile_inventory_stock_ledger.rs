@@ -51,10 +51,7 @@ async fn main() -> Result<ExitCode, Box<dyn Error>> {
             );
         }
 
-        let total_pages = page
-            .issues
-            .total
-            .div_ceil(u64::from(page.issues.per_page));
+        let total_pages = page.issues.total.div_ceil(u64::from(page.issues.per_page));
         if u64::from(page_number) >= total_pages {
             break;
         }
