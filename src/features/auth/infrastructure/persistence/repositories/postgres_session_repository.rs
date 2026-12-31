@@ -79,7 +79,7 @@ impl SessionRepository for PostgresSessionRepository {
         let ip_address = session.ip_address.map(|address| address.to_string());
         let token_hash = session.token_hash.to_vec();
 
-        sql_query(
+        let affected = sql_query(
             "INSERT INTO auth_sessions (
                 id, user_id, audience, token_hash, device_name, user_agent,
                 ip_address, created_at, last_seen_at, idle_expires_at,
