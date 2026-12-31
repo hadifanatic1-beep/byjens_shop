@@ -10,4 +10,4 @@ pub use application::{
     OrderReservationLine, OrderReservationRepository, OrderReservationRepositoryError,
     OrderRepository, OrderRepositoryError,
 };
-pub use infrastructure::PostgresOrderRepository;
+pub use infrastructure::{PostgresOrderRepository, PostgresOrderReservationRepository};

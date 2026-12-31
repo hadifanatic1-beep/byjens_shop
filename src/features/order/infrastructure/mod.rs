@@ -1,3 +1,3 @@
 pub mod persistence;
 
-pub use persistence::PostgresOrderRepository;
+pub use persistence::{PostgresOrderRepository, PostgresOrderReservationRepository};

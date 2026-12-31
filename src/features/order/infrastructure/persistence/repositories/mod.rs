@@ -1,3 +1,5 @@
 mod postgres_order_repository;
+mod postgres_order_reservation_repository;
 
 pub use postgres_order_repository::PostgresOrderRepository;
+pub use postgres_order_reservation_repository::PostgresOrderReservationRepository;
