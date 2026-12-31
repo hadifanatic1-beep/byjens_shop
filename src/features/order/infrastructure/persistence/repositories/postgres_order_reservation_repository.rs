@@ -282,12 +282,12 @@ impl OrderReservationRepository for PostgresOrderReservationRepository {
         let mut conn = self.pool.get().await.map_err(map_pool_error)?;
 
         let order = sql_query("SELECT reservation_expires_at FROM orders WHERE id = $1")
-        .bind::<sql_types::Uuid, _>(order_id)
-        .get_result::<OrderReservationOrderRow>(&mut conn)
-        .await
-        .optional()
-        .map_err(map_database_error)?
-        .ok_or(OrderReservationRepositoryError::OrderNotFound)?;
+            .bind::<sql_types::Uuid, _>(order_id)
+            .get_result::<OrderReservationOrderRow>(&mut conn)
+            .await
+            .optional()
+            .map_err(map_database_error)?
+            .ok_or(OrderReservationRepositoryError::OrderNotFound)?;
 
         let reservation_expires_at = order.reservation_expires_at.ok_or_else(|| {
             OrderReservationRepositoryError::InvalidStoredData(
