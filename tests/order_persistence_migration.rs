@@ -9,7 +9,8 @@ use uuid::Uuid;
 
 use byjens_shop::{
     features::order::{
-        OrderReservationCompletion, OrderReservationRepository, PostgresOrderReservationRepository,
+        OrderReservationCompletion, OrderReservationRepository, OrderReservationRepositoryError,
+        PostgresOrderReservationRepository,
     },
     shared::database::create_pool,
 };
@@ -474,4 +475,61 @@ async fn reservation_repository_rejects_reinitialization_with_a_different_wareho
         error,
         byjens_shop::features::order::OrderReservationRepositoryError::Conflict
     ));
+}
+
+
+#[tokio::test]
+async fn expired_worker_cannot_release_its_own_stale_claim() {
+    let db = ScratchDatabase::create();
+    let order_id = Uuid::new_v4();
+    let item_id = Uuid::new_v4();
+
+    let mut conn = db.connect();
+    insert_order_with_item(&mut conn, order_id, item_id);
+    drop(conn);
+
+    let pool = create_pool(&db.url).expect("database pool is created");
+    let repository = PostgresOrderReservationRepository::new(pool.clone());
+    repository
+        .initialize(order_id, "MAIN")
+        .await
+        .expect("reservation workflow initializes");
+
+    let stale_claim = repository
+        .claim_next(Duration::from_secs(30))
+        .await
+        .expect("claim query succeeds")
+        .expect("attempt is claimable");
+
+    let mut conn = db.connect();
+    sql_query(
+        "UPDATE order_reservation_attempts
+         SET claimed_until = NOW() - INTERVAL '1 second'
+         WHERE order_id = $1",
+    )
+    .bind::<sql_types::Uuid, _>(order_id)
+    .execute(&mut conn)
+    .expect("lease is expired");
+
+    let error = repository
+        .release_claim(
+            order_id,
+            stale_claim.claim_token,
+            "late worker attempted to release an expired claim",
+        )
+        .await
+        .expect_err("an expired lease cannot be mutated by its former owner");
+
+    assert!(matches!(
+        error,
+        OrderReservationRepositoryError::LeaseLost
+    ));
+
+    let recovered = repository
+        .claim_next(Duration::from_secs(30))
+        .await
+        .expect("recovery claim succeeds")
+        .expect("expired attempt remains recoverable");
+
+    assert_ne!(recovered.claim_token, stale_claim.claim_token);
 }

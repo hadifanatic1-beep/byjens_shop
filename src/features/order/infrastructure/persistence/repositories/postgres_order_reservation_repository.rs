@@ -712,6 +712,7 @@ impl OrderReservationRepository for PostgresOrderReservationRepository {
                  updated_at = NOW()
              WHERE order_id = $1
                AND claim_token = $2
+               AND claimed_until > NOW()
                AND status IN ('reserving', 'compensating')",
             order_id,
             claim_token,

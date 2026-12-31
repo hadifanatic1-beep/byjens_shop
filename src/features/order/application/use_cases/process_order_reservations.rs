@@ -458,4 +458,223 @@ mod tests {
             OrderReservationWorkflowOutcome::Compensated { order_id }
         );
     }
+
+    #[tokio::test]
+    async fn reserve_result_is_retried_with_the_same_idempotency_key_after_persistence_failure() {
+        let order_id = Uuid::new_v4();
+        let order_item_id = Uuid::new_v4();
+        let inventory_item_id = Uuid::new_v4();
+        let reservation_id = Uuid::new_v4();
+        let idempotency_key = Uuid::new_v4();
+        let first_claim_token = Uuid::new_v4();
+        let retry_claim_token = Uuid::new_v4();
+
+        let mut first_line = pending_line(order_item_id);
+        first_line.idempotency_key = idempotency_key;
+        let first_claim = claim(order_id, first_claim_token, vec![first_line]);
+
+        let mut first_repository = MockOrderReservationRepository::new();
+        first_repository
+            .expect_claim_next()
+            .once()
+            .returning(move |_| Ok(Some(first_claim.clone())));
+        first_repository
+            .expect_renew_claim()
+            .once()
+            .returning(|_, _, _| Ok(Utc::now() + ChronoDuration::seconds(45)));
+        first_repository
+            .expect_record_reserved()
+            .once()
+            .returning(|_, _, _, _, _| {
+                Err(OrderReservationRepositoryError::Storage(
+                    "simulated connection loss after Inventory accepted the reservation".into(),
+                ))
+            });
+
+        let mut first_inventory = MockOrderInventoryGateway::new();
+        first_inventory
+            .expect_reserve()
+            .once()
+            .returning(move |_| {
+                Ok(ReservedOrderLine {
+                    inventory_item_id,
+                    reservation_id,
+                })
+            });
+
+        let first_workflow = ProcessOrderReservations::new(
+            Arc::new(first_repository),
+            Arc::new(first_inventory),
+            Duration::from_secs(30),
+        )
+        .expect("workflow is configured with a valid lease");
+
+        assert!(matches!(
+            first_workflow.process_next().await,
+            Err(OrderReservationWorkflowError::Repository(
+                OrderReservationRepositoryError::Storage(_)
+            ))
+        ));
+
+        // The process died after Inventory committed but before the result
+        // was persisted. Once the lease expires, the next worker sees the
+        // original pending intent and must reuse its idempotency key.
+        let mut retry_line = pending_line(order_item_id);
+        retry_line.idempotency_key = idempotency_key;
+        let retry_claim = claim(order_id, retry_claim_token, vec![retry_line]);
+
+        let mut retry_repository = MockOrderReservationRepository::new();
+        retry_repository
+            .expect_claim_next()
+            .once()
+            .returning(move |_| Ok(Some(retry_claim.clone())));
+        retry_repository
+            .expect_renew_claim()
+            .once()
+            .returning(|_, _, _| Ok(Utc::now() + ChronoDuration::seconds(45)));
+        retry_repository
+            .expect_record_reserved()
+            .once()
+            .returning(|_, _, _, _, _| Ok(()));
+        retry_repository
+            .expect_complete()
+            .once()
+            .returning(|_, _, _| Ok(()));
+
+        let mut retry_inventory = MockOrderInventoryGateway::new();
+        retry_inventory
+            .expect_reserve()
+            .withf(move |request| request.idempotency_key == idempotency_key)
+            .once()
+            .returning(move |_| {
+                Ok(ReservedOrderLine {
+                    inventory_item_id,
+                    reservation_id,
+                })
+            });
+
+        let retry_workflow = ProcessOrderReservations::new(
+            Arc::new(retry_repository),
+            Arc::new(retry_inventory),
+            Duration::from_secs(30),
+        )
+        .expect("workflow is configured with a valid lease");
+
+        assert_eq!(
+            retry_workflow.process_next().await.expect("retry succeeds"),
+            OrderReservationWorkflowOutcome::Reserved { order_id }
+        );
+    }
+
+    #[tokio::test]
+    async fn release_result_is_retried_with_the_same_idempotency_key_after_persistence_failure() {
+        let order_id = Uuid::new_v4();
+        let order_item_id = Uuid::new_v4();
+        let reservation_id = Uuid::new_v4();
+        let release_idempotency_key = Uuid::new_v4();
+        let first_claim_token = Uuid::new_v4();
+        let retry_claim_token = Uuid::new_v4();
+
+        let mut first_line = pending_line(order_item_id);
+        first_line.status = OrderItemReservationStatus::ReleasePending;
+        first_line.inventory_item_id = Some(Uuid::new_v4());
+        first_line.reservation_id = Some(reservation_id);
+        first_line.release_idempotency_key = release_idempotency_key;
+        let mut first_claim = claim(order_id, first_claim_token, vec![first_line]);
+        first_claim.status = OrderReservationAttemptStatus::Compensating;
+
+        let mut first_repository = MockOrderReservationRepository::new();
+        first_repository
+            .expect_claim_next()
+            .once()
+            .returning(move |_| Ok(Some(first_claim.clone())));
+        first_repository
+            .expect_renew_claim()
+            .once()
+            .returning(|_, _, _| Ok(Utc::now() + ChronoDuration::seconds(45)));
+        first_repository
+            .expect_record_released()
+            .once()
+            .returning(|_, _, _| {
+                Err(OrderReservationRepositoryError::Storage(
+                    "simulated connection loss after Inventory accepted the release".into(),
+                ))
+            });
+
+        let mut first_inventory = MockOrderInventoryGateway::new();
+        first_inventory
+            .expect_release()
+            .withf(move |request| {
+                request.reservation_id == reservation_id
+                    && request.idempotency_key == release_idempotency_key
+            })
+            .once()
+            .returning(|_| Ok(()));
+
+        let first_workflow = ProcessOrderReservations::new(
+            Arc::new(first_repository),
+            Arc::new(first_inventory),
+            Duration::from_secs(30),
+        )
+        .expect("workflow is configured with a valid lease");
+
+        assert!(matches!(
+            first_workflow.process_next().await,
+            Err(OrderReservationWorkflowError::Repository(
+                OrderReservationRepositoryError::Storage(_)
+            ))
+        ));
+
+        // The durable release_pending state is deliberately retained. The
+        // reclaimed worker repeats the release with the same key, making the
+        // Inventory operation safe even though its first response was lost.
+        let mut retry_line = pending_line(order_item_id);
+        retry_line.status = OrderItemReservationStatus::ReleasePending;
+        retry_line.inventory_item_id = Some(Uuid::new_v4());
+        retry_line.reservation_id = Some(reservation_id);
+        retry_line.release_idempotency_key = release_idempotency_key;
+        let mut retry_claim = claim(order_id, retry_claim_token, vec![retry_line]);
+        retry_claim.status = OrderReservationAttemptStatus::Compensating;
+
+        let mut retry_repository = MockOrderReservationRepository::new();
+        retry_repository
+            .expect_claim_next()
+            .once()
+            .returning(move |_| Ok(Some(retry_claim.clone())));
+        retry_repository
+            .expect_renew_claim()
+            .once()
+            .returning(|_, _, _| Ok(Utc::now() + ChronoDuration::seconds(45)));
+        retry_repository
+            .expect_record_released()
+            .once()
+            .returning(|_, _, _| Ok(()));
+        retry_repository
+            .expect_complete()
+            .once()
+            .returning(|_, _, _| Ok(()));
+
+        let mut retry_inventory = MockOrderInventoryGateway::new();
+        retry_inventory
+            .expect_release()
+            .withf(move |request| {
+                request.reservation_id == reservation_id
+                    && request.idempotency_key == release_idempotency_key
+            })
+            .once()
+            .returning(|_| Ok(()));
+
+        let retry_workflow = ProcessOrderReservations::new(
+            Arc::new(retry_repository),
+            Arc::new(retry_inventory),
+            Duration::from_secs(30),
+        )
+        .expect("workflow is configured with a valid lease");
+
+        assert_eq!(
+            retry_workflow.process_next().await.expect("retry succeeds"),
+            OrderReservationWorkflowOutcome::Compensated { order_id }
+        );
+    }
+
 }
