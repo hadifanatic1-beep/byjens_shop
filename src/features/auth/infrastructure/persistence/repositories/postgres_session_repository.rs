@@ -1,10 +1,6 @@
 use async_trait::async_trait;
 use chrono::{DateTime, Duration, Utc};
-use diesel::{
-    prelude::*,
-    result::Error as DieselError,
-    sql_query, sql_types,
-};
+use diesel::{prelude::*, result::Error as DieselError, sql_query, sql_types};
 use diesel_async::RunQueryDsl;
 use uuid::Uuid;
 

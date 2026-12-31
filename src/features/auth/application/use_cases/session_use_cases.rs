@@ -5,12 +5,8 @@ use thiserror::Error;
 use uuid::Uuid;
 
 use crate::features::auth::{
-    application::ports::{
-        NewSession, SessionRepository, SessionRepositoryError,
-    },
-    domain::{
-        AuthenticatedPrincipal, SessionAudience, SessionToken,
-    },
+    application::ports::{NewSession, SessionRepository, SessionRepositoryError},
+    domain::{AuthenticatedPrincipal, SessionAudience, SessionToken},
 };
 
 #[derive(Debug, Clone, Default)]
@@ -110,12 +106,16 @@ impl CreateSession {
         let absolute_expires_at = now
             .checked_add_signed(self.absolute_timeout)
             .ok_or_else(|| {
-                SessionUseCaseError::InvalidInput("Absolute session expiry is out of range".to_owned())
+                SessionUseCaseError::InvalidInput(
+                    "Absolute session expiry is out of range".to_owned(),
+                )
             })?;
         let idle_expires_at = now
             .checked_add_signed(self.idle_timeout)
             .ok_or_else(|| {
-                SessionUseCaseError::InvalidInput("Idle session expiry is out of range".to_owned())
+                SessionUseCaseError::InvalidInput(
+                    "Idle session expiry is out of range".to_owned(),
+                )
             })?;
 
         let token = SessionToken::generate();
@@ -201,7 +201,9 @@ mod tests {
 
     #[test]
     fn create_session_rejects_non_positive_or_inverted_timeouts() {
-        let repository = Arc::new(crate::features::auth::application::ports::MockSessionRepository::new());
+        let repository = Arc::new(
+            crate::features::auth::application::ports::MockSessionRepository::new(),
+        );
         assert!(CreateSession::new(
             repository.clone(),
             Duration::zero(),
