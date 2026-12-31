@@ -4,7 +4,7 @@ use thiserror::Error;
 use crate::features::inventory::domain::{
     InventoryItem, InventoryItemId, StockLevel, Warehouse, WarehouseId,
 };
-use crate::integrations::sellable_item::SellableItemReference;
+use crate::integrations::sellable_item::{SellableItemLifecycleEvent, SellableItemReference};
 
 #[derive(Debug, Error)]
 pub enum InventoryRepositoryError {
@@ -68,6 +68,12 @@ pub trait InventoryRepository: Send + Sync {
     async fn unregister_inventory_item_by_sellable_item(
         &self,
         reference: SellableItemReference,
+    ) -> Result<(), InventoryRepositoryError>;
+
+    /// Atomically records the event in the inbox and applies its newer lifecycle revision.
+    async fn apply_lifecycle_event(
+        &self,
+        event: SellableItemLifecycleEvent,
     ) -> Result<(), InventoryRepositoryError>;
 
     async fn find_stock_level(
