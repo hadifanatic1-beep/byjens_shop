@@ -6,7 +6,7 @@ use super::value_objects::OrderNumberError;
 pub enum OrderDomainError {
     #[error(transparent)]
     OrderNumber(#[from] OrderNumberError),
-    #[error("buyer name is invalid")]
+    #[error("buyer first or last name is invalid")]
     InvalidBuyerName,
     #[error("buyer email is invalid")]
     InvalidBuyerEmail,
@@ -14,6 +14,8 @@ pub enum OrderDomainError {
     InvalidBuyerPhone,
     #[error("shipping address is invalid")]
     InvalidShippingAddress,
+    #[error("latitude and longitude must both be absent or valid coordinates")]
+    InvalidCoordinates,
     #[error("order must contain at least one item")]
     OrderMustHaveItems,
     #[error("order contains a duplicate sellable item")]
