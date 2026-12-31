@@ -12,8 +12,8 @@ use uuid::Uuid;
 use crate::{
     features::inventory::{
         application::ports::{
-            StockMovementDraft, StockMovementRepository,
-            StockMovementRepositoryError, StockMovementResult,
+            StockMovementDraft, StockMovementRepository, StockMovementRepositoryError,
+            StockMovementResult,
         },
         domain::{
             InventoryItemId, InventoryItemStatus, MovementReasonCode, MovementSource,
@@ -97,8 +97,7 @@ fn pool_error(
 fn db_error(error: DieselError) -> StockMovementRepositoryError {
     match error {
         DieselError::DatabaseError(DatabaseErrorKind::UniqueViolation, info)
-            if info.constraint_name()
-                == Some("uq_inventory_stock_movements_idempotency_key") =>
+            if info.constraint_name() == Some("uq_inventory_stock_movements_idempotency_key") =>
         {
             StockMovementRepositoryError::IdempotencyConflict
         }
@@ -219,12 +218,7 @@ async fn replay(
 
     Ok(StockMovementResult {
         movement,
-        stock_level: level_by_pair(
-            connection,
-            draft.inventory_item_id,
-            draft.warehouse_id,
-        )
-        .await?,
+        stock_level: level_by_pair(connection, draft.inventory_item_id, draft.warehouse_id).await?,
         replayed: true,
     })
 }
@@ -238,9 +232,7 @@ impl StockMovementRepository for PostgresStockMovementRepository {
         // Replays remain valid after a later retirement/deactivation.
         {
             let mut connection = self.pool.get().await.map_err(pool_error)?;
-            if let Some(movement) =
-                movement_by_key(&mut connection, draft.idempotency_key).await?
-            {
+            if let Some(movement) = movement_by_key(&mut connection, draft.idempotency_key).await? {
                 return replay(&mut connection, movement, &draft).await;
             }
         }

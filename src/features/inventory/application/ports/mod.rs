@@ -3,8 +3,8 @@ mod stock_movement_repository;
 
 pub use inventory_repository::{InventoryRepository, InventoryRepositoryError};
 pub use stock_movement_repository::{
-    MovementOperation, StockMovementDraft, StockMovementRepository,
-    StockMovementRepositoryError, StockMovementResult,
+    MovementOperation, StockMovementDraft, StockMovementRepository, StockMovementRepositoryError,
+    StockMovementResult,
 };
 
 #[cfg(test)]

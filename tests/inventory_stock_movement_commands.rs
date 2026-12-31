@@ -19,9 +19,7 @@ use diesel::{sql_query, sql_types};
 use diesel_async::RunQueryDsl;
 use uuid::Uuid;
 
-async fn fixture(
-    pool: &byjens_shop::shared::database::DbPool,
-) -> (InventoryItemId, WarehouseId) {
+async fn fixture(pool: &byjens_shop::shared::database::DbPool) -> (InventoryItemId, WarehouseId) {
     let item_id = InventoryItemId::new();
     let warehouse_id = WarehouseId::new();
     let mut conn = pool.get().await.expect("test connection");
@@ -48,9 +46,7 @@ async fn fixture(
     (item_id, warehouse_id)
 }
 
-fn repo(
-    pool: &byjens_shop::shared::database::DbPool,
-) -> Arc<dyn StockMovementRepository> {
+fn repo(pool: &byjens_shop::shared::database::DbPool) -> Arc<dyn StockMovementRepository> {
     Arc::new(PostgresStockMovementRepository::new(pool.clone()))
 }
 
