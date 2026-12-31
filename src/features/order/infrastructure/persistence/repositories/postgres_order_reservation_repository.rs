@@ -187,7 +187,7 @@ impl PostgresOrderReservationRepository {
                 // Lock the attempt before touching a line. This is the
                 // fencing point: a stale worker cannot mutate line state
                 // after another worker has reclaimed the expired lease.
-                sql_query(
+                let _locked_order_id = sql_query(
                     "SELECT order_id AS id
                      FROM order_reservation_attempts
                      WHERE order_id = $1
@@ -318,7 +318,7 @@ impl OrderReservationRepository for PostgresOrderReservationRepository {
             // Serialize initialization for this order. The order snapshot is
             // immutable after creation, but this also closes the race between
             // two first-time checkout workers.
-            sql_query("SELECT id FROM orders WHERE id = $1 FOR UPDATE")
+            let _locked_order_id = sql_query("SELECT id FROM orders WHERE id = $1 FOR UPDATE")
                 .bind::<sql_types::Uuid, _>(order_id)
                 .get_result::<OrderReservationIdRow>(conn)
                 .await?
@@ -447,7 +447,7 @@ impl OrderReservationRepository for PostgresOrderReservationRepository {
         let mut conn = self.pool.get().await.map_err(map_pool_error)?;
         let result = conn
             .transaction::<_, DieselError, _>(async |conn| {
-                sql_query(
+                let _locked_order_id = sql_query(
                     "SELECT order_id AS id
                      FROM order_reservation_attempts
                      WHERE order_id = $1
