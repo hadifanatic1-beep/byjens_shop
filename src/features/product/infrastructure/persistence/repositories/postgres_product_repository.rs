@@ -752,14 +752,8 @@ impl ProductRepository for PostgresProductRepository {
                     sellable_ids.extend(variant_sellable_ids);
                 }
                 for sellable_id in sellable_ids {
-                    enqueue_sellable_item_lifecycle(
-                        conn,
-                        sellable_id,
-                        2,
-                        "retired",
-                        Utc::now(),
-                    )
-                    .await?;
+                    enqueue_sellable_item_lifecycle(conn, sellable_id, 2, "retired", Utc::now())
+                        .await?;
                 }
 
                 diesel::delete(products::table.find(id.value()))
