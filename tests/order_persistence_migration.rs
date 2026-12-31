@@ -2,9 +2,7 @@
 
 use std::{env, error::Error};
 
-use diesel::{
-    Connection, PgConnection, prelude::*, sql_query, sql_types,
-};
+use diesel::{Connection, PgConnection, prelude::*, sql_query, sql_types};
 use diesel_migrations::{EmbeddedMigrations, MigrationHarness, embed_migrations};
 use uuid::Uuid;
 
@@ -241,7 +239,9 @@ fn reservation_attempt_claim_is_exclusive_and_recoverable_after_lease_expiry() {
 
     // Keep the first claim transaction open: a second worker must skip the
     // locked row rather than wait for it or claim the same attempt.
-    first_conn.batch_execute("BEGIN").expect("transaction begins");
+    first_conn
+        .batch_execute("BEGIN")
+        .expect("transaction begins");
     let first_claim = sql_query(CLAIM_NEXT_RESERVATION_ATTEMPT)
         .bind::<sql_types::Uuid, _>(first_token)
         .bind::<sql_types::BigInt, _>(60_i64)
@@ -266,7 +266,9 @@ fn reservation_attempt_claim_is_exclusive_and_recoverable_after_lease_expiry() {
         "a concurrent worker must not claim a row locked by another worker"
     );
 
-    first_conn.batch_execute("ROLLBACK").expect("first transaction rolls back");
+    first_conn
+        .batch_execute("ROLLBACK")
+        .expect("first transaction rolls back");
 
     let recovered_claim = sql_query(CLAIM_NEXT_RESERVATION_ATTEMPT)
         .bind::<sql_types::Uuid, _>(second_token)
