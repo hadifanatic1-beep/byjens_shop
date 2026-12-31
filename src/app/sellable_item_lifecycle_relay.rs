@@ -158,7 +158,7 @@ async fn mark_failed(
         SET dead_lettered_at = CASE WHEN $3 >= 12 THEN NOW() ELSE NULL END,
             available_at = CASE
                 WHEN $3 >= 12 THEN available_at
-                ELSE NOW() + make_interval(secs => LEAST(300, power(2, LEAST($3, 8))::integer) + floor(random() * 3)::integer))
+                ELSE NOW() + make_interval(secs => LEAST(300, power(2, LEAST($3, 8))::integer + floor(random() * 3)::integer)))
             END,
             claimed_until = NULL,
             claim_token = NULL,
