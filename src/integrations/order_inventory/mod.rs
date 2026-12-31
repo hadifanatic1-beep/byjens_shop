@@ -143,6 +143,9 @@ impl OrderInventoryGateway for InventoryOrderGateway {
                     StockReservationRepositoryError::InsufficientAvailableStock,
                 ) => OrderInventoryGatewayError::InsufficientStock,
                 StockReservationCommandError::Repository(
+                    StockReservationRepositoryError::IdempotencyConflict,
+                ) => OrderInventoryGatewayError::IdempotencyConflict,
+                StockReservationCommandError::Repository(
                     StockReservationRepositoryError::InventoryItemNotFound
                     | StockReservationRepositoryError::InventoryItemRetired,
                 ) => OrderInventoryGatewayError::InventoryItemUnavailable,

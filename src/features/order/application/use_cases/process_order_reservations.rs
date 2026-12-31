@@ -335,6 +335,7 @@ fn is_definitive_reservation_error(error: &OrderInventoryGatewayError) -> bool {
             | OrderInventoryGatewayError::InventoryItemUnavailable
             | OrderInventoryGatewayError::InsufficientStock
             | OrderInventoryGatewayError::ReservationExpired
+            | OrderInventoryGatewayError::IdempotencyConflict
     )
 }
 

@@ -396,11 +396,30 @@ async fn reservation_repository_keeps_idempotency_keys_stable_and_persists_compe
         .await
         .expect("worker can release its claim");
 
+    assert!(
+        repository
+            .claim_next(Duration::from_secs(30))
+            .await
+            .expect("backoff claim query succeeds")
+            .is_none(),
+        "a transiently failed attempt must respect its retry backoff"
+    );
+
+    let mut conn = db.connect();
+    sql_query(
+        "UPDATE order_reservation_attempts
+         SET next_attempt_at = NOW() - INTERVAL '1 second'
+         WHERE order_id = $1",
+    )
+    .bind::<sql_types::Uuid, _>(order_id)
+    .execute(&mut conn)
+    .expect("retry deadline is made due for the next assertion");
+
     let retry_claim = repository
         .claim_next(Duration::from_secs(30))
         .await
         .expect("retry claim query succeeds")
-        .expect("released attempt is claimable again");
+        .expect("released attempt becomes claimable after its backoff");
 
     assert_eq!(retry_claim.lines[0].idempotency_key, stable_reserve_key);
     assert_eq!(

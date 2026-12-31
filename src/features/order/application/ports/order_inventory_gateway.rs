@@ -39,6 +39,8 @@ pub enum OrderInventoryGatewayError {
     InsufficientStock,
     #[error("The order reservation deadline has passed")]
     ReservationExpired,
+    #[error("Inventory reservation idempotency key conflicts with an existing command")]
+    IdempotencyConflict,
     #[error("Inventory reservation operation failed: {0}")]
     OperationFailed(String),
 }
