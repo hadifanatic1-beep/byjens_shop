@@ -418,13 +418,10 @@ mod tests {
         );
 
         let mut repository = MockOrderReservationRepository::new();
-        repository
-            .expect_claim_next()
-            .once()
-            .returning(move |_| {
-                let claimed = claimed.clone();
-                Box::pin(async move { Ok(Some(claimed)) })
-            });
+        repository.expect_claim_next().once().returning(move |_| {
+            let claimed = claimed.clone();
+            Box::pin(async move { Ok(Some(claimed)) })
+        });
         repository
             .expect_renew_claim()
             .once()
