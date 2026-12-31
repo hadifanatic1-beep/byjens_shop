@@ -9,16 +9,15 @@ pub mod warehouse;
 pub use error::InventoryDomainError;
 pub use inventory_item::{InventoryItem, InventoryItemStatus};
 pub use reservation::{
-    ReservationEventKind, ReservationReferenceType, ReservationTransition,
-    StockReservation, StockReservationStatus,
+    ReservationEventKind, ReservationReferenceType, ReservationTransition, StockReservation,
+    StockReservationStatus,
 };
 pub use stock_level::StockLevel;
 pub use stock_movement::{MovementSource, StockMovement, StockMovementType};
 pub use value_objects::{
     InventoryItemId, MovementReasonCode, MovementReasonCodeError, MovementSourceType,
     MovementSourceTypeError, StockMovementId, StockReservationId, WarehouseCode,
-    WarehouseCodeError, WarehouseId,
-    WarehouseName, WarehouseNameError, WarehouseStatus,
+    WarehouseCodeError, WarehouseId, WarehouseName, WarehouseNameError, WarehouseStatus,
 };
 pub use warehouse::Warehouse;
 
