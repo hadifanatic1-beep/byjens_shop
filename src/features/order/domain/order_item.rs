@@ -34,40 +34,91 @@ impl OrderItem {
         if quantity <= 0 {
             return Err(OrderDomainError::InvalidQuantity);
         }
+
         let title_snapshot = title_snapshot.into().trim().to_owned();
         if title_snapshot.is_empty() || title_snapshot.chars().count() > TITLE_MAX {
             return Err(OrderDomainError::InvalidItemTitle);
         }
-        let sku_snapshot = sku_snapshot.map(|v| v.trim().to_owned()).filter(|v| !v.is_empty());
-        if sku_snapshot.as_ref().is_some_and(|v| v.chars().count() > SKU_MAX) {
+
+        let sku_snapshot = sku_snapshot
+            .map(|value| value.trim().to_owned())
+            .filter(|value| !value.is_empty());
+        if sku_snapshot
+            .as_ref()
+            .is_some_and(|value| value.chars().count() > SKU_MAX)
+        {
             return Err(OrderDomainError::ItemSkuTooLong);
         }
+
         let line_total = unit_price.checked_mul(quantity)?;
+
         Ok(Self {
-            id, product_id, variant_id, sku_snapshot, title_snapshot, quantity,
-            unit_price, line_total, fulfilled_quantity: 0,
+            id,
+            product_id,
+            variant_id,
+            sku_snapshot,
+            title_snapshot,
+            quantity,
+            unit_price,
+            line_total,
+            fulfilled_quantity: 0,
         })
     }
 
-    pub fn id(&self) -> OrderItemId { self.id }
-    pub fn product_id(&self) -> ProductId { self.product_id }
-    pub fn variant_id(&self) -> Option<ProductVariantId> { self.variant_id }
-    pub fn sku_snapshot(&self) -> Option<&str> { self.sku_snapshot.as_deref() }
-    pub fn title_snapshot(&self) -> &str { &self.title_snapshot }
-    pub fn quantity(&self) -> i64 { self.quantity }
-    pub fn unit_price(&self) -> &Money { &self.unit_price }
-    pub fn line_total(&self) -> &Money { &self.line_total }
-    pub fn fulfilled_quantity(&self) -> i64 { self.fulfilled_quantity }
-    pub fn remaining_quantity(&self) -> i64 { self.quantity - self.fulfilled_quantity }
+    pub fn id(&self) -> OrderItemId {
+        self.id
+    }
 
-    pub(crate) fn record_fulfillment(&mut self, quantity: i64) -> std::result::Result<(), OrderDomainError> {
+    pub fn product_id(&self) -> ProductId {
+        self.product_id
+    }
+
+    pub fn variant_id(&self) -> Option<ProductVariantId> {
+        self.variant_id
+    }
+
+    pub fn sku_snapshot(&self) -> Option<&str> {
+        self.sku_snapshot.as_deref()
+    }
+
+    pub fn title_snapshot(&self) -> &str {
+        &self.title_snapshot
+    }
+
+    pub fn quantity(&self) -> i64 {
+        self.quantity
+    }
+
+    pub fn unit_price(&self) -> &Money {
+        &self.unit_price
+    }
+
+    pub fn line_total(&self) -> &Money {
+        &self.line_total
+    }
+
+    pub fn fulfilled_quantity(&self) -> i64 {
+        self.fulfilled_quantity
+    }
+
+    pub fn remaining_quantity(&self) -> i64 {
+        self.quantity - self.fulfilled_quantity
+    }
+
+    pub(crate) fn record_fulfillment(
+        &mut self,
+        quantity: i64,
+    ) -> std::result::Result<(), OrderDomainError> {
         if quantity <= 0 {
             return Err(OrderDomainError::InvalidQuantity);
         }
         if quantity > self.remaining_quantity() {
             return Err(OrderDomainError::FulfillmentQuantityExceeded);
         }
-        self.fulfilled_quantity = self.fulfilled_quantity.checked_add(quantity)
+
+        self.fulfilled_quantity = self
+            .fulfilled_quantity
+            .checked_add(quantity)
             .ok_or(OrderDomainError::MoneyOverflow)?;
         Ok(())
     }
