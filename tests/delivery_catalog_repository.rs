@@ -27,33 +27,15 @@ async fn quote_uses_the_most_specific_active_coverage_rule() {
     let method_code = format!("ci-{}", &Uuid::new_v4().simple().to_string()[..16]);
     let now = Utc::now();
 
-    let method = DeliveryMethod::new(
-        method_code,
-        "CI courier",
-        1_750,
-        "USD",
-        1,
-        2,
-        true,
-        now,
-    )
-    .expect("valid delivery method");
+    let method = DeliveryMethod::new(method_code, "CI courier", 1_750, "USD", 1, 2, true, now)
+        .expect("valid delivery method");
     repository
         .insert_method(method.clone())
         .await
         .expect("Failed to insert delivery method");
 
-    let country_rule = DeliveryCoverageRule::new(
-        method.id(),
-        "US",
-        None,
-        None,
-        None,
-        0,
-        true,
-        now,
-    )
-    .expect("valid country rule");
+    let country_rule = DeliveryCoverageRule::new(method.id(), "US", None, None, None, 0, true, now)
+        .expect("valid country rule");
     let city_rule = DeliveryCoverageRule::new(
         method.id(),
         "US",
