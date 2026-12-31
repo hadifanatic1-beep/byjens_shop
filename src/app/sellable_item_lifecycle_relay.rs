@@ -3,13 +3,14 @@ use std::sync::Arc;
 use diesel::{
     prelude::*,
     sql_query,
-    sql_types::{Integer, Jsonb, Text, Uuid as SqlUuid},
+    sql_types::{BigInt, Integer, Jsonb, Nullable, Text, Uuid as SqlUuid},
 };
 use diesel_async::RunQueryDsl;
 use serde_json::Value;
 use uuid::Uuid;
 
 use crate::{
+    features::inventory::application::ports::InventoryRepository,
     integrations::sellable_item::{SellableItemLifecycleEvent, SellableItemRegistry},
     shared::database::DbPool,
 };
@@ -26,19 +27,65 @@ struct ClaimedOutboxEvent {
     attempts: i32,
 }
 
-/// Runs an at-least-once Product outbox relay. Claims are committed before
-/// dispatch, and acknowledgements are fenced by the claim token.
+#[derive(QueryableByName)]
+struct LatestLifecycleSnapshot {
+    #[diesel(sql_type = Jsonb)]
+    payload: Value,
+}
+
+#[derive(QueryableByName)]
+struct OutboxHealth {
+    #[diesel(sql_type = BigInt)]
+    pending_count: i64,
+    #[diesel(sql_type = Nullable<BigInt>)]
+    oldest_pending_seconds: Option<i64>,
+    #[diesel(sql_type = BigInt)]
+    dead_letter_count: i64,
+}
+
+/// Runs an at-least-once Product outbox relay and periodically reconciles
+/// Inventory against Product's latest delivered lifecycle facts.
 pub async fn run_sellable_item_lifecycle_relay(
     pool: DbPool,
     dispatcher: Arc<dyn SellableItemRegistry>,
+    inventory_repository: Arc<dyn InventoryRepository>,
 ) {
+    let mut reconciliation_interval =
+        tokio::time::interval(std::time::Duration::from_secs(300));
+    let mut health_interval = tokio::time::interval(std::time::Duration::from_secs(60));
+    reconciliation_interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    health_interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+
     loop {
-        match dispatch_batch(&pool, dispatcher.as_ref()).await {
-            Ok(0) => tokio::time::sleep(std::time::Duration::from_secs(1)).await,
-            Ok(_) => {}
-            Err(error) => {
-                tracing::error!(error = %error, "Sellable-item lifecycle relay batch failed");
-                tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+        tokio::select! {
+            _ = reconciliation_interval.tick() => {
+                match reconcile_latest_snapshots(&pool, inventory_repository.as_ref()).await {
+                    Ok((checked, repaired)) => {
+                        tracing::info!(
+                            checked,
+                            repaired,
+                            "Sellable-item lifecycle reconciliation completed"
+                        );
+                    }
+                    Err(error) => {
+                        tracing::error!(error = %error, "Sellable-item lifecycle reconciliation failed");
+                    }
+                }
+            }
+            _ = health_interval.tick() => {
+                if let Err(error) = log_outbox_health(&pool).await {
+                    tracing::warn!(error = %error, "Could not read lifecycle outbox health");
+                }
+            }
+            result = dispatch_batch(&pool, dispatcher.as_ref()) => {
+                match result {
+                    Ok(0) => tokio::time::sleep(std::time::Duration::from_secs(1)).await,
+                    Ok(_) => {}
+                    Err(error) => {
+                        tracing::error!(error = %error, "Sellable-item lifecycle relay batch failed");
+                        tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+                    }
+                }
             }
         }
     }
@@ -63,7 +110,7 @@ async fn dispatch_batch(
             FOR UPDATE SKIP LOCKED
         )
         UPDATE product_sellable_item_outbox AS outbox
-        SET claimed_until = NOW() + INTERVAL '30 seconds',
+        SET claimed_until = NOW() + INTERVAL '5 minutes',
             claim_token = gen_random_uuid(),
             attempts = outbox.attempts + 1
         FROM candidates
@@ -127,6 +174,113 @@ async fn dispatch_batch(
     Ok(count)
 }
 
+/// Replays the latest delivered Product fact only when Inventory is missing
+/// or behind. This repair path deliberately bypasses the inbox: it is a
+/// snapshot reconciliation, not another delivery of the original event.
+async fn reconcile_latest_snapshots(
+    pool: &DbPool,
+    inventory_repository: &dyn InventoryRepository,
+) -> Result<(usize, usize), Box<dyn std::error::Error + Send + Sync>> {
+    let mut conn = pool.get().await?;
+    let snapshots = sql_query(
+        r#"
+        SELECT latest.payload
+        FROM (
+            SELECT DISTINCT ON (subject_id)
+                subject_id, payload, delivered_at, subject_revision
+            FROM product_sellable_item_outbox
+            ORDER BY subject_id, subject_revision DESC
+        ) AS latest
+        WHERE latest.delivered_at IS NOT NULL
+        "#,
+    )
+    .load::<LatestLifecycleSnapshot>(&mut conn)
+    .await?;
+    drop(conn);
+
+    let mut checked = 0;
+    let mut repaired = 0;
+
+    for snapshot in snapshots {
+        let event = match serde_json::from_value::<SellableItemLifecycleEvent>(snapshot.payload) {
+            Ok(event) => event,
+            Err(error) => {
+                tracing::error!(error = %error, "Invalid lifecycle snapshot in Product outbox");
+                continue;
+            }
+        };
+        checked += 1;
+
+        let current = match inventory_repository
+            .find_inventory_item_by_sellable_item(event.reference)
+            .await
+        {
+            Ok(current) => current,
+            Err(error) => {
+                tracing::warn!(
+                    reference = %event.reference.value(),
+                    error = %error,
+                    "Could not read Inventory lifecycle snapshot"
+                );
+                continue;
+            }
+        };
+
+        let is_behind = current
+            .as_ref()
+            .is_none_or(|item| item.lifecycle_revision() < event.revision);
+        if !is_behind {
+            continue;
+        }
+
+        match inventory_repository
+            .reconcile_lifecycle_event(event.clone())
+            .await
+        {
+            Ok(()) => repaired += 1,
+            Err(error) => tracing::warn!(
+                reference = %event.reference.value(),
+                error = %error,
+                "Could not repair Inventory lifecycle snapshot"
+            ),
+        }
+    }
+
+    Ok((checked, repaired))
+}
+
+async fn log_outbox_health(
+    pool: &DbPool,
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    let mut conn = pool.get().await?;
+    let health = sql_query(
+        r#"
+        SELECT
+            COUNT(*) FILTER (
+                WHERE delivered_at IS NULL AND dead_lettered_at IS NULL
+            )::BIGINT AS pending_count,
+            EXTRACT(EPOCH FROM (
+                NOW() - MIN(occurred_at) FILTER (
+                    WHERE delivered_at IS NULL AND dead_lettered_at IS NULL
+                )
+            ))::BIGINT AS oldest_pending_seconds,
+            COUNT(*) FILTER (WHERE dead_lettered_at IS NOT NULL)::BIGINT
+                AS dead_letter_count
+        FROM product_sellable_item_outbox
+        "#,
+    )
+    .get_result::<OutboxHealth>(&mut conn)
+    .await?;
+
+    tracing::info!(
+        pending_count = health.pending_count,
+        oldest_pending_seconds = health.oldest_pending_seconds,
+        dead_letter_count = health.dead_letter_count,
+        "Sellable-item lifecycle outbox health"
+    );
+    Ok(())
+}
+
 async fn mark_delivered(
     pool: &DbPool,
     id: Uuid,
@@ -164,7 +318,7 @@ async fn mark_failed(
         SET dead_lettered_at = CASE WHEN $3 >= 12 THEN NOW() ELSE NULL END,
             available_at = CASE
                 WHEN $3 >= 12 THEN available_at
-                ELSE NOW() + make_interval(secs => LEAST(300, power(2, LEAST($3, 8))::integer + floor(random() * 3)::integer)))
+                ELSE NOW() + make_interval(secs => LEAST(300, power(2, LEAST($3, 8))::integer + floor(random() * 3)::integer))
             END,
             claimed_until = NULL,
             claim_token = NULL,
