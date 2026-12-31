@@ -39,10 +39,9 @@ use crate::{
             state::{InventoryReaderState, InventoryWriterState},
         },
         order::{
-            application::ports::OrderReservationRepository,
-            infrastructure::PostgresOrderReservationRepository,
-            state::OrderState,
             OrderReservationWorkflowOutcome, ProcessOrderReservations,
+            application::ports::OrderReservationRepository,
+            infrastructure::PostgresOrderReservationRepository, state::OrderState,
         },
         product::{
             application::ports::{
@@ -66,11 +65,11 @@ use crate::{
     integrations::{
         category_attribute::CategoryAttributeCatalogAdapter,
         category_product_type::ProductTypeCatalogAdapter as CategoryProductTypeCatalogAdapter,
+        order_inventory::InventoryOrderGateway,
         product_attribute::AttributeCatalogAdapter,
         product_product_type::ProductTypeCatalogAdapter,
         product_type_attribute::ProductTypeAttributeCatalogAdapter,
         sellable_item::{InventorySellableItemAdapter, SellableItemRegistry},
-        order_inventory::InventoryOrderGateway,
     },
     shared::database::{DbPool, DbPoolSettings, create_pool_with_settings},
 };
