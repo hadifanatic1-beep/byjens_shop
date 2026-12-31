@@ -2,8 +2,8 @@
 //!
 //! These tests exercise the real Inventory repository and composition adapter
 //! against the guarded shared test database. Every row uses fresh UUIDs and
-//! is explicitly removed, including stock rows that intentionally block
-//! unregistration.
+//! is explicitly removed after assertions; retirement itself preserves
+//! the Inventory item and its stock history.
 
 mod common;
 
