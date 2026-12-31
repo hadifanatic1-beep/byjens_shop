@@ -58,9 +58,7 @@ impl ProcessOrderReservations {
         order_id: Uuid,
         warehouse_code: &str,
     ) -> Result<(), OrderReservationWorkflowError> {
-        self.repository
-            .initialize(order_id, warehouse_code)
-            .await?;
+        self.repository.initialize(order_id, warehouse_code).await?;
         Ok(())
     }
 
@@ -221,11 +219,7 @@ impl ProcessOrderReservations {
                     self.renew(&mut claim).await?;
                     if claim.lines[index].status == OrderItemReservationStatus::Reserved {
                         self.repository
-                            .mark_release_pending(
-                                claim.order_id,
-                                claim.claim_token,
-                                order_item_id,
-                            )
+                            .mark_release_pending(claim.order_id, claim.claim_token, order_item_id)
                             .await?;
                         claim.lines[index].status = OrderItemReservationStatus::ReleasePending;
                     }
@@ -248,11 +242,7 @@ impl ProcessOrderReservations {
                     }
 
                     self.repository
-                        .record_released(
-                            claim.order_id,
-                            claim.claim_token,
-                            order_item_id,
-                        )
+                        .record_released(claim.order_id, claim.claim_token, order_item_id)
                         .await?;
                     claim.lines[index].status = OrderItemReservationStatus::Released;
                 }
@@ -318,7 +308,6 @@ fn is_definitive_reservation_error(error: &OrderInventoryGatewayError) -> bool {
     )
 }
 
-
 #[cfg(test)]
 mod tests {
     use std::{sync::Arc, time::Duration};
@@ -345,7 +334,11 @@ mod tests {
         }
     }
 
-    fn claim(order_id: Uuid, claim_token: Uuid, lines: Vec<OrderReservationLine>) -> ClaimedOrderReservation {
+    fn claim(
+        order_id: Uuid,
+        claim_token: Uuid,
+        lines: Vec<OrderReservationLine>,
+    ) -> ClaimedOrderReservation {
         ClaimedOrderReservation {
             order_id,
             warehouse_code: "MAIN".to_owned(),
@@ -367,13 +360,10 @@ mod tests {
         let claimed = claim(order_id, claim_token, vec![pending_line(order_item_id)]);
 
         let mut repository = MockOrderReservationRepository::new();
-        repository
-            .expect_claim_next()
-            .once()
-            .returning(move |_| {
-                let claimed = claimed.clone();
-                Box::pin(async move { Ok(Some(claimed)) })
-            });
+        repository.expect_claim_next().once().returning(move |_| {
+            let claimed = claimed.clone();
+            Box::pin(async move { Ok(Some(claimed)) })
+        });
         repository
             .expect_renew_claim()
             .once()
@@ -390,17 +380,14 @@ mod tests {
             .returning(|_, _, _| Box::pin(async { Ok(()) }));
 
         let mut inventory = MockOrderInventoryGateway::new();
-        inventory
-            .expect_reserve()
-            .once()
-            .returning(move |_| {
-                Box::pin(async move {
-                    Ok(ReservedOrderLine {
-                        inventory_item_id,
-                        reservation_id,
-                    })
+        inventory.expect_reserve().once().returning(move |_| {
+            Box::pin(async move {
+                Ok(ReservedOrderLine {
+                    inventory_item_id,
+                    reservation_id,
                 })
-            });
+            })
+        });
 
         let workflow = ProcessOrderReservations::new(
             Arc::new(repository),
@@ -414,7 +401,10 @@ mod tests {
             .await
             .expect("reservation workflow succeeds");
 
-        assert_eq!(outcome, OrderReservationWorkflowOutcome::Reserved { order_id });
+        assert_eq!(
+            outcome,
+            OrderReservationWorkflowOutcome::Reserved { order_id }
+        );
     }
 
     #[tokio::test]
@@ -455,14 +445,9 @@ mod tests {
             .returning(|_, _, _| Box::pin(async { Ok(()) }));
 
         let mut inventory = MockOrderInventoryGateway::new();
-        inventory
-            .expect_reserve()
-            .once()
-            .returning(|_| {
-                Box::pin(async {
-                    Err(OrderInventoryGatewayError::WarehouseUnavailable)
-                })
-            });
+        inventory.expect_reserve().once().returning(|_| {
+            Box::pin(async { Err(OrderInventoryGatewayError::WarehouseUnavailable) })
+        });
 
         let workflow = ProcessOrderReservations::new(
             Arc::new(repository),
