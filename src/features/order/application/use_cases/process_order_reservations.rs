@@ -320,3 +320,168 @@ fn is_definitive_reservation_error(error: &OrderInventoryGatewayError) -> bool {
             | OrderInventoryGatewayError::InventoryItemUnavailable
     )
 }
+
+
+#[cfg(test)]
+mod tests {
+    use std::{sync::Arc, time::Duration};
+
+    use chrono::{Duration as ChronoDuration, Utc};
+
+    use super::*;
+    use crate::features::order::application::ports::{
+        MockOrderInventoryGateway, MockOrderReservationRepository, OrderReservationLine,
+        ReservedOrderLine,
+    };
+
+    fn pending_line(order_item_id: Uuid) -> OrderReservationLine {
+        OrderReservationLine {
+            order_item_id,
+            product_id: Uuid::new_v4(),
+            variant_id: None,
+            quantity: 2,
+            inventory_item_id: None,
+            reservation_id: None,
+            idempotency_key: Uuid::new_v4(),
+            release_idempotency_key: Uuid::new_v4(),
+            status: OrderItemReservationStatus::Pending,
+        }
+    }
+
+    fn claim(order_id: Uuid, claim_token: Uuid, lines: Vec<OrderReservationLine>) -> ClaimedOrderReservation {
+        ClaimedOrderReservation {
+            order_id,
+            warehouse_code: "MAIN".to_owned(),
+            reservation_expires_at: Utc::now() + ChronoDuration::minutes(15),
+            claim_token,
+            claimed_until: Utc::now() + ChronoDuration::seconds(30),
+            status: OrderReservationAttemptStatus::Reserving,
+            lines,
+        }
+    }
+
+    #[tokio::test]
+    async fn successful_reservation_persists_line_and_completes_attempt() {
+        let order_id = Uuid::new_v4();
+        let order_item_id = Uuid::new_v4();
+        let claim_token = Uuid::new_v4();
+        let inventory_item_id = Uuid::new_v4();
+        let reservation_id = Uuid::new_v4();
+        let claimed = claim(order_id, claim_token, vec![pending_line(order_item_id)]);
+
+        let mut repository = MockOrderReservationRepository::new();
+        repository
+            .expect_claim_next()
+            .once()
+            .returning(move |_| {
+                let claimed = claimed.clone();
+                Box::pin(async move { Ok(Some(claimed)) })
+            });
+        repository
+            .expect_renew_claim()
+            .once()
+            .returning(move |_, _, _| {
+                Box::pin(async move { Ok(Utc::now() + ChronoDuration::seconds(45)) })
+            });
+        repository
+            .expect_record_reserved()
+            .once()
+            .returning(|_, _, _, _, _| Box::pin(async { Ok(()) }));
+        repository
+            .expect_complete()
+            .once()
+            .returning(|_, _, _| Box::pin(async { Ok(()) }));
+
+        let mut inventory = MockOrderInventoryGateway::new();
+        inventory
+            .expect_reserve()
+            .once()
+            .returning(move |_| {
+                Box::pin(async move {
+                    Ok(ReservedOrderLine {
+                        inventory_item_id,
+                        reservation_id,
+                    })
+                })
+            });
+
+        let workflow = ProcessOrderReservations::new(
+            Arc::new(repository),
+            Arc::new(inventory),
+            Duration::from_secs(30),
+        )
+        .expect("workflow is configured with a valid lease");
+
+        let outcome = workflow
+            .process_next()
+            .await
+            .expect("reservation workflow succeeds");
+
+        assert_eq!(outcome, OrderReservationWorkflowOutcome::Reserved { order_id });
+    }
+
+    #[tokio::test]
+    async fn definitive_reservation_failure_marks_remaining_lines_and_compensates() {
+        let order_id = Uuid::new_v4();
+        let claim_token = Uuid::new_v4();
+        let claimed = claim(
+            order_id,
+            claim_token,
+            vec![pending_line(Uuid::new_v4()), pending_line(Uuid::new_v4())],
+        );
+
+        let mut repository = MockOrderReservationRepository::new();
+        repository
+            .expect_claim_next()
+            .once()
+            .returning(move |_| {
+                let claimed = claimed.clone();
+                Box::pin(async move { Ok(Some(claimed)) })
+            });
+        repository
+            .expect_renew_claim()
+            .once()
+            .returning(move |_, _, _| {
+                Box::pin(async move { Ok(Utc::now() + ChronoDuration::seconds(45)) })
+            });
+        repository
+            .expect_record_line_failed()
+            .times(2)
+            .returning(|_, _, _, _| Box::pin(async { Ok(()) }));
+        repository
+            .expect_begin_compensation()
+            .once()
+            .returning(|_, _| Box::pin(async { Ok(()) }));
+        repository
+            .expect_complete()
+            .once()
+            .returning(|_, _, _| Box::pin(async { Ok(()) }));
+
+        let mut inventory = MockOrderInventoryGateway::new();
+        inventory
+            .expect_reserve()
+            .once()
+            .returning(|_| {
+                Box::pin(async {
+                    Err(OrderInventoryGatewayError::WarehouseUnavailable)
+                })
+            });
+
+        let workflow = ProcessOrderReservations::new(
+            Arc::new(repository),
+            Arc::new(inventory),
+            Duration::from_secs(30),
+        )
+        .expect("workflow is configured with a valid lease");
+
+        let outcome = workflow
+            .process_next()
+            .await
+            .expect("definitive failure is compensated");
+
+        assert_eq!(
+            outcome,
+            OrderReservationWorkflowOutcome::Compensated { order_id }
+        );
+    }
+}
