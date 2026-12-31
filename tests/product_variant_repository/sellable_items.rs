@@ -20,6 +20,26 @@ struct SellableItemIdRow {
     id: Uuid,
 }
 
+async fn lifecycle_event_count(
+    pool: &DbPool,
+    reference: Uuid,
+    revision: i16,
+    event_type: &str,
+) -> i64 {
+    let mut connection = pool.get().await.expect("connection");
+    sql_query(
+        "SELECT count(*)::BIGINT AS count FROM product_sellable_item_outbox
+         WHERE subject_id = $1 AND subject_revision = $2 AND event_type = $3",
+    )
+    .bind::<sql_types::Uuid, _>(reference)
+    .bind::<sql_types::SmallInt, _>(revision)
+    .bind::<sql_types::Text, _>(event_type)
+    .get_result::<CountRow>(&mut connection)
+    .await
+    .expect("lifecycle event count reads")
+    .count
+}
+
 async fn product_level_item_count(pool: &DbPool, product_id: Uuid) -> i64 {
     let mut connection = pool.get().await.expect("connection");
     sql_query("SELECT count(*)::BIGINT AS count FROM sellable_items WHERE product_id = $1")
@@ -83,6 +103,9 @@ async fn first_variant_creation_replaces_product_level_sellable_item() {
         "Simple product starts with one product-level item"
     );
 
+    let product_sellable_id = product_level_item_id(&pool, product.id().value())
+        .await
+        .expect("Simple product identity exists");
     let repository = world.variant_repository();
     let variant = VariantWorld::variant(product.id(), vec![(color.id(), options[0])], None, 100, 0)
         .expect("variant");
@@ -101,6 +124,19 @@ async fn first_variant_creation_replaces_product_level_sellable_item() {
         variant_level_item_count(&pool, variant.id().value()).await,
         1,
         "the variant must own exactly one variant-level item"
+    );
+    let variant_sellable_id = variant_level_item_id(&pool, variant.id().value())
+        .await
+        .expect("variant identity exists");
+    assert_eq!(
+        lifecycle_event_count(&pool, product_sellable_id, 2, "sellable_item.retired").await,
+        1,
+        "first variant retires the former product identity"
+    );
+    assert_eq!(
+        lifecycle_event_count(&pool, variant_sellable_id, 1, "sellable_item.registered").await,
+        1,
+        "variant registration is recorded in the same transaction"
     );
 
     world.cleanup().await.expect("cleanup");
