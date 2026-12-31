@@ -284,15 +284,12 @@ impl ProcessOrderReservations {
         claim: &mut ClaimedOrderReservation,
         reason: &str,
     ) -> Result<(), OrderReservationWorkflowError> {
+        let order_id = claim.order_id;
+        let claim_token = claim.claim_token;
         for line in &mut claim.lines {
             if line.status == OrderItemReservationStatus::Pending {
                 self.repository
-                    .record_line_failed(
-                        claim.order_id,
-                        claim.claim_token,
-                        line.order_item_id,
-                        reason,
-                    )
+                    .record_line_failed(order_id, claim_token, line.order_item_id, reason)
                     .await?;
                 line.status = OrderItemReservationStatus::Failed;
             }
