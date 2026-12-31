@@ -45,11 +45,26 @@ fn normalizes_address_fields_and_coordinates() {
 fn rejects_coordinates_when_only_one_is_provided() {
     let now = Utc::now();
     let result = DeliveryAddress::new(
-        Uuid::new_v4(), None, "Jane", "+15550100", "US", None,
-        "San Francisco", None, "1 Market Street", None, Some(37.0), None, false, now,
+        Uuid::new_v4(),
+        None,
+        "Jane",
+        "+15550100",
+        "US",
+        None,
+        "San Francisco",
+        None,
+        "1 Market Street",
+        None,
+        Some(37.0),
+        None,
+        false,
+        now,
     );
 
-    assert_eq!(result.unwrap_err(), DeliveryAddressError::InvalidCoordinates);
+    assert_eq!(
+        result.unwrap_err(),
+        DeliveryAddressError::InvalidCoordinates
+    );
 }
 
 #[test]
@@ -62,11 +77,25 @@ fn rejects_out_of_range_and_non_finite_coordinates() {
         (Some(0.0), Some(f64::INFINITY)),
     ] {
         let result = DeliveryAddress::new(
-            Uuid::new_v4(), None, "Jane", "+15550100", "US", None,
-            "San Francisco", None, "1 Market Street", None,
-            latitude, longitude, false, now,
+            Uuid::new_v4(),
+            None,
+            "Jane",
+            "+15550100",
+            "US",
+            None,
+            "San Francisco",
+            None,
+            "1 Market Street",
+            None,
+            latitude,
+            longitude,
+            false,
+            now,
         );
-        assert_eq!(result.unwrap_err(), DeliveryAddressError::InvalidCoordinates);
+        assert_eq!(
+            result.unwrap_err(),
+            DeliveryAddressError::InvalidCoordinates
+        );
     }
 }
 
@@ -74,14 +103,41 @@ fn rejects_out_of_range_and_non_finite_coordinates() {
 fn rejects_invalid_country_code_and_empty_required_fields() {
     let now = Utc::now();
     let country = DeliveryAddress::new(
-        Uuid::new_v4(), None, "Jane", "+15550100", "USA", None,
-        "San Francisco", None, "1 Market Street", None, None, None, false, now,
+        Uuid::new_v4(),
+        None,
+        "Jane",
+        "+15550100",
+        "USA",
+        None,
+        "San Francisco",
+        None,
+        "1 Market Street",
+        None,
+        None,
+        None,
+        false,
+        now,
     );
-    assert_eq!(country.unwrap_err(), DeliveryAddressError::InvalidCountryCode);
+    assert_eq!(
+        country.unwrap_err(),
+        DeliveryAddressError::InvalidCountryCode
+    );
 
     let city = DeliveryAddress::new(
-        Uuid::new_v4(), None, "Jane", "+15550100", "US", None,
-        "   ", None, "1 Market Street", None, None, None, false, now,
+        Uuid::new_v4(),
+        None,
+        "Jane",
+        "+15550100",
+        "US",
+        None,
+        "   ",
+        None,
+        "1 Market Street",
+        None,
+        None,
+        None,
+        false,
+        now,
     );
     assert_eq!(city.unwrap_err(), DeliveryAddressError::InvalidCity);
 }
@@ -91,13 +147,22 @@ fn reconstitution_rejects_inconsistent_timestamps() {
     let now = Utc::now();
     let address = valid_address(now);
     let result = DeliveryAddress::reconstitute(
-        address.id(), address.owner_user_id(), address.label().map(str::to_owned),
-        address.recipient_name().to_owned(), address.recipient_phone().to_owned(),
-        address.country_code().to_owned(), address.region().map(str::to_owned),
-        address.city().to_owned(), address.postal_code().map(str::to_owned),
-        address.address_line_1().to_owned(), address.address_line_2().map(str::to_owned),
-        address.latitude_e7(), address.longitude_e7(), address.is_default(),
-        now, now - Duration::seconds(1),
+        address.id(),
+        address.owner_user_id(),
+        address.label().map(str::to_owned),
+        address.recipient_name().to_owned(),
+        address.recipient_phone().to_owned(),
+        address.country_code().to_owned(),
+        address.region().map(str::to_owned),
+        address.city().to_owned(),
+        address.postal_code().map(str::to_owned),
+        address.address_line_1().to_owned(),
+        address.address_line_2().map(str::to_owned),
+        address.latitude_e7(),
+        address.longitude_e7(),
+        address.is_default(),
+        now,
+        now - Duration::seconds(1),
     );
 
     assert_eq!(result.unwrap_err(), DeliveryAddressError::InvalidTimestamps);

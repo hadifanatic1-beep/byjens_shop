@@ -213,7 +213,10 @@ impl DeliveryAddress {
         let address_line_1 = address_line_1.trim().to_owned();
         let address_line_2 = normalize_optional(address_line_2);
 
-        if label.as_ref().is_some_and(|value| value.chars().count() > LABEL_MAX) {
+        if label
+            .as_ref()
+            .is_some_and(|value| value.chars().count() > LABEL_MAX)
+        {
             return Err(DeliveryAddressError::InvalidLabel);
         }
         if recipient_name.is_empty() || recipient_name.chars().count() > NAME_MAX {
@@ -225,18 +228,26 @@ impl DeliveryAddress {
         if country_code.len() != 2 || !country_code.bytes().all(|byte| byte.is_ascii_uppercase()) {
             return Err(DeliveryAddressError::InvalidCountryCode);
         }
-        if region.as_ref().is_some_and(|value| value.chars().count() > LOCATION_MAX) {
+        if region
+            .as_ref()
+            .is_some_and(|value| value.chars().count() > LOCATION_MAX)
+        {
             return Err(DeliveryAddressError::InvalidRegion);
         }
         if city.is_empty() || city.chars().count() > LOCATION_MAX {
             return Err(DeliveryAddressError::InvalidCity);
         }
-        if postal_code.as_ref().is_some_and(|value| value.chars().count() > POSTAL_CODE_MAX) {
+        if postal_code
+            .as_ref()
+            .is_some_and(|value| value.chars().count() > POSTAL_CODE_MAX)
+        {
             return Err(DeliveryAddressError::InvalidPostalCode);
         }
         if address_line_1.is_empty()
             || address_line_1.chars().count() > ADDRESS_LINE_MAX
-            || address_line_2.as_ref().is_some_and(|value| value.chars().count() > ADDRESS_LINE_MAX)
+            || address_line_2
+                .as_ref()
+                .is_some_and(|value| value.chars().count() > ADDRESS_LINE_MAX)
         {
             return Err(DeliveryAddressError::InvalidAddressLine);
         }
@@ -272,31 +283,83 @@ impl DeliveryAddress {
         ))
     }
 
-    pub fn id(&self) -> Uuid { self.id }
-    pub fn owner_user_id(&self) -> Uuid { self.owner_user_id }
-    pub fn label(&self) -> Option<&str> { self.label.as_deref() }
-    pub fn recipient_name(&self) -> &str { &self.recipient_name }
-    pub fn recipient_phone(&self) -> &str { &self.recipient_phone }
-    pub fn country_code(&self) -> &str { &self.country_code }
-    pub fn region(&self) -> Option<&str> { self.region.as_deref() }
-    pub fn city(&self) -> &str { &self.city }
-    pub fn postal_code(&self) -> Option<&str> { self.postal_code.as_deref() }
-    pub fn address_line_1(&self) -> &str { &self.address_line_1 }
-    pub fn address_line_2(&self) -> Option<&str> { self.address_line_2.as_deref() }
-    pub fn latitude(&self) -> Option<f64> {
-        self.latitude_e7.map(|value| f64::from(value) / COORDINATE_SCALE)
+    pub fn id(&self) -> Uuid {
+        self.id
     }
-    pub fn longitude(&self) -> Option<f64> {
-        self.longitude_e7.map(|value| f64::from(value) / COORDINATE_SCALE)
-    }
-    pub fn latitude_e7(&self) -> Option<i32> { self.latitude_e7 }
-    pub fn longitude_e7(&self) -> Option<i32> { self.longitude_e7 }
-    pub fn is_default(&self) -> bool { self.is_default }
-    pub fn created_at(&self) -> DateTime<Utc> { self.created_at }
-    pub fn updated_at(&self) -> DateTime<Utc> { self.updated_at }
 
+    pub fn owner_user_id(&self) -> Uuid {
+        self.owner_user_id
+    }
+
+    pub fn label(&self) -> Option<&str> {
+        self.label.as_deref()
+    }
+
+    pub fn recipient_name(&self) -> &str {
+        &self.recipient_name
+    }
+
+    pub fn recipient_phone(&self) -> &str {
+        &self.recipient_phone
+    }
+
+    pub fn country_code(&self) -> &str {
+        &self.country_code
+    }
+
+    pub fn region(&self) -> Option<&str> {
+        self.region.as_deref()
+    }
+
+    pub fn city(&self) -> &str {
+        &self.city
+    }
+
+    pub fn postal_code(&self) -> Option<&str> {
+        self.postal_code.as_deref()
+    }
+
+    pub fn address_line_1(&self) -> &str {
+        &self.address_line_1
+    }
+
+    pub fn address_line_2(&self) -> Option<&str> {
+        self.address_line_2.as_deref()
+    }
+
+    pub fn latitude(&self) -> Option<f64> {
+        self.latitude_e7
+            .map(|value| f64::from(value) / COORDINATE_SCALE)
+    }
+
+    pub fn longitude(&self) -> Option<f64> {
+        self.longitude_e7
+            .map(|value| f64::from(value) / COORDINATE_SCALE)
+    }
+
+    pub fn latitude_e7(&self) -> Option<i32> {
+        self.latitude_e7
+    }
+
+    pub fn longitude_e7(&self) -> Option<i32> {
+        self.longitude_e7
+    }
+
+    pub fn is_default(&self) -> bool {
+        self.is_default
+    }
+
+    pub fn created_at(&self) -> DateTime<Utc> {
+        self.created_at
+    }
+
+    pub fn updated_at(&self) -> DateTime<Utc> {
+        self.updated_at
+    }
 }
 
 fn normalize_optional(value: Option<String>) -> Option<String> {
-    value.map(|value| value.trim().to_owned()).filter(|value| !value.is_empty())
+    value
+        .map(|value| value.trim().to_owned())
+        .filter(|value| !value.is_empty())
 }
