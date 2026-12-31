@@ -209,6 +209,10 @@ mod tests {
             },
             state::CategoryState,
         },
+        delivery::{
+            application::ports::{MockDeliveryAddressRepository, MockDeliveryCatalogRepository},
+            state::DeliveryState,
+        },
         inventory::{
             application::ports::{
                 MockStockMovementReadRepository, MockStockReservationReadRepository,
@@ -250,6 +254,10 @@ mod tests {
 
         AppState::new(
             crate::app::AppFeatureStates {
+                delivery: DeliveryState::new(
+                    Arc::new(MockDeliveryAddressRepository::new()),
+                    Arc::new(MockDeliveryCatalogRepository::new()),
+                ),
                 category: CategoryState::new(
                     Arc::new(MockCategoryRepository::new()),
                     Arc::new(MockCategoryFilterRepository::new()),

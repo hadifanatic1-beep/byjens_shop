@@ -27,6 +27,13 @@ use crate::{
             infrastructure::{PostgresCategoryFilterRepository, PostgresCategoryRepository},
             state::CategoryState,
         },
+        delivery::{
+            application::ports::{DeliveryAddressRepository, DeliveryCatalogRepository},
+            infrastructure::{
+                PostgresDeliveryAddressRepository, PostgresDeliveryCatalogRepository,
+            },
+            state::DeliveryState,
+        },
         inventory::{
             application::{
                 ExpireDueStockReservations, ExpireDueStockReservationsRequest,
@@ -209,6 +216,12 @@ fn build_app(
     Arc<ExpirePendingOrders>,
 ) {
     let readiness_pool = pool.clone();
+    let delivery_address_repository: Arc<dyn DeliveryAddressRepository> =
+        Arc::new(PostgresDeliveryAddressRepository::new(pool.clone()));
+    let delivery_catalog_repository: Arc<dyn DeliveryCatalogRepository> =
+        Arc::new(PostgresDeliveryCatalogRepository::new(pool.clone()));
+    let delivery_state =
+        DeliveryState::new(delivery_address_repository, delivery_catalog_repository);
     let category_repository: Arc<dyn CategoryRepository> =
         Arc::new(PostgresCategoryRepository::new(pool.clone()));
     let attribute_repository: Arc<dyn AttributeRepository> =
@@ -318,6 +331,7 @@ fn build_app(
 
     let state = AppState::new(
         AppFeatureStates {
+            delivery: delivery_state,
             category: category_state,
             attribute: attribute_state,
             attribute_reader: attribute_reader_state,
