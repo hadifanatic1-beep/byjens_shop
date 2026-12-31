@@ -12,7 +12,10 @@ use diesel_async::RunQueryDsl;
 use uuid::Uuid;
 
 use byjens_shop::{
-    app::sellable_item_lifecycle_relay::dispatch_sellable_item_lifecycle_batch,
+    app::sellable_item_lifecycle_relay::{
+        acknowledge_sellable_item_lifecycle_event, dispatch_sellable_item_lifecycle_batch,
+        report_sellable_item_lifecycle_outbox_health,
+    },
     features::inventory::{
         application::ports::InventoryRepository, infrastructure::PostgresInventoryRepository,
     },
@@ -121,6 +124,9 @@ async fn relay_redelivery_after_inventory_commit_is_idempotent() {
     dispatch_sellable_item_lifecycle_batch(&pool, &dispatcher)
         .await
         .expect("redelivery");
+    report_sellable_item_lifecycle_outbox_health(&pool)
+        .await
+        .expect("outbox health report");
 
     assert_eq!(
         count(
@@ -164,6 +170,80 @@ async fn relay_redelivery_after_inventory_commit_is_idempotent() {
         .execute(&mut conn)
         .await
         .expect("cleanup inbox row");
+    sql_query("DELETE FROM product_sellable_item_outbox WHERE id = $1")
+        .bind::<SqlUuid, _>(event.event_id)
+        .execute(&mut conn)
+        .await
+        .expect("cleanup outbox row");
+}
+
+#[tokio::test]
+async fn stale_claim_token_cannot_acknowledge_a_reclaimed_event() {
+    let pool = common::database::setup()
+        .await
+        .expect("connect to guarded test database");
+    let reference = SellableItemReference::from_uuid(Uuid::new_v4());
+    let event = SellableItemLifecycleEvent {
+        event_id: Uuid::new_v4(),
+        reference,
+        revision: 1,
+        transition: SellableItemTransition::Registered,
+        schema_version: 1,
+        occurred_at: Utc::now(),
+    };
+    let payload = serde_json::to_value(&event).expect("serialize lifecycle event");
+    let current_claim_token = Uuid::new_v4();
+    let stale_claim_token = Uuid::new_v4();
+
+    {
+        let mut conn = pool.get().await.expect("test database connection");
+        sql_query(
+            r#"
+            INSERT INTO product_sellable_item_outbox
+                (id, subject_id, subject_revision, event_type, schema_version,
+                 payload, occurred_at, available_at, attempts, claimed_until, claim_token)
+            VALUES ($1, $2, 1, 'sellable_item.registered', 1, $3, $4,
+                    NOW(), 1, NOW() + INTERVAL '5 minutes', $5)
+            "#,
+        )
+        .bind::<SqlUuid, _>(event.event_id)
+        .bind::<SqlUuid, _>(reference.value())
+        .bind::<Jsonb, _>(payload)
+        .bind::<Timestamptz, _>(event.occurred_at)
+        .bind::<SqlUuid, _>(current_claim_token)
+        .execute(&mut conn)
+        .await
+        .expect("insert claimed outbox event");
+    }
+
+    acknowledge_sellable_item_lifecycle_event(&pool, event.event_id, stale_claim_token)
+        .await
+        .expect("stale acknowledgement is harmless");
+    assert_eq!(
+        count(
+            &pool,
+            "SELECT COUNT(*)::BIGINT AS count FROM product_sellable_item_outbox WHERE id = $1 AND delivered_at IS NULL AND claim_token IS NOT NULL",
+            event.event_id,
+        )
+        .await,
+        1,
+        "a stale worker cannot acknowledge a newer claim"
+    );
+
+    acknowledge_sellable_item_lifecycle_event(&pool, event.event_id, current_claim_token)
+        .await
+        .expect("current claim acknowledges event");
+    assert_eq!(
+        count(
+            &pool,
+            "SELECT COUNT(*)::BIGINT AS count FROM product_sellable_item_outbox WHERE id = $1 AND delivered_at IS NOT NULL",
+            event.event_id,
+        )
+        .await,
+        1
+    );
+
+    let mut conn = pool.get().await.expect("test database connection");
     sql_query("DELETE FROM product_sellable_item_outbox WHERE id = $1")
         .bind::<SqlUuid, _>(event.event_id)
         .execute(&mut conn)
