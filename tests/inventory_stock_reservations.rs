@@ -22,7 +22,7 @@ use byjens_shop::features::inventory::{
     domain::{InventoryItemId, ReservationReferenceType, WarehouseId},
     infrastructure::PostgresStockReservationRepository,
 };
-use diesel::{sql_query, sql_types};
+use diesel::{prelude::*, sql_query, sql_types};
 use diesel_async::RunQueryDsl;
 use uuid::Uuid;
 
