@@ -84,9 +84,22 @@ impl SessionRepository for PostgresSessionRepository {
                 id, user_id, audience, token_hash, device_name, user_agent,
                 ip_address, created_at, last_seen_at, idle_expires_at,
                 absolute_expires_at
-             ) VALUES (
+             )
+             SELECT
                 $1, $2, $3, $4, $5, $6, $7::inet, $8, $9, $10, $11
-             )",
+             FROM auth_users AS u
+             WHERE u.id = $2
+               AND u.status = 'active'
+               AND (
+                    $3 = 'customer'
+                    OR EXISTS (
+                        SELECT 1
+                        FROM auth_user_roles AS user_role
+                        JOIN auth_roles AS role ON role.id = user_role.role_id
+                        WHERE user_role.user_id = u.id
+                          AND role.code <> 'customer'
+                    )
+               )",
         )
         .bind::<sql_types::Uuid, _>(session.id)
         .bind::<sql_types::Uuid, _>(session.user_id)
@@ -102,6 +115,12 @@ impl SessionRepository for PostgresSessionRepository {
         .execute(&mut conn)
         .await
         .map_err(map_database_error)?;
+
+        if affected == 0 {
+            return Err(SessionRepositoryError::InvalidStoredData(
+                "Cannot create a session for an inactive or unauthorized user".to_owned(),
+            ));
+        }
 
         Ok(())
     }
@@ -137,6 +156,16 @@ impl SessionRepository for PostgresSessionRepository {
                   AND s.idle_expires_at > $3
                   AND s.absolute_expires_at > $3
                   AND u.status = 'active'
+                  AND (
+                      s.audience = 'customer'
+                      OR EXISTS (
+                          SELECT 1
+                          FROM auth_user_roles AS user_role
+                          JOIN auth_roles AS role ON role.id = user_role.role_id
+                          WHERE user_role.user_id = u.id
+                            AND role.code <> 'customer'
+                      )
+                  )
                 RETURNING s.id, s.user_id, s.audience
              )
              SELECT
