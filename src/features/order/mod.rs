@@ -5,6 +5,9 @@ pub mod domain;
 pub mod infrastructure;
 
 pub use application::{
-    OrderInventoryGateway, OrderInventoryGatewayError, OrderRepository, OrderRepositoryError,
+    ClaimedOrderReservation, OrderInventoryGateway, OrderInventoryGatewayError,
+    OrderItemReservationStatus, OrderReservationAttemptStatus, OrderReservationCompletion,
+    OrderReservationLine, OrderReservationRepository, OrderReservationRepositoryError,
+    OrderRepository, OrderRepositoryError,
 };
 pub use infrastructure::PostgresOrderRepository;
