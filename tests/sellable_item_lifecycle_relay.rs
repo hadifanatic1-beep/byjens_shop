@@ -15,11 +15,11 @@ use byjens_shop::{
         application::ports::InventoryRepository,
         infrastructure::PostgresInventoryRepository,
     },
-    shared::database::DbPool,
     integrations::sellable_item::{
         InventorySellableItemAdapter, SellableItemLifecycleEvent, SellableItemReference,
         SellableItemTransition,
     },
+    shared::database::DbPool,
 };
 
 #[derive(QueryableByName)]
