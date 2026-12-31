@@ -8,7 +8,10 @@ use crate::features::inventory::application::ports::{
     InventoryRepository, InventoryRepositoryError,
 };
 
-use super::{SellableItemLifecycleEvent, SellableItemReference, SellableItemRegistry, SellableItemRegistryError};
+use super::{
+    SellableItemLifecycleEvent, SellableItemReference, SellableItemRegistry,
+    SellableItemRegistryError,
+};
 
 /// Composition-boundary adapter from the shared lifecycle contract
 /// into Inventory's application repository port.
