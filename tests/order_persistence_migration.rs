@@ -110,10 +110,7 @@ fn new_test_order() -> Order {
 
     Order::create(
         OrderId::new(),
-        OrderNumber::new(format!(
-            "ORD-{}",
-            Uuid::new_v4().simple().to_string().to_ascii_uppercase()
-        ))
+        OrderNumber::new(Uuid::new_v4().simple().to_string().to_ascii_uppercase())
         .expect("order number is valid"),
         BuyerId::from_uuid(Uuid::new_v4()),
         BuyerSnapshot::new("Ada", "Lovelace", "+12025550100", None)
