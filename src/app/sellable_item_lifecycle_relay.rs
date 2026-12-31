@@ -76,6 +76,11 @@ async fn dispatch_batch(
     .await?;
 
     let count = claimed.len();
+    // The claim statement has committed. Release the Product connection
+    // before calling Inventory so the two local transactions never share
+    // a checked-out connection (or hold Product locks during dispatch).
+    drop(conn);
+
     for row in claimed {
         let delivery = serde_json::from_value::<SellableItemLifecycleEvent>(row.payload)
             .map_err(|error| format!("invalid lifecycle event payload: {error}"));
@@ -83,24 +88,15 @@ async fn dispatch_batch(
         match delivery {
             Ok(event) => match dispatcher.apply_lifecycle_event(event).await {
                 Ok(()) => {
-                    sql_query(
-                        "UPDATE product_sellable_item_outbox
-                         SET delivered_at = NOW(), claimed_until = NULL, claim_token = NULL,
-                             last_error = NULL
-                         WHERE id = $1 AND claim_token = $2",
-                    )
-                    .bind::<SqlUuid, _>(row.id)
-                    .bind::<SqlUuid, _>(row.claim_token)
-                    .execute(&mut conn)
-                    .await?;
+                    mark_delivered(pool, row.id, row.claim_token).await?;
                 }
                 Err(error) => {
-                    mark_failed(&mut conn, row.id, row.claim_token, row.attempts, &error.to_string())
+                    mark_failed(pool, row.id, row.claim_token, row.attempts, &error.to_string())
                         .await?;
                 }
             },
             Err(error) => {
-                mark_failed(&mut conn, row.id, row.claim_token, row.attempts, &error).await?;
+                mark_failed(pool, row.id, row.claim_token, row.attempts, &error).await?;
             }
         }
     }
@@ -108,13 +104,33 @@ async fn dispatch_batch(
     Ok(count)
 }
 
+async fn mark_delivered(
+    pool: &DbPool,
+    id: Uuid,
+    claim_token: Uuid,
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    let mut conn = pool.get().await?;
+    sql_query(
+        "UPDATE product_sellable_item_outbox
+         SET delivered_at = NOW(), claimed_until = NULL, claim_token = NULL,
+             last_error = NULL
+         WHERE id = $1 AND claim_token = $2",
+    )
+    .bind::<SqlUuid, _>(id)
+    .bind::<SqlUuid, _>(claim_token)
+    .execute(&mut conn)
+    .await?;
+    Ok(())
+}
+
 async fn mark_failed(
-    conn: &mut diesel_async::AsyncPgConnection,
+    pool: &DbPool,
     id: Uuid,
     claim_token: Uuid,
     attempts: i32,
     error: &str,
-) -> Result<(), diesel::result::Error> {
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    let mut conn = pool.get().await?;
     let safe_error: String = error.chars().take(500).collect();
     sql_query(
         r#"
@@ -134,7 +150,7 @@ async fn mark_failed(
     .bind::<SqlUuid, _>(claim_token)
     .bind::<Integer, _>(attempts)
     .bind::<Text, _>(&safe_error)
-    .execute(conn)
+    .execute(&mut conn)
     .await?;
     Ok(())
 }
