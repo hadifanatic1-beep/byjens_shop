@@ -223,7 +223,9 @@ async fn reserve_release_and_fulfill_update_projection_and_ledger_atomically() {
 
 #[tokio::test]
 async fn reservation_and_command_idempotency_replay_and_reject_changed_payloads() {
-    let pool = common::database::setup().await.expect("guarded test database");
+    let pool = common::database::setup()
+        .await
+        .expect("guarded test database");
     let (item, warehouse) = fixture(&pool).await;
     receive(&pool, item, warehouse, 12).await;
 
@@ -294,7 +296,9 @@ async fn reservation_and_command_idempotency_replay_and_reject_changed_payloads(
 
 #[tokio::test]
 async fn competing_reservation_and_issue_cannot_oversell() {
-    let pool = common::database::setup().await.expect("guarded test database");
+    let pool = common::database::setup()
+        .await
+        .expect("guarded test database");
     let (item, warehouse) = fixture(&pool).await;
     receive(&pool, item, warehouse, 10).await;
 
@@ -336,7 +340,9 @@ async fn competing_reservation_and_issue_cannot_oversell() {
 
 #[tokio::test]
 async fn failed_fulfillment_leaves_reservation_stock_and_ledger_unchanged() {
-    let pool = common::database::setup().await.expect("guarded test database");
+    let pool = common::database::setup()
+        .await
+        .expect("guarded test database");
     let (item, warehouse) = fixture(&pool).await;
     receive(&pool, item, warehouse, 10).await;
     let created = ReserveStock::new(reservation_repo(&pool))
