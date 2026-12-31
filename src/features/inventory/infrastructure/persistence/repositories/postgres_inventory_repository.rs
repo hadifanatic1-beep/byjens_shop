@@ -15,8 +15,8 @@ use crate::{
             map_inventory_item_row, map_stock_level_row, map_warehouse_row,
         },
     },
-    schema::{inventory_items, inventory_lifecycle_inbox, inventory_stock_levels, warehouses},
     integrations::sellable_item::{SellableItemLifecycleEvent, SellableItemTransition},
+    schema::{inventory_items, inventory_lifecycle_inbox, inventory_stock_levels, warehouses},
     shared::database::DbPool,
 };
 
@@ -58,10 +58,8 @@ fn map_database_error(error: DieselError) -> InventoryRepositoryError {
                 constraint = ?info.constraint_name(),
                 "Unexpected Inventory foreign key violation"
             );
-            InventoryRepositoryError::Storage(
-                "Unexpected foreign key constraint violation".into(),
-            )
-        },
+            InventoryRepositoryError::Storage("Unexpected foreign key constraint violation".into())
+        }
         other => {
             tracing::error!("Inventory database operation failed: {other}");
             InventoryRepositoryError::Storage(Box::new(other))
