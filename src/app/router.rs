@@ -279,9 +279,9 @@ mod tests {
                     Arc::new(MockStockReservationReadRepository::new()),
                 ),
                 inventory_writer: InventoryWriterState::new(Arc::new(
-                order: None,
                     MockStockReservationRepository::new(),
                 )),
+                order: None,
             },
             crate::app::AppStateOptions {
                 admin_api_key,
