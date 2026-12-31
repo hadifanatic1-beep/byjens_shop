@@ -207,3 +207,40 @@ Existing Product lock order (ProductType → Product → Variant) remains unchan
 - Add PostgreSQL-backed end-to-end and concurrency tests, including crash-after-consumer-commit redelivery and expired-lease fencing.
 
 Out of scope for all E5 steps: stock movement ledger, reservations, warehouse transfers, inventory availability/read models, Product stock-field removal, and automatic physical purge.
+
+
+## 10. Implementation notes
+
+The first implementation pass adds:
+
+- A Product-owned `product_sellable_item_outbox` table with immutable event payloads, per-reference revision uniqueness, claim leases, fencing tokens, retry metadata, and dead-letter state.
+- Transactional outbox writes for Simple Product creation/deletion and all Variant transitions. Product and Variant writes do not call Inventory.
+- Inventory-owned `inventory_lifecycle_inbox` and `inventory_items.status/lifecycle_revision`.
+- An atomic Inventory consumer transaction. Inbox deduplication and the revision-conditional PostgreSQL upsert commit together. A revision-2 event arriving first creates a Retired tombstone; a later revision-1 event cannot reactivate it.
+- An application-boundary relay. It claims a bounded batch with `FOR UPDATE SKIP LOCKED`, commits the claim, releases the Product connection before dispatch, and fences acknowledgements with the claim token.
+- Retry delay uses bounded exponential backoff (maximum 300 seconds) with a small random jitter. Rows are dead-lettered after 12 attempts. The original event ID and payload remain unchanged.
+
+The relay starts with the application process and is safe to run in multiple instances. It currently dispatches sequentially within each claimed batch. Dead-letter inspection/replay and operational metrics are intentionally operator-facing follow-up work; the durable rows and claim metadata are available for those operations.
+
+### 10.1 Manual dead-letter replay
+
+After an operator has inspected and corrected the cause of a failed delivery, replay the original event without changing its event ID or payload:
+
+```sql
+UPDATE product_sellable_item_outbox
+SET dead_lettered_at = NULL,
+    attempts = 0,
+    available_at = NOW(),
+    claimed_until = NULL,
+    claim_token = NULL,
+    last_error = NULL
+WHERE id = '<event-uuid>'
+  AND dead_lettered_at IS NOT NULL
+  AND delivered_at IS NULL;
+```
+
+This is safe because Inventory deduplicates by event ID and independently enforces the per-reference lifecycle revision. Do not edit `payload`, `id`, `subject_id`, or `subject_revision`.
+
+### 10.2 Remaining operational hardening
+
+Before production traffic depends on E5, add dashboards/alerts for pending count, oldest pending age, expired claims, delivery latency, and dead-letter count; add an operator workflow for dead-letter replay; and define retention/reconciliation procedures before pruning delivered outbox or inbox rows.
