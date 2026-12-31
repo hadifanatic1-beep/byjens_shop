@@ -12,6 +12,8 @@ use std::error::Error as StdError;
 
 use async_trait::async_trait;
 use thiserror::Error;
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 pub use inventory_sellable_item_adapter::InventorySellableItemAdapter;
@@ -34,6 +36,27 @@ impl From<Uuid> for SellableItemReference {
     fn from(value: Uuid) -> Self {
         Self::from_uuid(value)
     }
+}
+
+/// Lifecycle event emitted by Product and consumed by Inventory.
+///
+/// Revisions are monotonic per immutable reference: revision 1 registers
+/// the identity and revision 2 retires it. Delivery is at-least-once.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SellableItemLifecycleEvent {
+    pub event_id: Uuid,
+    pub reference: SellableItemReference,
+    pub revision: u8,
+    pub transition: SellableItemTransition,
+    pub schema_version: u16,
+    pub occurred_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SellableItemTransition {
+    Registered,
+    Retired,
 }
 
 /// Failure returned by the Inventory-facing sellable-item contract.
