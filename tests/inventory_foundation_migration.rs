@@ -179,7 +179,10 @@ fn phase_e5_adds_monotonic_inventory_lifecycle_and_durable_outbox_inbox() {
     .expect("legacy-compatible inventory item insert");
 
     assert_eq!(
-        count(&mut conn, "SELECT count(*) AS count FROM inventory_items WHERE status = 'active' AND lifecycle_revision = 1"),
+        count(
+            &mut conn,
+            "SELECT count(*) AS count FROM inventory_items WHERE status = 'active' AND lifecycle_revision = 1"
+        ),
         1
     );
 
@@ -191,7 +194,10 @@ fn phase_e5_adds_monotonic_inventory_lifecycle_and_durable_outbox_inbox() {
     .expect("retirement transition persists");
 
     assert_eq!(
-        count(&mut conn, "SELECT count(*) AS count FROM inventory_items WHERE status = 'retired' AND lifecycle_revision = 2"),
+        count(
+            &mut conn,
+            "SELECT count(*) AS count FROM inventory_items WHERE status = 'retired' AND lifecycle_revision = 2"
+        ),
         1
     );
     let reactivation = sql_query(
@@ -199,7 +205,10 @@ fn phase_e5_adds_monotonic_inventory_lifecycle_and_durable_outbox_inbox() {
     )
     .bind::<sql_types::Uuid, _>(inventory_item_id)
     .execute(&mut conn);
-    assert!(reactivation.is_err(), "retired inventory identities cannot reactivate");
+    assert!(
+        reactivation.is_err(),
+        "retired inventory identities cannot reactivate"
+    );
 
     sql_query(
         "INSERT INTO inventory_lifecycle_inbox (event_id) VALUES ($1) ON CONFLICT DO NOTHING",
@@ -214,7 +223,10 @@ fn phase_e5_adds_monotonic_inventory_lifecycle_and_durable_outbox_inbox() {
     .execute(&mut conn)
     .expect("duplicate inbox delivery is ignored");
     assert_eq!(
-        count(&mut conn, "SELECT count(*) AS count FROM inventory_lifecycle_inbox WHERE event_id = (SELECT event_id FROM inventory_lifecycle_inbox LIMIT 1)"),
+        count(
+            &mut conn,
+            "SELECT count(*) AS count FROM inventory_lifecycle_inbox WHERE event_id = (SELECT event_id FROM inventory_lifecycle_inbox LIMIT 1)"
+        ),
         1
     );
 
@@ -232,7 +244,10 @@ fn phase_e5_adds_monotonic_inventory_lifecycle_and_durable_outbox_inbox() {
     .expect("outbox event without source row");
 
     assert_eq!(
-        count(&mut conn, "SELECT count(*) AS count FROM product_sellable_item_outbox WHERE id = (SELECT id FROM product_sellable_item_outbox LIMIT 1)"),
+        count(
+            &mut conn,
+            "SELECT count(*) AS count FROM product_sellable_item_outbox WHERE id = (SELECT id FROM product_sellable_item_outbox LIMIT 1)"
+        ),
         1
     );
     let payload_mutation = sql_query(
@@ -240,6 +255,9 @@ fn phase_e5_adds_monotonic_inventory_lifecycle_and_durable_outbox_inbox() {
     )
     .bind::<sql_types::Uuid, _>(outbox_id)
     .execute(&mut conn);
-    assert!(payload_mutation.is_err(), "outbox event facts are immutable");
+    assert!(
+        payload_mutation.is_err(),
+        "outbox event facts are immutable"
+    );
 }
 
