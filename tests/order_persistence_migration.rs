@@ -565,20 +565,17 @@ async fn order_repository_expires_only_due_pending_payment_orders() {
         .expect("order status query succeeds");
     assert_eq!(status.status, "expired");
 
-    let attempt_status = sql_query(
-        "SELECT status FROM order_reservation_attempts WHERE order_id = $1",
-    )
-    .bind::<sql_types::Uuid, _>(order_id)
-    .get_result::<StatusRow>(&mut conn)
-    .expect("attempt status query succeeds");
+    let attempt_status =
+        sql_query("SELECT status FROM order_reservation_attempts WHERE order_id = $1")
+            .bind::<sql_types::Uuid, _>(order_id)
+            .get_result::<StatusRow>(&mut conn)
+            .expect("attempt status query succeeds");
     assert_eq!(attempt_status.status, "failed");
 
-    let line_status = sql_query(
-        "SELECT status FROM order_item_reservations WHERE order_id = $1",
-    )
-    .bind::<sql_types::Uuid, _>(order_id)
-    .get_result::<StatusRow>(&mut conn)
-    .expect("reservation line status query succeeds");
+    let line_status = sql_query("SELECT status FROM order_item_reservations WHERE order_id = $1")
+        .bind::<sql_types::Uuid, _>(order_id)
+        .get_result::<StatusRow>(&mut conn)
+        .expect("reservation line status query succeeds");
     assert_eq!(line_status.status, "released");
 
     assert!(
