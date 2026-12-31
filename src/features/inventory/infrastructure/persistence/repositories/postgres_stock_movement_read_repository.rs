@@ -143,6 +143,40 @@ fn map_transaction_error(error: ReadTransactionError) -> StockMovementReadReposi
 
 #[async_trait]
 impl StockMovementReadRepository for PostgresStockMovementReadRepository {
+    async fn find_by_id(
+        &self,
+        inventory_item_id: InventoryItemId,
+        warehouse_id: WarehouseId,
+        movement_id: StockMovementId,
+    ) -> Result<StockMovement, StockMovementReadRepositoryError> {
+        let mut connection = self.pool.get().await.map_err(pool_error)?;
+        let row = sql_query(
+            r#"
+            SELECT id, inventory_item_id, warehouse_id, sequence, movement_type,
+                   quantity_delta, quantity_before, quantity_after, reason_code,
+                   idempotency_key, source_type, source_id, recorded_at
+            FROM inventory_stock_movements
+            WHERE id = $1
+              AND inventory_item_id = $2
+              AND warehouse_id = $3
+            "#,
+        )
+        .bind::<SqlUuid, _>(movement_id.value())
+        .bind::<SqlUuid, _>(inventory_item_id.value())
+        .bind::<SqlUuid, _>(warehouse_id.value())
+        .get_result::<MovementRow>(&mut connection)
+        .await
+        .optional()
+        .map_err(|error| {
+            tracing::error!("Inventory stock movement detail query failed: {error}");
+            StockMovementReadRepositoryError::Storage(Box::new(error))
+        })?;
+
+        row.map(map_movement)
+            .transpose()?
+            .ok_or(StockMovementReadRepositoryError::StockMovementNotFound)
+    }
+
     async fn list_history(
         &self,
         filter: StockMovementHistoryFilter,

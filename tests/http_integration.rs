@@ -44,7 +44,12 @@ use byjens_shop::{
             state::CategoryState,
         },
         inventory::{
-            infrastructure::PostgresStockMovementReadRepository, state::InventoryReaderState,
+            application::stock_movement_commands::{ReceiveStock, ReceiveStockRequest},
+            domain::{InventoryItemId, WarehouseId},
+            infrastructure::{
+                PostgresStockMovementReadRepository, PostgresStockMovementRepository,
+            },
+            state::InventoryReaderState,
         },
         product::{
             application::ports::{
@@ -1139,4 +1144,76 @@ async fn axis_config_error_mapping_over_http() {
     delete_attribute(&pool, draft_attribute_id)
         .await
         .expect("draft attribute cleanup");
+}
+
+#[tokio::test]
+async fn stock_movement_detail_is_available_through_the_nested_inventory_route() {
+    let pool = common::database::setup()
+        .await
+        .expect("guarded test database");
+    let app = build_app(pool.clone());
+    let item_id = InventoryItemId::new();
+    let warehouse_id = WarehouseId::new();
+    let mut connection = pool.get().await.expect("test connection");
+    let code = format!(
+        "H-{}",
+        Uuid::new_v4().simple().to_string()[..20].to_ascii_uppercase()
+    );
+    sql_query(
+        "INSERT INTO warehouses (id, code, name, status, created_at, updated_at) VALUES ($1, $2, 'Movement Detail HTTP Warehouse', 'active', now(), now())",
+    )
+    .bind::<sql_types::Uuid, _>(warehouse_id.value())
+    .bind::<sql_types::Text, _>(code)
+    .execute(&mut connection)
+    .await
+    .expect("warehouse fixture");
+    sql_query(
+        "INSERT INTO inventory_items (id, sellable_item_id, created_at, status, lifecycle_revision) VALUES ($1, $2, now(), 'active', 1)",
+    )
+    .bind::<sql_types::Uuid, _>(item_id.value())
+    .bind::<sql_types::Uuid, _>(Uuid::new_v4())
+    .execute(&mut connection)
+    .await
+    .expect("inventory item fixture");
+    drop(connection);
+
+    let command_repository = Arc::new(PostgresStockMovementRepository::new(pool));
+    let created = ReceiveStock::new(command_repository)
+        .execute(ReceiveStockRequest {
+            inventory_item_id: item_id,
+            warehouse_id,
+            quantity: 9,
+            reason_code: None,
+            idempotency_key: Uuid::new_v4(),
+            source: None,
+        })
+        .await
+        .expect("receipt");
+    let uri = format!(
+        "/inventory/items/{}/warehouses/{}/movements/{}",
+        item_id.value(),
+        warehouse_id.value(),
+        created.movement.id().value()
+    );
+
+    let (status, body) = send(&app, "GET", &uri, None, false).await;
+    assert_eq!(status, StatusCode::OK, "body: {body}");
+    assert_eq!(body["code"], "STOCK_MOVEMENT_RETRIEVED");
+    assert_eq!(
+        body["body"]["id"],
+        created.movement.id().value().to_string()
+    );
+    assert_eq!(body["body"]["sequence"], 1);
+    assert_eq!(body["body"]["quantity_delta"], 9);
+    assert_eq!(body["body"]["quantity_after"], 9);
+
+    let wrong_scope_uri = format!(
+        "/inventory/items/{}/warehouses/{}/movements/{}",
+        InventoryItemId::new().value(),
+        warehouse_id.value(),
+        created.movement.id().value()
+    );
+    let (status, body) = send(&app, "GET", &wrong_scope_uri, None, false).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(body["code"], "STOCK_MOVEMENT_NOT_FOUND");
 }
