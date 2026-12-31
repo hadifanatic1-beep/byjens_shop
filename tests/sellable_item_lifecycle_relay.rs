@@ -14,7 +14,7 @@ use uuid::Uuid;
 use byjens_shop::{
     app::sellable_item_lifecycle_relay::{
         acknowledge_sellable_item_lifecycle_event, dispatch_sellable_item_lifecycle_batch,
-        report_sellable_item_lifecycle_outbox_health,
+        reconcile_sellable_item_lifecycle_snapshots, report_sellable_item_lifecycle_outbox_health,
     },
     features::inventory::{
         application::ports::InventoryRepository, infrastructure::PostgresInventoryRepository,
@@ -244,6 +244,86 @@ async fn stale_claim_token_cannot_acknowledge_a_reclaimed_event() {
     );
 
     let mut conn = pool.get().await.expect("test database connection");
+    sql_query("DELETE FROM product_sellable_item_outbox WHERE id = $1")
+        .bind::<SqlUuid, _>(event.event_id)
+        .execute(&mut conn)
+        .await
+        .expect("cleanup outbox row");
+}
+
+#[tokio::test]
+async fn reconciliation_restores_a_missing_inventory_tombstone_from_delivered_outbox_fact() {
+    let pool = common::database::setup()
+        .await
+        .expect("connect to guarded test database");
+    let repository = PostgresInventoryRepository::new(pool.clone());
+    let reference = SellableItemReference::from_uuid(Uuid::new_v4());
+    let event = SellableItemLifecycleEvent {
+        event_id: Uuid::new_v4(),
+        reference,
+        revision: 2,
+        transition: SellableItemTransition::Retired,
+        schema_version: 1,
+        occurred_at: Utc::now(),
+    };
+    let payload = serde_json::to_value(&event).expect("serialize lifecycle event");
+
+    {
+        let mut conn = pool.get().await.expect("test database connection");
+        sql_query(
+            r#"
+            INSERT INTO product_sellable_item_outbox
+                (id, subject_id, subject_revision, event_type, schema_version,
+                 payload, occurred_at, available_at, attempts, delivered_at)
+            VALUES ($1, $2, 2, 'sellable_item.retired', 1, $3, $4, NOW(), 1, NOW())
+            "#,
+        )
+        .bind::<SqlUuid, _>(event.event_id)
+        .bind::<SqlUuid, _>(reference.value())
+        .bind::<Jsonb, _>(payload)
+        .bind::<Timestamptz, _>(event.occurred_at)
+        .execute(&mut conn)
+        .await
+        .expect("insert delivered retirement fact");
+    }
+
+    let (checked, repaired) =
+        reconcile_sellable_item_lifecycle_snapshots(&pool, &repository)
+            .await
+            .expect("reconciliation pass");
+    assert_eq!((checked, repaired), (1, 1));
+    assert_eq!(
+        count(
+            &pool,
+            "SELECT COUNT(*)::BIGINT AS count FROM inventory_items WHERE sellable_item_id = $1 AND status = 'retired' AND lifecycle_revision = 2",
+            reference.value(),
+        )
+        .await,
+        1
+    );
+    assert_eq!(
+        count(
+            &pool,
+            "SELECT COUNT(*)::BIGINT AS count FROM inventory_lifecycle_inbox WHERE event_id = $1",
+            event.event_id,
+        )
+        .await,
+        0,
+        "snapshot reconciliation is distinct from inbox delivery"
+    );
+
+    let (checked, repaired) =
+        reconcile_sellable_item_lifecycle_snapshots(&pool, &repository)
+            .await
+            .expect("idempotent reconciliation pass");
+    assert_eq!((checked, repaired), (1, 0));
+
+    let mut conn = pool.get().await.expect("test database connection");
+    sql_query("DELETE FROM inventory_items WHERE sellable_item_id = $1")
+        .bind::<SqlUuid, _>(reference.value())
+        .execute(&mut conn)
+        .await
+        .expect("cleanup inventory tombstone");
     sql_query("DELETE FROM product_sellable_item_outbox WHERE id = $1")
         .bind::<SqlUuid, _>(event.event_id)
         .execute(&mut conn)
