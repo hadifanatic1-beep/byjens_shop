@@ -102,6 +102,9 @@ fn map_history_error(
             RepoError::WarehouseNotFound,
         ) => ApiError::not_found("WAREHOUSE_NOT_FOUND", "Warehouse not found"),
         crate::features::inventory::application::ListStockMovementHistoryError::Repository(
+            RepoError::StockMovementNotFound,
+        ) => ApiError::not_found("STOCK_MOVEMENT_NOT_FOUND", "Stock movement not found"),
+        crate::features::inventory::application::ListStockMovementHistoryError::Repository(
             RepoError::InvalidStoredData(message),
         ) => ApiError::internal_server_error().with_internal_detail(message),
         crate::features::inventory::application::ListStockMovementHistoryError::Repository(
