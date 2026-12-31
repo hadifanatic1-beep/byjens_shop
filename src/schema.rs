@@ -71,6 +71,8 @@ diesel::table! {
         status -> Varchar,
         reservation_expires_at -> Timestamptz,
         attempt_count -> Int4,
+        claimed_until -> Nullable<Timestamptz>,
+        claim_token -> Nullable<Uuid>,
         last_error -> Nullable<Text>,
         created_at -> Timestamptz,
         updated_at -> Timestamptz,

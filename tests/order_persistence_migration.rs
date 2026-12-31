@@ -2,7 +2,7 @@
 
 use std::{env, error::Error};
 
-use diesel::{Connection, PgConnection, prelude::*, sql_query, sql_types};
+use diesel::{Connection, PgConnection, connection::SimpleConnection, prelude::*, sql_query, sql_types};
 use diesel_migrations::{EmbeddedMigrations, MigrationHarness, embed_migrations};
 use uuid::Uuid;
 
