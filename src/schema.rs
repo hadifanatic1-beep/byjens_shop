@@ -150,6 +150,10 @@ diesel::table! {
 diesel::table! {
     inventory_lifecycle_inbox (event_id) {
         event_id -> Uuid,
+        subject_id -> Uuid,
+        subject_revision -> Int2,
+        #[max_length = 64]
+        event_type -> Varchar,
         received_at -> Timestamptz,
     }
 }
