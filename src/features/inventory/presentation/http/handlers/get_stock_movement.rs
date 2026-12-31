@@ -7,13 +7,7 @@ use crate::{
         presentation::http::responses::StockMovementHistoryItemResponse,
         state::InventoryReaderState,
     },
-    shared::{
-        http::{
-            error::ApiError,
-            extractors::ApiPath,
-            response::ApiResponse,
-        },
-    },
+    shared::http::{error::ApiError, extractors::ApiPath, response::ApiResponse},
 };
 
 pub async fn get_stock_movement(

@@ -5,7 +5,8 @@ use uuid::Uuid;
 
 use crate::{
     features::inventory::domain::{
-        InventoryItemId, MovementSourceType, StockMovement, StockMovementId, StockMovementType, WarehouseId,
+        InventoryItemId, MovementSourceType, StockMovement, StockMovementId, StockMovementType,
+        WarehouseId,
     },
     shared::pagination::{PaginatedResult, Pagination},
 };

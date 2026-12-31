@@ -228,7 +228,6 @@ async fn history_rejects_unknown_item_or_warehouse_instead_of_returning_empty_su
     ));
 }
 
-
 #[tokio::test]
 async fn movement_detail_returns_the_scoped_immutable_ledger_entry() {
     let pool = common::database::setup()

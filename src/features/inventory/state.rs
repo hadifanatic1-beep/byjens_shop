@@ -13,7 +13,9 @@ pub struct InventoryReaderState {
 impl InventoryReaderState {
     pub fn new(repository: Arc<dyn StockMovementReadRepository>) -> Self {
         Self {
-            list_stock_movement_history: Arc::new(ListStockMovementHistory::new(Arc::clone(&repository))),
+            list_stock_movement_history: Arc::new(ListStockMovementHistory::new(Arc::clone(
+                &repository,
+            ))),
             get_stock_movement: Arc::new(GetStockMovement::new(repository)),
         }
     }

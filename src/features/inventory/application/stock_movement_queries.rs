@@ -31,7 +31,6 @@ impl ListStockMovementHistory {
     }
 }
 
-
 #[derive(Debug, thiserror::Error)]
 pub enum GetStockMovementError {
     #[error(transparent)]
@@ -53,6 +52,9 @@ impl GetStockMovement {
         warehouse_id: crate::features::inventory::domain::WarehouseId,
         movement_id: crate::features::inventory::domain::StockMovementId,
     ) -> Result<StockMovement, GetStockMovementError> {
-        Ok(self.repository.find_by_id(inventory_item_id, warehouse_id, movement_id).await?)
+        Ok(self
+            .repository
+            .find_by_id(inventory_item_id, warehouse_id, movement_id)
+            .await?)
     }
 }

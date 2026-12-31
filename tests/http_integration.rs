@@ -1146,7 +1146,6 @@ async fn axis_config_error_mapping_over_http() {
         .expect("draft attribute cleanup");
 }
 
-
 #[tokio::test]
 async fn stock_movement_detail_is_available_through_the_nested_inventory_route() {
     let pool = common::database::setup()
@@ -1200,7 +1199,10 @@ async fn stock_movement_detail_is_available_through_the_nested_inventory_route()
     let (status, body) = send(&app, "GET", &uri, None, false).await;
     assert_eq!(status, StatusCode::OK, "body: {body}");
     assert_eq!(body["code"], "STOCK_MOVEMENT_RETRIEVED");
-    assert_eq!(body["body"]["id"], created.movement.id().value().to_string());
+    assert_eq!(
+        body["body"]["id"],
+        created.movement.id().value().to_string()
+    );
     assert_eq!(body["body"]["sequence"], 1);
     assert_eq!(body["body"]["quantity_delta"], 9);
     assert_eq!(body["body"]["quantity_after"], 9);
