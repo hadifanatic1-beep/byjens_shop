@@ -10,8 +10,12 @@ fn now() -> chrono::DateTime<Utc> {
 }
 
 fn buyer() -> BuyerSnapshot {
-    BuyerSnapshot::new("  Ada Lovelace ", " ADA@example.com ", Some(" 123456 ".to_owned()))
-        .unwrap()
+    BuyerSnapshot::new(
+        "  Ada Lovelace ",
+        " ADA@example.com ",
+        Some(" 123456 ".to_owned()),
+    )
+    .unwrap()
 }
 
 fn item(
@@ -150,16 +154,24 @@ fn confirms_then_tracks_partial_and_complete_fulfillment() {
 
     order.confirm_payment(now()).unwrap();
     assert_eq!(order.status(), OrderStatus::Confirmed);
-    order.start_processing(now() + Duration::seconds(1)).unwrap();
+    order
+        .start_processing(now() + Duration::seconds(1))
+        .unwrap();
     assert_eq!(order.status(), OrderStatus::Processing);
 
-    order.record_fulfillment(first_id, 2, now() + Duration::seconds(2)).unwrap();
+    order
+        .record_fulfillment(first_id, 2, now() + Duration::seconds(2))
+        .unwrap();
     assert_eq!(order.status(), OrderStatus::PartiallyFulfilled);
     assert_eq!(order.fulfilled_quantity(), 2);
     assert_eq!(order.items()[0].remaining_quantity(), 1);
 
-    order.record_fulfillment(first_id, 1, now() + Duration::seconds(3)).unwrap();
-    order.record_fulfillment(second_id, 2, now() + Duration::seconds(4)).unwrap();
+    order
+        .record_fulfillment(first_id, 1, now() + Duration::seconds(3))
+        .unwrap();
+    order
+        .record_fulfillment(second_id, 2, now() + Duration::seconds(4))
+        .unwrap();
     assert_eq!(order.status(), OrderStatus::Fulfilled);
     assert!(order.status().is_terminal());
     assert_eq!(order.fulfilled_quantity(), 5);
@@ -170,7 +182,9 @@ fn cancellation_is_rejected_after_any_fulfillment() {
     let item_id = OrderItemId::new();
     let mut order = order(vec![item(item_id, ProductId::new(), None, 2, 100)], None);
     order.confirm_payment(now()).unwrap();
-    order.record_fulfillment(item_id, 1, now() + Duration::seconds(1)).unwrap();
+    order
+        .record_fulfillment(item_id, 1, now() + Duration::seconds(1))
+        .unwrap();
 
     assert_eq!(
         order.cancel(now() + Duration::seconds(2)),
@@ -182,7 +196,10 @@ fn cancellation_is_rejected_after_any_fulfillment() {
 #[test]
 fn expires_only_after_the_reservation_deadline() {
     let deadline = now() + Duration::minutes(10);
-    let mut order = order(vec![item(OrderItemId::new(), ProductId::new(), None, 1, 100)], Some(deadline));
+    let mut order = order(
+        vec![item(OrderItemId::new(), ProductId::new(), None, 1, 100)],
+        Some(deadline),
+    );
 
     assert_eq!(
         order.expire(deadline - Duration::seconds(1)),
