@@ -50,8 +50,7 @@ pub async fn run_sellable_item_lifecycle_relay(
     dispatcher: Arc<dyn SellableItemRegistry>,
     inventory_repository: Arc<dyn InventoryRepository>,
 ) {
-    let mut reconciliation_interval =
-        tokio::time::interval(std::time::Duration::from_secs(300));
+    let mut reconciliation_interval = tokio::time::interval(std::time::Duration::from_secs(300));
     let mut health_interval = tokio::time::interval(std::time::Duration::from_secs(60));
     reconciliation_interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     health_interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
@@ -249,9 +248,7 @@ async fn reconcile_latest_snapshots(
     Ok((checked, repaired))
 }
 
-async fn log_outbox_health(
-    pool: &DbPool,
-) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+async fn log_outbox_health(pool: &DbPool) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let mut conn = pool.get().await?;
     let health = sql_query(
         r#"
