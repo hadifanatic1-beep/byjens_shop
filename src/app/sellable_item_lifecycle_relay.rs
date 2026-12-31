@@ -86,13 +86,30 @@ async fn dispatch_batch(
             .map_err(|error| format!("invalid lifecycle event payload: {error}"));
 
         match delivery {
-            Ok(event) => match dispatcher.apply_lifecycle_event(event).await {
-                Ok(()) => {
-                    mark_delivered(pool, row.id, row.claim_token).await?;
-                }
-                Err(error) => {
-                    mark_failed(pool, row.id, row.claim_token, row.attempts, &error.to_string())
+            Ok(event) => {
+                match tokio::time::timeout(
+                    std::time::Duration::from_secs(10),
+                    dispatcher.apply_lifecycle_event(event),
+                )
+                .await
+                {
+                    Ok(Ok(())) => {
+                        mark_delivered(pool, row.id, row.claim_token).await?;
+                    }
+                    Ok(Err(error)) => {
+                        mark_failed(pool, row.id, row.claim_token, row.attempts, &error.to_string())
+                            .await?;
+                    }
+                    Err(_) => {
+                        mark_failed(
+                            pool,
+                            row.id,
+                            row.claim_token,
+                            row.attempts,
+                            "Inventory lifecycle dispatch timed out",
+                        )
                         .await?;
+                    }
                 }
             },
             Err(error) => {
@@ -132,6 +149,9 @@ async fn mark_failed(
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let mut conn = pool.get().await?;
     let safe_error: String = error.chars().take(500).collect();
+    if attempts >= 12 {
+        tracing::error!(event_id = %id, "Sellable-item lifecycle event moved to dead letter");
+    }
     sql_query(
         r#"
         UPDATE product_sellable_item_outbox
