@@ -194,6 +194,12 @@ fn phase_e5_adds_monotonic_inventory_lifecycle_and_durable_outbox_inbox() {
         count(&mut conn, "SELECT count(*) AS count FROM inventory_items WHERE status = 'retired' AND lifecycle_revision = 2"),
         1
     );
+    let reactivation = sql_query(
+        "UPDATE inventory_items SET status = 'active', lifecycle_revision = 1 WHERE id = $1",
+    )
+    .bind::<sql_types::Uuid, _>(inventory_item_id)
+    .execute(&mut conn);
+    assert!(reactivation.is_err(), "retired inventory identities cannot reactivate");
 
     sql_query(
         "INSERT INTO inventory_lifecycle_inbox (event_id) VALUES ($1) ON CONFLICT DO NOTHING",
@@ -229,5 +235,11 @@ fn phase_e5_adds_monotonic_inventory_lifecycle_and_durable_outbox_inbox() {
         count(&mut conn, "SELECT count(*) AS count FROM product_sellable_item_outbox WHERE id = (SELECT id FROM product_sellable_item_outbox LIMIT 1)"),
         1
     );
+    let payload_mutation = sql_query(
+        "UPDATE product_sellable_item_outbox SET payload = '{\"tampered\":true}'::jsonb WHERE id = $1",
+    )
+    .bind::<sql_types::Uuid, _>(outbox_id)
+    .execute(&mut conn);
+    assert!(payload_mutation.is_err(), "outbox event facts are immutable");
 }
 
