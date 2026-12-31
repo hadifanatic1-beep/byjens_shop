@@ -2,6 +2,8 @@ use async_trait::async_trait;
 use diesel::{
     prelude::*,
     result::{DatabaseErrorKind, Error as DieselError},
+    sql_query,
+    sql_types::{SmallInt, Text, Timestamptz, Uuid as SqlUuid},
 };
 use diesel_async::{AsyncConnection, RunQueryDsl};
 
@@ -227,40 +229,25 @@ impl InventoryRepository for PostgresInventoryRepository {
                     return Ok(());
                 }
 
-                let existing = inventory_items::table
-                    .filter(inventory_items::sellable_item_id.eq(event.reference.value()))
-                    .for_update()
-                    .select(crate::features::inventory::infrastructure::persistence::models::InventoryItemRow::as_select())
-                    .first::<crate::features::inventory::infrastructure::persistence::models::InventoryItemRow>(conn)
-                    .await
-                    .optional()?;
-
-                match existing {
-                    Some(row) if event.revision <= row.lifecycle_revision as u8 => Ok(()),
-                    Some(row) => {
-                        diesel::update(inventory_items::table.find(row.id))
-                            .set((
-                                inventory_items::status.eq(status),
-                                inventory_items::lifecycle_revision.eq(i16::from(event.revision)),
-                            ))
-                            .execute(conn)
-                            .await?;
-                        Ok(())
-                    }
-                    None => {
-                        diesel::insert_into(inventory_items::table)
-                            .values((
-                                inventory_items::id.eq(uuid::Uuid::new_v4()),
-                                inventory_items::sellable_item_id.eq(event.reference.value()),
-                                inventory_items::created_at.eq(event.occurred_at),
-                                inventory_items::status.eq(status),
-                                inventory_items::lifecycle_revision.eq(i16::from(event.revision)),
-                            ))
-                            .execute(conn)
-                            .await?;
-                        Ok(())
-                    }
-                }
+                sql_query(
+                    r#"
+                    INSERT INTO inventory_items
+                        (id, sellable_item_id, created_at, status, lifecycle_revision)
+                    VALUES ($1, $2, $3, $4, $5)
+                    ON CONFLICT (sellable_item_id) DO UPDATE
+                    SET status = EXCLUDED.status,
+                        lifecycle_revision = EXCLUDED.lifecycle_revision
+                    WHERE inventory_items.lifecycle_revision < EXCLUDED.lifecycle_revision
+                    "#,
+                )
+                .bind::<SqlUuid, _>(uuid::Uuid::new_v4())
+                .bind::<SqlUuid, _>(event.reference.value())
+                .bind::<Timestamptz, _>(event.occurred_at)
+                .bind::<Text, _>(status)
+                .bind::<SmallInt, _>(i16::from(event.revision))
+                .execute(conn)
+                .await?;
+                Ok(())
             })
             .await;
 
