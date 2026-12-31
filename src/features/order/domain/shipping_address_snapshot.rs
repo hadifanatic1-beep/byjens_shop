@@ -60,8 +60,10 @@ impl ShippingAddressSnapshot {
 
         let (latitude_e7, longitude_e7) = match (latitude, longitude) {
             (Some(lat), Some(lon))
-                if lat.is_finite() && (-90.0..=90.0).contains(&lat)
-                    && lon.is_finite() && (-180.0..=180.0).contains(&lon) =>
+                if lat.is_finite()
+                    && (-90.0..=90.0).contains(&lat)
+                    && lon.is_finite()
+                    && (-180.0..=180.0).contains(&lon) =>
             {
                 (Some((lat * COORDINATE_SCALE).round() as i32), Some((lon * COORDINATE_SCALE).round() as i32))
             }
@@ -70,8 +72,16 @@ impl ShippingAddressSnapshot {
         };
 
         Ok(Self {
-            recipient, phone, country, region, city, postal_code,
-            address_line_1, address_line_2, latitude_e7, longitude_e7,
+            recipient,
+            phone,
+            country,
+            region,
+            city,
+            postal_code,
+            address_line_1,
+            address_line_2,
+            latitude_e7,
+            longitude_e7,
         })
     }
 

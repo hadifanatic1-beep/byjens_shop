@@ -1,9 +1,8 @@
 use chrono::{Duration, TimeZone, Utc};
 
 use super::{
-    BuyerSnapshot, CurrencyCode, Money, Order, OrderDomainError, OrderId, OrderItem,
-    OrderItemId, OrderNumber, OrderStatus, ProductId, ProductVariantId,
-    ShippingAddressSnapshot,
+    BuyerId, BuyerSnapshot, CurrencyCode, Money, Order, OrderDomainError, OrderId, OrderItem,
+    OrderItemId, OrderNumber, OrderStatus, ProductId, ProductVariantId, ShippingAddressSnapshot,
 };
 
 fn now() -> chrono::DateTime<Utc> {
@@ -17,8 +16,7 @@ fn buyer() -> BuyerSnapshot {
 fn address(latitude: Option<f64>, longitude: Option<f64>) -> ShippingAddressSnapshot {
     ShippingAddressSnapshot::new(
         "Ada Lovelace", "+1 202 555 0100", "US", Some("Virginia".to_owned()),
-        "Ashburn", Some("20147".to_owned()), "123 Main Street", None,
-        latitude, longitude,
+        "Ashburn", Some("20147".to_owned()), "123 Main Street", None, latitude, longitude,
     ).unwrap()
 }
 
@@ -34,20 +32,22 @@ fn item(
 
 fn order(items: Vec<OrderItem>, expires_at: Option<chrono::DateTime<Utc>>) -> Order {
     Order::create(
-        OrderId::new(), OrderNumber::new("ORD-2026-000001").unwrap(), buyer(), address(None, None),
-        items, CurrencyCode::new("usd").unwrap(), expires_at, now(),
+        OrderId::new(), OrderNumber::new("ORD-2026-000001").unwrap(), BuyerId::new(),
+        buyer(), address(None, None), items, CurrencyCode::new("usd").unwrap(), expires_at, now(),
     ).unwrap()
 }
 
 #[test]
 fn creates_pending_order_with_contact_address_and_purchase_snapshots() {
+    let buyer_id = BuyerId::new();
     let order = Order::create(
-        OrderId::new(), OrderNumber::new("ORD-2026-000001").unwrap(), buyer(),
+        OrderId::new(), OrderNumber::new("ORD-2026-000001").unwrap(), buyer_id, buyer(),
         address(Some(39.0438), Some(-77.4874)),
         vec![item(OrderItemId::new(), ProductId::new(), None, 2, 1_250)],
         CurrencyCode::new("usd").unwrap(), Some(now() + Duration::minutes(15)), now(),
     ).unwrap();
 
+    assert_eq!(order.buyer_id(), buyer_id);
     assert_eq!(order.status(), OrderStatus::PendingPayment);
     assert_eq!(order.subtotal_minor(), 2_500);
     assert_eq!(order.total_minor(), 2_500);
@@ -82,36 +82,71 @@ fn coordinates_are_optional_but_must_be_a_valid_pair() {
 
 #[test]
 fn rejects_empty_orders_and_currency_mismatch() {
-    let empty = Order::create(OrderId::new(), OrderNumber::new("ORD-1").unwrap(), buyer(), address(None, None),
-        vec![], CurrencyCode::new("USD").unwrap(), None, now());
+    let empty = Order::create(
+        OrderId::new(), OrderNumber::new("ORD-1").unwrap(), BuyerId::new(), buyer(),
+        address(None, None), vec![], CurrencyCode::new("USD").unwrap(), None, now(),
+    );
     assert_eq!(empty, Err(OrderDomainError::OrderMustHaveItems));
 
-    let eur_item = OrderItem::new(OrderItemId::new(), ProductId::new(), None, None, "Euro item", 1,
-        Money::new(100, CurrencyCode::new("EUR").unwrap()).unwrap()).unwrap();
-    let mismatch = Order::create(OrderId::new(), OrderNumber::new("ORD-2").unwrap(), buyer(), address(None, None),
-        vec![eur_item], CurrencyCode::new("USD").unwrap(), None, now());
+    let eur_item = OrderItem::new(
+        OrderItemId::new(), ProductId::new(), None, None, "Euro item", 1,
+        Money::new(100, CurrencyCode::new("EUR").unwrap()).unwrap(),
+    ).unwrap();
+    let mismatch = Order::create(
+        OrderId::new(), OrderNumber::new("ORD-2").unwrap(), BuyerId::new(), buyer(),
+        address(None, None), vec![eur_item], CurrencyCode::new("USD").unwrap(), None, now(),
+    );
     assert_eq!(mismatch, Err(OrderDomainError::CurrencyMismatch));
 }
 
 #[test]
 fn rejects_duplicate_sellable_items_and_quantity_overflow() {
     let product_id = ProductId::new();
-    let duplicate = Order::create(OrderId::new(), OrderNumber::new("ORD-3").unwrap(), buyer(), address(None, None),
+    let duplicate = Order::create(
+        OrderId::new(), OrderNumber::new("ORD-3").unwrap(), BuyerId::new(), buyer(),
+        address(None, None),
         vec![item(OrderItemId::new(), product_id, None, 1, 100), item(OrderItemId::new(), product_id, None, 1, 100)],
-        CurrencyCode::new("USD").unwrap(), None, now());
+        CurrencyCode::new("USD").unwrap(), None, now(),
+    );
     assert_eq!(duplicate, Err(OrderDomainError::DuplicateOrderItem));
 
-    let overflow = Order::create(OrderId::new(), OrderNumber::new("ORD-4").unwrap(), buyer(), address(None, None),
+    let overflow = Order::create(
+        OrderId::new(), OrderNumber::new("ORD-4").unwrap(), BuyerId::new(), buyer(),
+        address(None, None),
         vec![item(OrderItemId::new(), ProductId::new(), None, i64::MAX, 0), item(OrderItemId::new(), ProductId::new(), None, 1, 0)],
-        CurrencyCode::new("USD").unwrap(), None, now());
+        CurrencyCode::new("USD").unwrap(), None, now(),
+    );
     assert_eq!(overflow, Err(OrderDomainError::MoneyOverflow));
+}
+
+#[test]
+fn reconstitutes_persisted_order_and_rejects_corrupt_totals() {
+    let buyer_id = BuyerId::new();
+    let item = item(OrderItemId::new(), ProductId::new(), None, 2, 1250);
+    let order = Order::reconstitute(
+        OrderId::new(), OrderNumber::new("ORD-2026-000002").unwrap(), buyer_id,
+        OrderStatus::PendingPayment, buyer(), address(Some(39.0), Some(-77.0)),
+        vec![item], CurrencyCode::new("USD").unwrap(), 2500, 2500, 2, None, now(), now(),
+    ).unwrap();
+    assert_eq!(order.buyer_id(), buyer_id);
+    assert_eq!(order.total_minor(), 2500);
+
+    let corrupt = Order::reconstitute(
+        order.id(), order.number().clone(), buyer_id, OrderStatus::PendingPayment,
+        buyer(), address(None, None), order.items().to_vec(), CurrencyCode::new("USD").unwrap(),
+        999, 999, 2, None, now(), now(),
+    );
+    assert_eq!(corrupt, Err(OrderDomainError::MoneyOverflow));
 }
 
 #[test]
 fn confirms_then_tracks_partial_and_complete_fulfillment() {
     let first_id = OrderItemId::new();
     let second_id = OrderItemId::new();
-    let mut order = order(vec![item(first_id, ProductId::new(), None, 3, 100), item(second_id, ProductId::new(), Some(ProductVariantId::new()), 2, 250)], None);
+    let mut order = order(vec![
+        item(first_id, ProductId::new(), None, 3, 100),
+        item(second_id, ProductId::new(), Some(ProductVariantId::new()), 2, 250),
+    ], None);
     order.confirm_payment(now()).unwrap();
     assert_eq!(order.status(), OrderStatus::Confirmed);
     order.start_processing(now() + Duration::seconds(1)).unwrap();

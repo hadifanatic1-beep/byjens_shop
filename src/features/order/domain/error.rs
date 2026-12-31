@@ -34,6 +34,8 @@ pub enum OrderDomainError {
     CurrencyMismatch,
     #[error("money arithmetic overflowed")]
     MoneyOverflow,
+    #[error("persisted order totals do not match its item snapshots")]
+    InvalidAggregateTotals,
     #[error("invalid order status transition")]
     InvalidStatusTransition,
     #[error("order cannot be cancelled after fulfillment has started")]

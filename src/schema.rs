@@ -1,6 +1,68 @@
 // @generated automatically by Diesel CLI.
 
 diesel::table! {
+    orders (id) {
+        id -> Uuid,
+        #[max_length = 32]
+        number -> Varchar,
+        buyer_user_id -> Uuid,
+        #[max_length = 24]
+        status -> Varchar,
+        #[max_length = 80]
+        buyer_first_name -> Varchar,
+        #[max_length = 80]
+        buyer_last_name -> Varchar,
+        #[max_length = 32]
+        buyer_phone -> Varchar,
+        #[max_length = 254]
+        buyer_email -> Nullable<Varchar>,
+        #[max_length = 160]
+        recipient_name -> Varchar,
+        #[max_length = 32]
+        recipient_phone -> Varchar,
+        #[max_length = 160]
+        shipping_country -> Varchar,
+        #[max_length = 160]
+        shipping_region -> Nullable<Varchar>,
+        #[max_length = 160]
+        shipping_city -> Varchar,
+        #[max_length = 32]
+        shipping_postal_code -> Nullable<Varchar>,
+        #[max_length = 240]
+        shipping_address_line_1 -> Varchar,
+        #[max_length = 240]
+        shipping_address_line_2 -> Nullable<Varchar>,
+        shipping_latitude_e7 -> Nullable<Int4>,
+        shipping_longitude_e7 -> Nullable<Int4>,
+        #[max_length = 3]
+        currency -> Varchar,
+        subtotal_minor -> Int8,
+        total_minor -> Int8,
+        total_quantity -> Int8,
+        reservation_expires_at -> Nullable<Timestamptz>,
+        created_at -> Timestamptz,
+        updated_at -> Timestamptz,
+    }
+}
+
+diesel::table! {
+    order_items (id) {
+        id -> Uuid,
+        order_id -> Uuid,
+        product_id -> Uuid,
+        variant_id -> Nullable<Uuid>,
+        #[max_length = 100]
+        sku_snapshot -> Nullable<Varchar>,
+        #[max_length = 240]
+        title_snapshot -> Varchar,
+        quantity -> Int8,
+        fulfilled_quantity -> Int8,
+        unit_price_minor -> Int8,
+        line_total_minor -> Int8,
+    }
+}
+
+diesel::table! {
     attribute_options (id) {
         id -> Uuid,
         attribute_id -> Uuid,
@@ -311,6 +373,7 @@ diesel::table! {
     }
 }
 
+diesel::joinable!(order_items -> orders (order_id));
 diesel::joinable!(attribute_options -> attributes (attribute_id));
 diesel::joinable!(categories -> product_types (product_type_id));
 diesel::joinable!(category_attribute_filters -> attributes (attribute_id));
@@ -336,6 +399,8 @@ diesel::joinable!(variant_attribute_options -> product_variants (variant_id));
 
 diesel::allow_tables_to_appear_in_same_query!(
     attribute_options,
+    order_items,
+    orders,
     attributes,
     categories,
     category_attribute_filters,
