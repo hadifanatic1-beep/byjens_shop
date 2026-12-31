@@ -76,7 +76,7 @@ pub async fn run_sellable_item_lifecycle_relay(
                     tracing::warn!(error = %error, "Could not read lifecycle outbox health");
                 }
             }
-            result = dispatch_batch(&pool, dispatcher.as_ref()) => {
+            result = dispatch_sellable_item_lifecycle_batch(&pool, dispatcher.as_ref()) => {
                 match result {
                     Ok(0) => tokio::time::sleep(std::time::Duration::from_secs(1)).await,
                     Ok(_) => {}
@@ -90,7 +90,7 @@ pub async fn run_sellable_item_lifecycle_relay(
     }
 }
 
-async fn dispatch_batch(
+pub async fn dispatch_sellable_item_lifecycle_batch(
     pool: &DbPool,
     dispatcher: &dyn SellableItemRegistry,
 ) -> Result<usize, Box<dyn std::error::Error + Send + Sync>> {
