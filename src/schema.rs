@@ -1,6 +1,36 @@
 // @generated automatically by Diesel CLI.
 
 diesel::table! {
+    delivery_addresses (id) {
+        id -> Uuid,
+        owner_user_id -> Uuid,
+        #[max_length = 80]
+        label -> Nullable<Varchar>,
+        #[max_length = 160]
+        recipient_name -> Varchar,
+        #[max_length = 32]
+        recipient_phone -> Varchar,
+        #[max_length = 2]
+        country_code -> Varchar,
+        #[max_length = 160]
+        region -> Nullable<Varchar>,
+        #[max_length = 160]
+        city -> Varchar,
+        #[max_length = 32]
+        postal_code -> Nullable<Varchar>,
+        #[max_length = 240]
+        address_line_1 -> Varchar,
+        #[max_length = 240]
+        address_line_2 -> Nullable<Varchar>,
+        latitude_e7 -> Nullable<Int4>,
+        longitude_e7 -> Nullable<Int4>,
+        is_default -> Bool,
+        created_at -> Timestamptz,
+        updated_at -> Timestamptz,
+    }
+}
+
+diesel::table! {
     orders (id) {
         id -> Uuid,
         #[max_length = 32]
@@ -436,6 +466,7 @@ diesel::joinable!(sellable_items -> products (product_id));
 diesel::joinable!(variant_attribute_options -> product_variants (variant_id));
 
 diesel::allow_tables_to_appear_in_same_query!(
+    delivery_addresses,
     attribute_options,
     order_items,
     order_reservation_attempts,
