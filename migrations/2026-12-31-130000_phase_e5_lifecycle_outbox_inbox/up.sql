@@ -52,7 +52,17 @@ CREATE INDEX idx_product_sellable_item_outbox_pending
 
 CREATE TABLE inventory_lifecycle_inbox (
     event_id UUID PRIMARY KEY,
-    received_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    subject_id UUID NOT NULL,
+    subject_revision SMALLINT NOT NULL,
+    event_type VARCHAR(64) NOT NULL,
+    received_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT chk_inventory_lifecycle_inbox_revision
+        CHECK (subject_revision IN (1, 2)),
+    CONSTRAINT chk_inventory_lifecycle_inbox_event_type
+        CHECK (
+            (event_type = 'sellable_item.registered' AND subject_revision = 1)
+            OR (event_type = 'sellable_item.retired' AND subject_revision = 2)
+        )
 );
 
 CREATE FUNCTION prevent_inventory_item_reactivation()
