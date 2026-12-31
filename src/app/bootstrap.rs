@@ -195,11 +195,13 @@ fn build_app(pool: DbPool, config: &Config) -> Router {
     // and inbox. The relay is wired only at the application boundary.
     let inventory_repository: Arc<dyn InventoryRepository> =
         Arc::new(PostgresInventoryRepository::new(pool.clone()));
-    let lifecycle_dispatcher: Arc<dyn SellableItemRegistry> =
-        Arc::new(InventorySellableItemAdapter::new(inventory_repository));
+    let lifecycle_dispatcher: Arc<dyn SellableItemRegistry> = Arc::new(
+        InventorySellableItemAdapter::new(Arc::clone(&inventory_repository)),
+    );
     tokio::spawn(run_sellable_item_lifecycle_relay(
         pool.clone(),
         lifecycle_dispatcher,
+        inventory_repository,
     ));
 
     let category_product_type_catalog: Arc<dyn CategoryProductTypeCatalog> = Arc::new(
