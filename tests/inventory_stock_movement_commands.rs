@@ -265,9 +265,9 @@ async fn retired_items_and_inactive_warehouses_reject_new_movements() {
         "UPDATE inventory_items SET status = 'retired', lifecycle_revision = 2 WHERE id = $1",
     )
     .bind::<sql_types::Uuid, _>(retired_item.value())
-        .execute(&mut conn)
-        .await
-        .expect("retire inventory item");
+    .execute(&mut conn)
+    .await
+    .expect("retire inventory item");
 
     let retired_result = ReceiveStock::new(repository.clone())
         .execute(ReceiveStockRequest {
