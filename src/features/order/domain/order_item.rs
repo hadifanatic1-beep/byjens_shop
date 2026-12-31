@@ -43,7 +43,10 @@ impl OrderItem {
         let sku_snapshot = sku_snapshot
             .map(|value| value.trim().to_owned())
             .filter(|value| !value.is_empty());
-        if sku_snapshot.as_ref().is_some_and(|value| value.chars().count() > SKU_MAX) {
+        if sku_snapshot
+            .as_ref()
+            .is_some_and(|value| value.chars().count() > SKU_MAX)
+        {
             return Err(OrderDomainError::ItemSkuTooLong);
         }
 
@@ -89,16 +92,45 @@ impl OrderItem {
         Ok(item)
     }
 
-    pub fn id(&self) -> OrderItemId { self.id }
-    pub fn product_id(&self) -> ProductId { self.product_id }
-    pub fn variant_id(&self) -> Option<ProductVariantId> { self.variant_id }
-    pub fn sku_snapshot(&self) -> Option<&str> { self.sku_snapshot.as_deref() }
-    pub fn title_snapshot(&self) -> &str { &self.title_snapshot }
-    pub fn quantity(&self) -> i64 { self.quantity }
-    pub fn unit_price(&self) -> &Money { &self.unit_price }
-    pub fn line_total(&self) -> &Money { &self.line_total }
-    pub fn fulfilled_quantity(&self) -> i64 { self.fulfilled_quantity }
-    pub fn remaining_quantity(&self) -> i64 { self.quantity - self.fulfilled_quantity }
+    pub fn id(&self) -> OrderItemId {
+        self.id
+    }
+
+    pub fn product_id(&self) -> ProductId {
+        self.product_id
+    }
+
+    pub fn variant_id(&self) -> Option<ProductVariantId> {
+        self.variant_id
+    }
+
+    pub fn sku_snapshot(&self) -> Option<&str> {
+        self.sku_snapshot.as_deref()
+    }
+
+    pub fn title_snapshot(&self) -> &str {
+        &self.title_snapshot
+    }
+
+    pub fn quantity(&self) -> i64 {
+        self.quantity
+    }
+
+    pub fn unit_price(&self) -> &Money {
+        &self.unit_price
+    }
+
+    pub fn line_total(&self) -> &Money {
+        &self.line_total
+    }
+
+    pub fn fulfilled_quantity(&self) -> i64 {
+        self.fulfilled_quantity
+    }
+
+    pub fn remaining_quantity(&self) -> i64 {
+        self.quantity - self.fulfilled_quantity
+    }
 
     pub(crate) fn record_fulfillment(
         &mut self,

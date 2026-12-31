@@ -192,27 +192,70 @@ impl Order {
         })
     }
 
-    pub fn id(&self) -> OrderId { self.id }
-    pub fn number(&self) -> &OrderNumber { &self.number }
-    pub fn buyer_id(&self) -> BuyerId { self.buyer_id }
-    pub fn status(&self) -> OrderStatus { self.status }
-    pub fn buyer(&self) -> &BuyerSnapshot { &self.buyer }
-    pub fn shipping_address(&self) -> &ShippingAddressSnapshot { &self.shipping_address }
-    pub fn items(&self) -> &[OrderItem] { &self.items }
-    pub fn currency(&self) -> &CurrencyCode { &self.currency }
-    pub fn subtotal_minor(&self) -> i64 { self.subtotal_minor }
-    pub fn total_minor(&self) -> i64 { self.total_minor }
-    pub fn reservation_expires_at(&self) -> Option<DateTime<Utc>> { self.reservation_expires_at }
-    pub fn created_at(&self) -> DateTime<Utc> { self.created_at }
-    pub fn updated_at(&self) -> DateTime<Utc> { self.updated_at }
+    pub fn id(&self) -> OrderId {
+        self.id
+    }
+
+    pub fn number(&self) -> &OrderNumber {
+        &self.number
+    }
+
+    pub fn buyer_id(&self) -> BuyerId {
+        self.buyer_id
+    }
+
+    pub fn status(&self) -> OrderStatus {
+        self.status
+    }
+
+    pub fn buyer(&self) -> &BuyerSnapshot {
+        &self.buyer
+    }
+
+    pub fn shipping_address(&self) -> &ShippingAddressSnapshot {
+        &self.shipping_address
+    }
+
+    pub fn items(&self) -> &[OrderItem] {
+        &self.items
+    }
+
+    pub fn currency(&self) -> &CurrencyCode {
+        &self.currency
+    }
+
+    pub fn subtotal_minor(&self) -> i64 {
+        self.subtotal_minor
+    }
+
+    pub fn total_minor(&self) -> i64 {
+        self.total_minor
+    }
+
+    pub fn reservation_expires_at(&self) -> Option<DateTime<Utc>> {
+        self.reservation_expires_at
+    }
+
+    pub fn created_at(&self) -> DateTime<Utc> {
+        self.created_at
+    }
+
+    pub fn updated_at(&self) -> DateTime<Utc> {
+        self.updated_at
+    }
 
     pub fn fulfilled_quantity(&self) -> i64 {
         self.items.iter().map(OrderItem::fulfilled_quantity).sum()
     }
 
-    pub fn total_quantity(&self) -> i64 { self.total_quantity }
+    pub fn total_quantity(&self) -> i64 {
+        self.total_quantity
+    }
 
-    pub fn confirm_payment(&mut self, now: DateTime<Utc>) -> std::result::Result<(), OrderDomainError> {
+    pub fn confirm_payment(
+        &mut self,
+        now: DateTime<Utc>,
+    ) -> std::result::Result<(), OrderDomainError> {
         self.ensure_timestamp(now)?;
         if self.status != OrderStatus::PendingPayment {
             return Err(OrderDomainError::InvalidStatusTransition);
@@ -222,7 +265,10 @@ impl Order {
         Ok(())
     }
 
-    pub fn start_processing(&mut self, now: DateTime<Utc>) -> std::result::Result<(), OrderDomainError> {
+    pub fn start_processing(
+        &mut self,
+        now: DateTime<Utc>,
+    ) -> std::result::Result<(), OrderDomainError> {
         self.ensure_timestamp(now)?;
         if self.status != OrderStatus::Confirmed {
             return Err(OrderDomainError::InvalidStatusTransition);
@@ -253,7 +299,9 @@ impl Order {
         if self.status != OrderStatus::PendingPayment {
             return Err(OrderDomainError::InvalidStatusTransition);
         }
-        let deadline = self.reservation_expires_at.ok_or(OrderDomainError::InvalidReservationExpiry)?;
+        let deadline = self
+            .reservation_expires_at
+            .ok_or(OrderDomainError::InvalidReservationExpiry)?;
         if deadline > now {
             return Err(OrderDomainError::InvalidStatusTransition);
         }
@@ -275,7 +323,10 @@ impl Order {
         ) {
             return Err(OrderDomainError::InvalidStatusTransition);
         }
-        let item = self.items.iter_mut().find(|item| item.id() == item_id)
+        let item = self
+            .items
+            .iter_mut()
+            .find(|item| item.id() == item_id)
             .ok_or(OrderDomainError::OrderItemNotFound)?;
         item.record_fulfillment(quantity)?;
         self.status = if self.items.iter().all(|item| item.remaining_quantity() == 0) {

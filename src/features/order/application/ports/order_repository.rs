@@ -18,10 +18,7 @@ pub enum OrderRepositoryError {
 pub trait OrderRepository: Send + Sync {
     async fn insert(&self, order: Order) -> Result<Order, OrderRepositoryError>;
 
-    async fn find_by_id(
-        &self,
-        id: OrderId,
-    ) -> Result<Option<Order>, OrderRepositoryError>;
+    async fn find_by_id(&self, id: OrderId) -> Result<Option<Order>, OrderRepositoryError>;
 
     async fn find_by_number(
         &self,

@@ -35,11 +35,17 @@ impl ShippingAddressSnapshot {
         let recipient = recipient.into().trim().to_owned();
         let phone = phone.into().trim().to_owned();
         let country = country.into().trim().to_owned();
-        let region = region.map(|value| value.trim().to_owned()).filter(|value| !value.is_empty());
+        let region = region
+            .map(|value| value.trim().to_owned())
+            .filter(|value| !value.is_empty());
         let city = city.into().trim().to_owned();
-        let postal_code = postal_code.map(|value| value.trim().to_owned()).filter(|value| !value.is_empty());
+        let postal_code = postal_code
+            .map(|value| value.trim().to_owned())
+            .filter(|value| !value.is_empty());
         let address_line_1 = address_line_1.into().trim().to_owned();
-        let address_line_2 = address_line_2.map(|value| value.trim().to_owned()).filter(|value| !value.is_empty());
+        let address_line_2 = address_line_2
+            .map(|value| value.trim().to_owned())
+            .filter(|value| !value.is_empty());
 
         if recipient.is_empty()
             || recipient.chars().count() > FIELD_MAX
@@ -49,11 +55,17 @@ impl ShippingAddressSnapshot {
             || country.chars().count() > FIELD_MAX
             || city.is_empty()
             || city.chars().count() > FIELD_MAX
-            || region.as_ref().is_some_and(|value| value.chars().count() > FIELD_MAX)
-            || postal_code.as_ref().is_some_and(|value| value.chars().count() > 32)
+            || region
+                .as_ref()
+                .is_some_and(|value| value.chars().count() > FIELD_MAX)
+            || postal_code
+                .as_ref()
+                .is_some_and(|value| value.chars().count() > 32)
             || address_line_1.is_empty()
             || address_line_1.chars().count() > ADDRESS_LINE_MAX
-            || address_line_2.as_ref().is_some_and(|value| value.chars().count() > ADDRESS_LINE_MAX)
+            || address_line_2
+                .as_ref()
+                .is_some_and(|value| value.chars().count() > ADDRESS_LINE_MAX)
         {
             return Err(OrderDomainError::InvalidShippingAddress);
         }
@@ -65,7 +77,10 @@ impl ShippingAddressSnapshot {
                     && lon.is_finite()
                     && (-180.0..=180.0).contains(&lon) =>
             {
-                (Some((lat * COORDINATE_SCALE).round() as i32), Some((lon * COORDINATE_SCALE).round() as i32))
+                (
+                    Some((lat * COORDINATE_SCALE).round() as i32),
+                    Some((lon * COORDINATE_SCALE).round() as i32),
+                )
             }
             (None, None) => (None, None),
             _ => return Err(OrderDomainError::InvalidCoordinates),
@@ -85,16 +100,53 @@ impl ShippingAddressSnapshot {
         })
     }
 
-    pub fn recipient(&self) -> &str { &self.recipient }
-    pub fn phone(&self) -> &str { &self.phone }
-    pub fn country(&self) -> &str { &self.country }
-    pub fn region(&self) -> Option<&str> { self.region.as_deref() }
-    pub fn city(&self) -> &str { &self.city }
-    pub fn postal_code(&self) -> Option<&str> { self.postal_code.as_deref() }
-    pub fn address_line_1(&self) -> &str { &self.address_line_1 }
-    pub fn address_line_2(&self) -> Option<&str> { self.address_line_2.as_deref() }
-    pub fn latitude(&self) -> Option<f64> { self.latitude_e7.map(|value| f64::from(value) / COORDINATE_SCALE) }
-    pub fn longitude(&self) -> Option<f64> { self.longitude_e7.map(|value| f64::from(value) / COORDINATE_SCALE) }
-    pub fn latitude_e7(&self) -> Option<i32> { self.latitude_e7 }
-    pub fn longitude_e7(&self) -> Option<i32> { self.longitude_e7 }
+    pub fn recipient(&self) -> &str {
+        &self.recipient
+    }
+
+    pub fn phone(&self) -> &str {
+        &self.phone
+    }
+
+    pub fn country(&self) -> &str {
+        &self.country
+    }
+
+    pub fn region(&self) -> Option<&str> {
+        self.region.as_deref()
+    }
+
+    pub fn city(&self) -> &str {
+        &self.city
+    }
+
+    pub fn postal_code(&self) -> Option<&str> {
+        self.postal_code.as_deref()
+    }
+
+    pub fn address_line_1(&self) -> &str {
+        &self.address_line_1
+    }
+
+    pub fn address_line_2(&self) -> Option<&str> {
+        self.address_line_2.as_deref()
+    }
+
+    pub fn latitude(&self) -> Option<f64> {
+        self.latitude_e7
+            .map(|value| f64::from(value) / COORDINATE_SCALE)
+    }
+
+    pub fn longitude(&self) -> Option<f64> {
+        self.longitude_e7
+            .map(|value| f64::from(value) / COORDINATE_SCALE)
+    }
+
+    pub fn latitude_e7(&self) -> Option<i32> {
+        self.latitude_e7
+    }
+
+    pub fn longitude_e7(&self) -> Option<i32> {
+        self.longitude_e7
+    }
 }

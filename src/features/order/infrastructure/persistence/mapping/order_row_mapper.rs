@@ -1,20 +1,16 @@
 use crate::features::order::{
     domain::{
-        BuyerId, BuyerSnapshot, CurrencyCode, Money, Order, OrderDomainError, OrderId,
-        OrderItem, OrderItemId, OrderNumber, OrderStatus, ProductId, ProductVariantId,
+        BuyerId, BuyerSnapshot, CurrencyCode, Money, Order, OrderDomainError, OrderId, OrderItem,
+        OrderItemId, OrderNumber, OrderStatus, ProductId, ProductVariantId,
         ShippingAddressSnapshot,
     },
     infrastructure::persistence::models::{OrderItemRow, OrderRow},
 };
 
-pub(super) fn map_order_rows(
-    row: OrderRow,
-    item_rows: Vec<OrderItemRow>,
-) -> Result<Order, String> {
+pub(super) fn map_order_rows(row: OrderRow, item_rows: Vec<OrderItemRow>) -> Result<Order, String> {
     let status = OrderStatus::parse(&row.status)
         .ok_or_else(|| format!("unknown order status: {}", row.status))?;
-    let currency = CurrencyCode::new(row.currency)
-        .map_err(domain_error)?;
+    let currency = CurrencyCode::new(row.currency).map_err(domain_error)?;
     let buyer = BuyerSnapshot::new(
         row.buyer_first_name,
         row.buyer_last_name,
@@ -31,15 +27,17 @@ pub(super) fn map_order_rows(
         row.shipping_postal_code,
         row.shipping_address_line_1,
         row.shipping_address_line_2,
-        row.shipping_latitude_e7.map(|value| f64::from(value) / 10_000_000.0),
-        row.shipping_longitude_e7.map(|value| f64::from(value) / 10_000_000.0),
+        row.shipping_latitude_e7
+            .map(|value| f64::from(value) / 10_000_000.0),
+        row.shipping_longitude_e7
+            .map(|value| f64::from(value) / 10_000_000.0),
     )
     .map_err(domain_error)?;
 
     let mut items = Vec::with_capacity(item_rows.len());
     for item_row in item_rows {
-        let unit_price = Money::new(item_row.unit_price_minor, currency.clone())
-            .map_err(domain_error)?;
+        let unit_price =
+            Money::new(item_row.unit_price_minor, currency.clone()).map_err(domain_error)?;
         let item = OrderItem::reconstitute(
             OrderItemId::from_uuid(item_row.id),
             ProductId::from_uuid(item_row.product_id),
@@ -52,7 +50,9 @@ pub(super) fn map_order_rows(
         )
         .map_err(domain_error)?;
         if item.line_total().amount_minor() != item_row.line_total_minor {
-            return Err("stored order-item line total does not match quantity × unit price".to_owned());
+            return Err(
+                "stored order-item line total does not match quantity × unit price".to_owned(),
+            );
         }
         items.push(item);
     }
