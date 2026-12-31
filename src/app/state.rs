@@ -2,6 +2,7 @@ use crate::{
     features::{
         attribute::state::{AttributeReaderState, AttributeState},
         category::state::CategoryState,
+        delivery::state::DeliveryState,
         inventory::state::{InventoryReaderState, InventoryWriterState},
         order::state::OrderState,
         product::state::ProductState,
@@ -12,6 +13,7 @@ use crate::{
 
 /// Feature-specific states composed at the application boundary.
 pub struct AppFeatureStates {
+    pub delivery: DeliveryState,
     pub category: CategoryState,
     pub attribute: AttributeState,
     pub attribute_reader: AttributeReaderState,
@@ -35,6 +37,7 @@ macro_rules! impl_app_state_extractor {
 
 #[derive(Clone)]
 pub struct AppState {
+    pub delivery: DeliveryState,
     pub category: CategoryState,
     pub attribute: AttributeState,
     pub attribute_reader: AttributeReaderState,
@@ -60,6 +63,7 @@ pub struct AppStateOptions {
 impl AppState {
     pub fn new(features: AppFeatureStates, options: AppStateOptions) -> Self {
         Self {
+            delivery: features.delivery,
             category: features.category,
             attribute: features.attribute,
             attribute_reader: features.attribute_reader,
@@ -86,3 +90,5 @@ impl_app_state_extractor!(AppState => ProductTypeReaderState, product_type_reade
 impl_app_state_extractor!(AppState => InventoryReaderState, inventory_reader);
 impl_app_state_extractor!(AppState => InventoryWriterState, inventory_writer);
 impl_app_state_extractor!(AppState => Option<OrderState>, order);
+
+impl_app_state_extractor!(AppState => DeliveryState, delivery);
