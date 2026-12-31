@@ -8,9 +8,10 @@ pub struct CurrencyCode(String);
 impl CurrencyCode {
     pub fn new(value: impl Into<String>) -> std::result::Result<Self, OrderDomainError> {
         let value = value.into().trim().to_ascii_uppercase();
-        if value.len() != 3 || !value.bytes().all(|b| b.is_ascii_alphabetic()) {
+        if value.len() != 3 || !value.bytes().all(|byte| byte.is_ascii_alphabetic()) {
             return Err(OrderDomainError::InvalidCurrency);
         }
+
         Ok(Self(value))
     }
 
@@ -32,11 +33,18 @@ pub struct Money {
 }
 
 impl Money {
-    pub fn new(amount_minor: i64, currency: CurrencyCode) -> std::result::Result<Self, OrderDomainError> {
+    pub fn new(
+        amount_minor: i64,
+        currency: CurrencyCode,
+    ) -> std::result::Result<Self, OrderDomainError> {
         if amount_minor < 0 {
             return Err(OrderDomainError::InvalidUnitPrice);
         }
-        Ok(Self { amount_minor, currency })
+
+        Ok(Self {
+            amount_minor,
+            currency,
+        })
     }
 
     pub fn amount_minor(&self) -> i64 {
@@ -51,17 +59,31 @@ impl Money {
         if self.currency != other.currency {
             return Err(OrderDomainError::CurrencyMismatch);
         }
-        let amount_minor = self.amount_minor.checked_add(other.amount_minor)
+
+        let amount_minor = self
+            .amount_minor
+            .checked_add(other.amount_minor)
             .ok_or(OrderDomainError::MoneyOverflow)?;
-        Ok(Self { amount_minor, currency: self.currency.clone() })
+
+        Ok(Self {
+            amount_minor,
+            currency: self.currency.clone(),
+        })
     }
 
     pub fn checked_mul(&self, quantity: i64) -> std::result::Result<Self, OrderDomainError> {
         if quantity <= 0 {
             return Err(OrderDomainError::InvalidQuantity);
         }
-        let amount_minor = self.amount_minor.checked_mul(quantity)
+
+        let amount_minor = self
+            .amount_minor
+            .checked_mul(quantity)
             .ok_or(OrderDomainError::MoneyOverflow)?;
-        Ok(Self { amount_minor, currency: self.currency.clone() })
+
+        Ok(Self {
+            amount_minor,
+            currency: self.currency.clone(),
+        })
     }
 }
