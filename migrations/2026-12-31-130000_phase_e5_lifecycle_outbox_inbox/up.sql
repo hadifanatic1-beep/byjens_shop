@@ -54,3 +54,44 @@ CREATE TABLE inventory_lifecycle_inbox (
     event_id UUID PRIMARY KEY,
     received_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+CREATE FUNCTION prevent_inventory_item_reactivation()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+AS $$
+BEGIN
+    IF NEW.lifecycle_revision < OLD.lifecycle_revision
+       OR (OLD.status = 'retired' AND NEW.status <> 'retired') THEN
+        RAISE EXCEPTION 'Inventory item lifecycle cannot move backwards'
+            USING ERRCODE = 'check_violation';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER trg_inventory_items_monotonic_lifecycle
+BEFORE UPDATE ON inventory_items
+FOR EACH ROW
+EXECUTE FUNCTION prevent_inventory_item_reactivation();
+
+CREATE FUNCTION prevent_product_outbox_payload_mutation()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+AS $$
+BEGIN
+    IF ROW(NEW.id, NEW.subject_id, NEW.subject_revision, NEW.event_type,
+           NEW.schema_version, NEW.payload, NEW.occurred_at)
+       IS DISTINCT FROM
+       ROW(OLD.id, OLD.subject_id, OLD.subject_revision, OLD.event_type,
+           OLD.schema_version, OLD.payload, OLD.occurred_at) THEN
+        RAISE EXCEPTION 'Product lifecycle outbox event facts are immutable'
+            USING ERRCODE = 'check_violation';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER trg_product_sellable_item_outbox_immutable
+BEFORE UPDATE ON product_sellable_item_outbox
+FOR EACH ROW
+EXECUTE FUNCTION prevent_product_outbox_payload_mutation();
