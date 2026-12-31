@@ -97,8 +97,14 @@ async fn dispatch_batch(
                         mark_delivered(pool, row.id, row.claim_token).await?;
                     }
                     Ok(Err(error)) => {
-                        mark_failed(pool, row.id, row.claim_token, row.attempts, &error.to_string())
-                            .await?;
+                        mark_failed(
+                            pool,
+                            row.id,
+                            row.claim_token,
+                            row.attempts,
+                            &error.to_string(),
+                        )
+                        .await?;
                     }
                     Err(_) => {
                         mark_failed(
@@ -111,7 +117,7 @@ async fn dispatch_batch(
                         .await?;
                     }
                 }
-            },
+            }
             Err(error) => {
                 mark_failed(pool, row.id, row.claim_token, row.attempts, &error).await?;
             }
