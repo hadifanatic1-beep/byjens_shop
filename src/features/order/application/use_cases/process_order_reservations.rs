@@ -102,11 +102,8 @@ impl ProcessOrderReservations {
         }
 
         if claim.reservation_expires_at <= Utc::now() {
-            self.fail_pending_lines(
-                &mut claim,
-                "Order reservation deadline has passed",
-            )
-            .await?;
+            self.fail_pending_lines(&mut claim, "Order reservation deadline has passed")
+                .await?;
             self.repository
                 .begin_compensation(claim.order_id, claim.claim_token)
                 .await?;

@@ -190,7 +190,11 @@ fn init_tracing() {
 fn build_app(
     pool: DbPool,
     config: &Config,
-) -> (Router, Arc<ProcessOrderReservations>, ExpireDueStockReservations) {
+) -> (
+    Router,
+    Arc<ProcessOrderReservations>,
+    ExpireDueStockReservations,
+) {
     let readiness_pool = pool.clone();
     let category_repository: Arc<dyn CategoryRepository> =
         Arc::new(PostgresCategoryRepository::new(pool.clone()));
@@ -315,7 +319,11 @@ fn build_app(
         },
     );
 
-    (app_router(state), reservation_workflow, stock_reservation_expiry)
+    (
+        app_router(state),
+        reservation_workflow,
+        stock_reservation_expiry,
+    )
 }
 
 async fn run_stock_reservation_expiry_worker(
