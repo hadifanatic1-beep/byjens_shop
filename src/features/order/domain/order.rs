@@ -110,12 +110,14 @@ impl Order {
 
     pub fn cancel(&mut self, now: DateTime<Utc>) -> std::result::Result<(), OrderDomainError> {
         self.ensure_timestamp(now)?;
-        if !matches!(self.status, OrderStatus::PendingPayment | OrderStatus::Confirmed | OrderStatus::Processing)
-        {
-            return Err(OrderDomainError::InvalidStatusTransition);
-        }
-        if self.fulfilled_quantity() > 0 {
+        if self.fulfilled_quantity() > 0 || self.status == OrderStatus::PartiallyFulfilled {
             return Err(OrderDomainError::OrderCannotBeCancelledAfterFulfillment);
+        }
+        if !matches!(
+            self.status,
+            OrderStatus::PendingPayment | OrderStatus::Confirmed | OrderStatus::Processing
+        ) {
+            return Err(OrderDomainError::InvalidStatusTransition);
         }
         self.status = OrderStatus::Cancelled;
         self.updated_at = now;
