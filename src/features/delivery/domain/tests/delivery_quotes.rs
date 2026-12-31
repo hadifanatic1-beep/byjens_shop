@@ -50,9 +50,8 @@ fn most_specific_coverage_rule_matches_destination() {
     let now = Utc::now();
     let method_id = Uuid::new_v4();
 
-    let country_rule =
-        DeliveryCoverageRule::new(method_id, "US", None, None, None, 0, true, now)
-            .expect("valid country rule");
+    let country_rule = DeliveryCoverageRule::new(method_id, "US", None, None, None, 0, true, now)
+        .expect("valid country rule");
     let city_rule = DeliveryCoverageRule::new(
         method_id,
         "US",
