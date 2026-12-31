@@ -1,6 +1,6 @@
 # Phase E7 — Stock Reservations
 
-Status: **E7-A through E7-D implemented**
+Status: **E7-A through E7-F implemented**
 
 ## Ownership and model
 
@@ -40,6 +40,28 @@ Creation keys are unique in reservation headers; command keys are unique in immu
 
 The lock order for stock-changing operations is InventoryItem `FOR SHARE`, Warehouse `FOR SHARE`, StockLevel `FOR UPDATE`, then Reservation `FOR UPDATE`. When a reservation ID is supplied, its immutable stock scope is read first without a lock; the rows are then locked in the global order and the reservation scope is verified again.
 
+## E7-E — Reservation queries and immutable history
+
+Inventory exposes read-only reservation queries without depending on Order or Product:
+- `GET /inventory/reservations` supports item, warehouse, external reference, status, expiry-window and pagination filters.
+- `GET /inventory/reservations/{reservation_id}` retrieves one reservation.
+- `GET /inventory/reservations/references/{reference_type}/{reference_id}` retrieves reservations associated with an opaque external reference.
+- `GET /inventory/reservations/{reservation_id}/events` returns immutable events in ascending sequence order, with pagination.
+
+The read repository maps persisted rows back through the reservation aggregate's reconstitution invariants. Event history is read-only; the database trigger continues to reject event updates, deletes and truncation.
+
+## E7-F — Bounded expiry processing
+
+`ExpireDueStockReservations` processes at most 500 due active reservations per invocation (default HTTP batch size: 100). Each reservation is expired in its own transaction:
+1. Candidate IDs are selected without row locks.
+2. The transaction locks InventoryItem, Warehouse, StockLevel and Reservation in the global order.
+3. The aggregate is rechecked under lock; terminal or not-yet-due reservations become no-ops.
+4. The remaining reserved quantity is subtracted from the stock-level projection, reservation accounting is advanced, and one immutable `expired` event is appended atomically.
+
+The operation remains valid after item retirement or warehouse deactivation so that reserved stock cannot be stranded. Concurrent workers may select the same candidate; row locking and the status recheck ensure only one worker applies the transition. Repeated invocations are idempotent.
+
+`POST /inventory/reservations/expire-due?limit=100` is an authenticated maintenance endpoint intended to be called by an external scheduler/worker. No in-process scheduler is started by the application.
+
 ## Scope
 
-No HTTP routes or Order coupling are introduced. Application use cases and PostgreSQL persistence are wired as feature-level capabilities for later presentation integration. Automatic expiry processing and reservation history/read APIs remain follow-up work.
+Inventory remains independent of Order and Product. The external reference is opaque and is never resolved through another feature. Reservation/release/expiry are not stock movements; only fulfillment writes an Issue movement to the stock ledger.

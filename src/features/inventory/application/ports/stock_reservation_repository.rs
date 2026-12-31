@@ -79,4 +79,10 @@ pub trait StockReservationRepository: Send + Sync {
         &self,
         command: ChangeStockReservation,
     ) -> Result<StockReservationCommandResult, StockReservationRepositoryError>;
+
+    async fn expire_due_reservations(
+        &self,
+        now: DateTime<Utc>,
+        limit: u32,
+    ) -> Result<u64, StockReservationRepositoryError>;
 }

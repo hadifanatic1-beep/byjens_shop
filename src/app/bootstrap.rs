@@ -29,11 +29,12 @@ use crate::{
         },
         inventory::{
             application::ports::{
-                InventoryRepository, StockMovementReadRepository, StockReservationRepository,
+                InventoryRepository, StockMovementReadRepository, StockReservationReadRepository,
+                StockReservationRepository,
             },
             infrastructure::{
                 PostgresInventoryRepository, PostgresStockMovementReadRepository,
-                PostgresStockReservationRepository,
+                PostgresStockReservationReadRepository, PostgresStockReservationRepository,
             },
             state::{InventoryReaderState, InventoryWriterState},
         },
@@ -180,7 +181,12 @@ fn build_app(pool: DbPool, config: &Config) -> Router {
         Arc::new(PostgresInventoryRepository::new(pool.clone()));
     let inventory_read_repository: Arc<dyn StockMovementReadRepository> =
         Arc::new(PostgresStockMovementReadRepository::new(pool.clone()));
-    let inventory_reader_state = InventoryReaderState::new(inventory_read_repository);
+    let inventory_reservation_read_repository: Arc<dyn StockReservationReadRepository> =
+        Arc::new(PostgresStockReservationReadRepository::new(pool.clone()));
+    let inventory_reader_state = InventoryReaderState::new(
+        inventory_read_repository,
+        inventory_reservation_read_repository,
+    );
     let inventory_reservation_repository: Arc<dyn StockReservationRepository> =
         Arc::new(PostgresStockReservationRepository::new(pool.clone()));
     let inventory_writer_state = InventoryWriterState::new(inventory_reservation_repository);
