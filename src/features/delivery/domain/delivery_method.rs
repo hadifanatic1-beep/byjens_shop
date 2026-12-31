@@ -32,6 +32,7 @@ pub struct DeliveryMethod {
 }
 
 impl DeliveryMethod {
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         code: impl Into<String>,
         title: impl Into<String>,
@@ -84,6 +85,7 @@ impl DeliveryMethod {
         })
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn reconstitute(
         id: Uuid,
         code: String,

@@ -34,6 +34,7 @@ pub struct DeliveryCoverageRule {
 }
 
 impl DeliveryCoverageRule {
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         delivery_method_id: Uuid,
         country_code: impl Into<String>,
@@ -88,6 +89,7 @@ impl DeliveryCoverageRule {
         })
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn reconstitute(
         id: Uuid,
         delivery_method_id: Uuid,
