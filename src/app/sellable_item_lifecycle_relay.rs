@@ -221,7 +221,8 @@ async fn reconcile_latest_snapshots(
         let next_cursor = snapshots.last().map(|snapshot| snapshot.subject_id);
 
         for snapshot in snapshots {
-            let event = match serde_json::from_value::<SellableItemLifecycleEvent>(snapshot.payload) {
+            let event = match serde_json::from_value::<SellableItemLifecycleEvent>(snapshot.payload)
+            {
                 Ok(event) => event,
                 Err(error) => {
                     tracing::error!(error = %error, "Invalid lifecycle snapshot in Product outbox");
