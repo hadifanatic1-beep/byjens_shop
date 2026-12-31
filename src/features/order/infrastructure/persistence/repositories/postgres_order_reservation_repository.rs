@@ -186,46 +186,71 @@ impl PostgresOrderReservationRepository {
         extra_text: Option<&str>,
     ) -> Result<(), OrderReservationRepositoryError> {
         let mut conn = self.pool.get().await.map_err(map_pool_error)?;
-        let affected = match (order_item_id, extra_text) {
-            (Some(item_id), Some(text)) => {
-                sql_query(sql)
-                    .bind::<sql_types::Uuid, _>(order_id)
-                    .bind::<sql_types::Uuid, _>(claim_token)
-                    .bind::<sql_types::Uuid, _>(item_id)
-                    .bind::<sql_types::Text, _>(text)
-                    .execute(&mut conn)
-                    .await
-            }
-            (Some(item_id), None) => {
-                sql_query(sql)
-                    .bind::<sql_types::Uuid, _>(order_id)
-                    .bind::<sql_types::Uuid, _>(claim_token)
-                    .bind::<sql_types::Uuid, _>(item_id)
-                    .execute(&mut conn)
-                    .await
-            }
-            (None, Some(text)) => {
-                sql_query(sql)
-                    .bind::<sql_types::Uuid, _>(order_id)
-                    .bind::<sql_types::Uuid, _>(claim_token)
-                    .bind::<sql_types::Text, _>(text)
-                    .execute(&mut conn)
-                    .await
-            }
-            (None, None) => {
-                sql_query(sql)
-                    .bind::<sql_types::Uuid, _>(order_id)
-                    .bind::<sql_types::Uuid, _>(claim_token)
-                    .execute(&mut conn)
-                    .await
-            }
-        }
-        .map_err(map_database_error)?;
+        let result = conn
+            .transaction::<_, DieselError, _>(async |conn| {
+                // Lock the attempt before touching a line. This is the
+                // fencing point: a stale worker cannot mutate line state
+                // after another worker has reclaimed the expired lease.
+                sql_query(
+                    "SELECT order_id
+                     FROM order_reservation_attempts
+                     WHERE order_id = $1
+                       AND claim_token = $2
+                       AND status IN ('reserving', 'compensating')
+                     FOR UPDATE",
+                )
+                .bind::<sql_types::Uuid, _>(order_id)
+                .bind::<sql_types::Uuid, _>(claim_token)
+                .get_result::<OrderReservationIdRow>(conn)
+                .await?;
 
-        if affected == 0 {
-            return Err(OrderReservationRepositoryError::LeaseLost);
+                let affected = match (order_item_id, extra_text) {
+                    (Some(item_id), Some(text)) => {
+                        sql_query(sql)
+                            .bind::<sql_types::Uuid, _>(order_id)
+                            .bind::<sql_types::Uuid, _>(claim_token)
+                            .bind::<sql_types::Uuid, _>(item_id)
+                            .bind::<sql_types::Text, _>(text)
+                            .execute(conn)
+                            .await?
+                    }
+                    (Some(item_id), None) => {
+                        sql_query(sql)
+                            .bind::<sql_types::Uuid, _>(order_id)
+                            .bind::<sql_types::Uuid, _>(claim_token)
+                            .bind::<sql_types::Uuid, _>(item_id)
+                            .execute(conn)
+                            .await?
+                    }
+                    (None, Some(text)) => {
+                        sql_query(sql)
+                            .bind::<sql_types::Uuid, _>(order_id)
+                            .bind::<sql_types::Uuid, _>(claim_token)
+                            .bind::<sql_types::Text, _>(text)
+                            .execute(conn)
+                            .await?
+                    }
+                    (None, None) => {
+                        sql_query(sql)
+                            .bind::<sql_types::Uuid, _>(order_id)
+                            .bind::<sql_types::Uuid, _>(claim_token)
+                            .execute(conn)
+                            .await?
+                    }
+                };
+
+                if affected == 0 {
+                    return Err(DieselError::NotFound);
+                }
+                Ok(())
+            })
+            .await;
+
+        match result {
+            Ok(()) => Ok(()),
+            Err(DieselError::NotFound) => Err(OrderReservationRepositoryError::LeaseLost),
+            Err(error) => Err(map_database_error(error)),
         }
-        Ok(())
     }
 }
 
@@ -424,38 +449,60 @@ impl OrderReservationRepository for PostgresOrderReservationRepository {
         reservation_id: Uuid,
     ) -> Result<(), OrderReservationRepositoryError> {
         let mut conn = self.pool.get().await.map_err(map_pool_error)?;
-        let affected = sql_query(
-            "UPDATE order_item_reservations AS line
-             SET inventory_item_id = $4,
-                 reservation_id = $5,
-                 status = 'reserved',
-                 last_error = NULL,
-                 updated_at = NOW()
-             WHERE line.order_id = $1
-               AND line.order_item_id = $2
-               AND line.status IN ('pending', 'reserved')
-               AND (line.reservation_id IS NULL OR line.reservation_id = $5)
-               AND EXISTS (
-                   SELECT 1 FROM order_reservation_attempts AS attempt
-                   WHERE attempt.order_id = $1
-                     AND attempt.claim_token = $3
-                     AND attempt.claimed_until > NOW()
-                     AND attempt.status = 'reserving'
-               )",
-        )
-        .bind::<sql_types::Uuid, _>(order_id)
-        .bind::<sql_types::Uuid, _>(order_item_id)
-        .bind::<sql_types::Uuid, _>(claim_token)
-        .bind::<sql_types::Uuid, _>(inventory_item_id)
-        .bind::<sql_types::Uuid, _>(reservation_id)
-        .execute(&mut conn)
-        .await
-        .map_err(map_database_error)?;
+        let result = conn
+            .transaction::<_, DieselError, _>(async |conn| {
+                sql_query(
+                    "SELECT order_id
+                     FROM order_reservation_attempts
+                     WHERE order_id = $1
+                       AND claim_token = $2
+                       AND status = 'reserving'
+                     FOR UPDATE",
+                )
+                .bind::<sql_types::Uuid, _>(order_id)
+                .bind::<sql_types::Uuid, _>(claim_token)
+                .get_result::<OrderReservationIdRow>(conn)
+                .await?;
 
-        if affected == 0 {
-            return Err(OrderReservationRepositoryError::LeaseLost);
+                let affected = sql_query(
+                    "UPDATE order_item_reservations AS line
+                     SET inventory_item_id = $4,
+                         reservation_id = $5,
+                         status = 'reserved',
+                         last_error = NULL,
+                         updated_at = NOW()
+                     WHERE line.order_id = $1
+                       AND line.order_item_id = $2
+                       AND line.status IN ('pending', 'reserved')
+                       AND (line.reservation_id IS NULL OR line.reservation_id = $5)
+                       AND EXISTS (
+                           SELECT 1 FROM order_reservation_attempts AS attempt
+                           WHERE attempt.order_id = $1
+                             AND attempt.claim_token = $3
+                             AND attempt.claimed_until > NOW()
+                             AND attempt.status = 'reserving'
+                       )",
+                )
+                .bind::<sql_types::Uuid, _>(order_id)
+                .bind::<sql_types::Uuid, _>(order_item_id)
+                .bind::<sql_types::Uuid, _>(claim_token)
+                .bind::<sql_types::Uuid, _>(inventory_item_id)
+                .bind::<sql_types::Uuid, _>(reservation_id)
+                .execute(conn)
+                .await?;
+
+                if affected == 0 {
+                    return Err(DieselError::NotFound);
+                }
+                Ok(())
+            })
+            .await;
+
+        match result {
+            Ok(()) => Ok(()),
+            Err(DieselError::NotFound) => Err(OrderReservationRepositoryError::LeaseLost),
+            Err(error) => Err(map_database_error(error)),
         }
-        Ok(())
     }
 
     async fn begin_compensation(
