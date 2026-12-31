@@ -1,6 +1,12 @@
 name: CI
 
 on:
+  push:
+    branches:
+      - 'feature/**'
+      - 'arena/**'
+      - main
+      - development
   pull_request:
     branches:
       - main
@@ -35,6 +41,17 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Run clippy
         run: cargo clippy --locked --all-targets -- -D warnings
+
+  audit:
+    name: Dependency audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install cargo-audit
+        run: cargo install cargo-audit --locked
+      - name: Audit dependencies
+        run: cargo audit
 
   test:
     name: Tests (unit + integration)
