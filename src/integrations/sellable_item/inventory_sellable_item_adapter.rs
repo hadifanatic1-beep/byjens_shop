@@ -2,10 +2,11 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use chrono::Utc;
+use uuid::Uuid;
 
 use crate::features::inventory::{
     application::ports::{InventoryRepository, InventoryRepositoryError},
-    domain::{InventoryItem, InventoryItemId},
+    domain::{},
 };
 
 use super::{SellableItemReference, SellableItemRegistry, SellableItemRegistryError};
@@ -32,22 +33,15 @@ impl SellableItemRegistry for InventorySellableItemAdapter {
         &self,
         reference: SellableItemReference,
     ) -> Result<(), SellableItemRegistryError> {
-        let existing = self
-            .repository
-            .find_inventory_item_by_sellable_item(reference)
-            .await
-            .map_err(Self::unavailable)?;
-
-        if existing.is_some() {
-            return Ok(());
-        }
-
-        let item = InventoryItem::create(InventoryItemId::new(), reference, Utc::now());
-
-        match self.repository.register_inventory_item(item).await {
-            Ok(_) | Err(InventoryRepositoryError::SellableItemAlreadyRegistered) => Ok(()),
-            Err(error) => Err(Self::unavailable(error)),
-        }
+        self.apply_lifecycle_event(super::SellableItemLifecycleEvent {
+            event_id: Uuid::new_v4(),
+            reference,
+            revision: 1,
+            transition: super::SellableItemTransition::Registered,
+            schema_version: 1,
+            occurred_at: Utc::now(),
+        })
+        .await
     }
 
     async fn apply_lifecycle_event(
@@ -64,17 +58,15 @@ impl SellableItemRegistry for InventorySellableItemAdapter {
         &self,
         reference: SellableItemReference,
     ) -> Result<(), SellableItemRegistryError> {
-        match self
-            .repository
-            .unregister_inventory_item_by_sellable_item(reference)
-            .await
-        {
-            Ok(()) => Ok(()),
-            Err(InventoryRepositoryError::InventoryItemHasStock) => {
-                Err(SellableItemRegistryError::HasStock)
-            }
-            Err(error) => Err(Self::unavailable(error)),
-        }
+        self.apply_lifecycle_event(super::SellableItemLifecycleEvent {
+            event_id: Uuid::new_v4(),
+            reference,
+            revision: 2,
+            transition: super::SellableItemTransition::Retired,
+            schema_version: 1,
+            occurred_at: Utc::now(),
+        })
+        .await
     }
 }
 
@@ -87,17 +79,13 @@ mod tests {
 
     use crate::features::inventory::{
         application::ports::{InventoryRepositoryError, MockInventoryRepository},
-        domain::{InventoryItem, InventoryItemId},
+        domain::{},
     };
 
     use super::*;
 
     fn reference() -> SellableItemReference {
         SellableItemReference::from_uuid(Uuid::new_v4())
-    }
-
-    fn item(reference: SellableItemReference) -> InventoryItem {
-        InventoryItem::create(InventoryItemId::new(), reference, Utc::now())
     }
 
     #[tokio::test]
