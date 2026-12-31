@@ -14,6 +14,7 @@ use crate::{
             SellableItemOwner,
         },
         infrastructure::persistence::{
+            lifecycle_outbox::enqueue_sellable_item_lifecycle,
             mapping::{map_product_variant_rows, map_variant_diesel_error},
             models::{NewSellableItemRow, ProductVariantRow, VariantAttributeOptionRow},
         },
@@ -310,7 +311,30 @@ impl ProductVariantRepository for PostgresProductVariantRepository {
                     .execute(conn)
                     .await?;
 
+                enqueue_sellable_item_lifecycle(
+                    conn,
+                    new_variant_sellable_item.id,
+                    1,
+                    "registered",
+                    variant.created_at(),
+                )
+                .await?;
+
                 if existing_variants == 0 {
+                    let product_sellable_id = sellable_items::table
+                        .filter(sellable_items::product_id.eq(product_id.value()))
+                        .select(sellable_items::id)
+                        .first::<Uuid>(conn)
+                        .await?;
+                    enqueue_sellable_item_lifecycle(
+                        conn,
+                        product_sellable_id,
+                        2,
+                        "retired",
+                        Utc::now(),
+                    )
+                    .await?;
+
                     diesel::delete(
                         sellable_items::table
                             .filter(sellable_items::product_id.eq(product_id.value())),
@@ -446,6 +470,20 @@ impl ProductVariantRepository for PostgresProductVariantRepository {
                     return Err(ProductVariantRepositoryError::VariantHasStock.into());
                 }
 
+                let variant_sellable_id = sellable_items::table
+                    .filter(sellable_items::product_variant_id.eq(variant_id.value()))
+                    .select(sellable_items::id)
+                    .first::<Uuid>(conn)
+                    .await?;
+                enqueue_sellable_item_lifecycle(
+                    conn,
+                    variant_sellable_id,
+                    2,
+                    "retired",
+                    Utc::now(),
+                )
+                .await?;
+
                 diesel::delete(
                     product_variants::table
                         .find(variant_id.value())
@@ -472,6 +510,14 @@ impl ProductVariantRepository for PostgresProductVariantRepository {
                         .values(&new_product_sellable_item)
                         .execute(conn)
                         .await?;
+                    enqueue_sellable_item_lifecycle(
+                        conn,
+                        new_product_sellable_item.id,
+                        1,
+                        "registered",
+                        new_product_sellable_item.created_at,
+                    )
+                    .await?;
                 }
 
                 Ok(())

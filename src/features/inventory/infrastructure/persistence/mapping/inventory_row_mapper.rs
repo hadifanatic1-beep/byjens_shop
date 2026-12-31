@@ -2,7 +2,8 @@ use crate::{
     features::inventory::{
         application::ports::InventoryRepositoryError,
         domain::{
-            InventoryItem, InventoryItemId, StockLevel, Warehouse, WarehouseId, WarehouseStatus,
+            InventoryItem, InventoryItemId, InventoryItemStatus, StockLevel, Warehouse,
+            WarehouseId, WarehouseStatus,
         },
         infrastructure::persistence::models::{InventoryItemRow, StockLevelRow, WarehouseRow},
     },
@@ -29,12 +30,25 @@ pub(in crate::features::inventory::infrastructure::persistence) fn map_warehouse
 
 pub(in crate::features::inventory::infrastructure::persistence) fn map_inventory_item_row(
     row: InventoryItemRow,
-) -> InventoryItem {
-    InventoryItem::reconstitute(
+) -> Result<InventoryItem, InventoryRepositoryError> {
+    InventoryItem::reconstitute_with_lifecycle(
         InventoryItemId::from_uuid(row.id),
         SellableItemReference::from_uuid(row.sellable_item_id),
         row.created_at,
+        InventoryItemStatus::parse(&row.status).ok_or_else(|| {
+            InventoryRepositoryError::InvalidStoredData("Unknown inventory item status".to_owned())
+        })?,
+        u8::try_from(row.lifecycle_revision).map_err(|_| {
+            InventoryRepositoryError::InvalidStoredData(
+                "Invalid inventory lifecycle revision".to_owned(),
+            )
+        })?,
     )
+    .ok_or_else(|| {
+        InventoryRepositoryError::InvalidStoredData(
+            "Inconsistent inventory item lifecycle".to_owned(),
+        )
+    })
 }
 
 pub(in crate::features::inventory::infrastructure::persistence) fn map_stock_level_row(

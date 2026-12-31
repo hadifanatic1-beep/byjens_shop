@@ -4,7 +4,7 @@ use thiserror::Error;
 use crate::features::inventory::domain::{
     InventoryItem, InventoryItemId, StockLevel, Warehouse, WarehouseId,
 };
-use crate::integrations::sellable_item::SellableItemReference;
+use crate::integrations::sellable_item::{SellableItemLifecycleEvent, SellableItemReference};
 
 #[derive(Debug, Error)]
 pub enum InventoryRepositoryError {
@@ -16,8 +16,6 @@ pub enum InventoryRepositoryError {
     WarehouseNotFound,
     #[error("Inventory item not found")]
     InventoryItemNotFound,
-    #[error("Inventory item has stock levels and cannot be unregistered")]
-    InventoryItemHasStock,
     #[error("Stored inventory data is invalid: {0}")]
     InvalidStoredData(String),
     #[error("Inventory storage error: {0}")]
@@ -62,12 +60,17 @@ pub trait InventoryRepository: Send + Sync {
         reference: SellableItemReference,
     ) -> Result<Option<InventoryItem>, InventoryRepositoryError>;
 
-    /// Removes the Inventory registration for an external sellable identity.
-    /// The operation is idempotent when no registration exists. Persistence
-    /// must reject deletion while stock-level rows still reference the item.
-    async fn unregister_inventory_item_by_sellable_item(
+    /// Atomically records the event in the inbox and applies its newer lifecycle revision.
+    async fn apply_lifecycle_event(
         &self,
-        reference: SellableItemReference,
+        event: SellableItemLifecycleEvent,
+    ) -> Result<(), InventoryRepositoryError>;
+
+    /// Repairs a missing/behind local snapshot from Product's durable latest fact.
+    /// This does not insert an inbox row; it is a reconciliation operation, not delivery.
+    async fn reconcile_lifecycle_event(
+        &self,
+        event: SellableItemLifecycleEvent,
     ) -> Result<(), InventoryRepositoryError>;
 
     async fn find_stock_level(

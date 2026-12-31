@@ -16,6 +16,7 @@ use crate::{
             Product, ProductId, ProductSlug, SellableItem, SellableItemId, SellableItemOwner,
         },
         infrastructure::persistence::{
+            lifecycle_outbox::enqueue_sellable_item_lifecycle,
             mapping::{
                 map_diesel_error, map_pool_error, map_product_attribute_value_rows,
                 map_product_image_rows, map_product_row, map_product_rows,
@@ -335,6 +336,15 @@ impl ProductRepository for PostgresProductRepository {
                     .values(&new_sellable_item)
                     .execute(conn)
                     .await?;
+
+                enqueue_sellable_item_lifecycle(
+                    conn,
+                    new_sellable_item.id,
+                    1,
+                    "registered",
+                    product.created_at(),
+                )
+                .await?;
 
                 if !new_images.is_empty() {
                     diesel::insert_into(product_images::table)
@@ -718,6 +728,32 @@ impl ProductRepository for PostgresProductRepository {
 
                 if has_stock {
                     return Err(ProductRepositoryError::ProductHasStock.into());
+                }
+
+                // Capture all Product-owned sellable identities before
+                // cascading deletion, then persist their retirement facts
+                // independently in the Product outbox.
+                let variant_ids = product_variants::table
+                    .filter(product_variants::product_id.eq(id.value()))
+                    .select(product_variants::id)
+                    .load::<Uuid>(conn)
+                    .await?;
+                let mut sellable_ids = sellable_items::table
+                    .filter(sellable_items::product_id.eq(id.value()))
+                    .select(sellable_items::id)
+                    .load::<Uuid>(conn)
+                    .await?;
+                if !variant_ids.is_empty() {
+                    let variant_sellable_ids = sellable_items::table
+                        .filter(sellable_items::product_variant_id.eq_any(&variant_ids))
+                        .select(sellable_items::id)
+                        .load::<Uuid>(conn)
+                        .await?;
+                    sellable_ids.extend(variant_sellable_ids);
+                }
+                for sellable_id in sellable_ids {
+                    enqueue_sellable_item_lifecycle(conn, sellable_id, 2, "retired", Utc::now())
+                        .await?;
                 }
 
                 diesel::delete(products::table.find(id.value()))

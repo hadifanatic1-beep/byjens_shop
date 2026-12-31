@@ -141,6 +141,40 @@ diesel::table! {
         id -> Uuid,
         sellable_item_id -> Uuid,
         created_at -> Timestamptz,
+        #[max_length = 16]
+        status -> Varchar,
+        lifecycle_revision -> Int2,
+    }
+}
+
+diesel::table! {
+    inventory_lifecycle_inbox (event_id) {
+        event_id -> Uuid,
+        subject_id -> Uuid,
+        subject_revision -> Int2,
+        #[max_length = 64]
+        event_type -> Varchar,
+        received_at -> Timestamptz,
+    }
+}
+
+diesel::table! {
+    product_sellable_item_outbox (id) {
+        id -> Uuid,
+        subject_id -> Uuid,
+        subject_revision -> Int2,
+        #[max_length = 64]
+        event_type -> Varchar,
+        schema_version -> Int2,
+        payload -> Jsonb,
+        occurred_at -> Timestamptz,
+        available_at -> Timestamptz,
+        attempts -> Int4,
+        claimed_until -> Nullable<Timestamptz>,
+        claim_token -> Nullable<Uuid>,
+        delivered_at -> Nullable<Timestamptz>,
+        dead_lettered_at -> Nullable<Timestamptz>,
+        last_error -> Nullable<Text>,
     }
 }
 
@@ -253,6 +287,8 @@ diesel::allow_tables_to_appear_in_same_query!(
     product_type_attributes,
     inventory_items,
     inventory_stock_levels,
+    inventory_lifecycle_inbox,
+    product_sellable_item_outbox,
     warehouses,
     product_type_axis_config_version_axes,
     product_type_axis_config_versions,

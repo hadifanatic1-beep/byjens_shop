@@ -9,4 +9,6 @@ pub struct InventoryItemRow {
     pub id: Uuid,
     pub sellable_item_id: Uuid,
     pub created_at: DateTime<Utc>,
+    pub status: String,
+    pub lifecycle_revision: i16,
 }

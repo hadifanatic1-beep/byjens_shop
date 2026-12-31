@@ -2,8 +2,10 @@ use async_trait::async_trait;
 use diesel::{
     prelude::*,
     result::{DatabaseErrorKind, Error as DieselError},
+    sql_query,
+    sql_types::{SmallInt, Text, Timestamptz, Uuid as SqlUuid},
 };
-use diesel_async::RunQueryDsl;
+use diesel_async::{AsyncConnection, RunQueryDsl};
 
 use crate::{
     features::inventory::{
@@ -13,7 +15,8 @@ use crate::{
             map_inventory_item_row, map_stock_level_row, map_warehouse_row,
         },
     },
-    schema::{inventory_items, inventory_stock_levels, warehouses},
+    integrations::sellable_item::{SellableItemLifecycleEvent, SellableItemTransition},
+    schema::{inventory_items, inventory_lifecycle_inbox, inventory_stock_levels, warehouses},
     shared::database::DbPool,
 };
 
@@ -50,20 +53,13 @@ fn map_database_error(error: DieselError) -> InventoryRepositoryError {
         DieselError::DatabaseError(
             DatabaseErrorKind::ForeignKeyViolation | DatabaseErrorKind::RestrictViolation,
             info,
-        ) => match info.constraint_name() {
-            Some("fk_inventory_stock_levels_item") => {
-                InventoryRepositoryError::InventoryItemHasStock
-            }
-            _ => {
-                tracing::error!(
-                    constraint = ?info.constraint_name(),
-                    "Unexpected Inventory foreign key violation"
-                );
-                InventoryRepositoryError::Storage(
-                    "Unexpected foreign key constraint violation".into(),
-                )
-            }
-        },
+        ) => {
+            tracing::error!(
+                constraint = ?info.constraint_name(),
+                "Unexpected Inventory foreign key violation"
+            );
+            InventoryRepositoryError::Storage("Unexpected foreign key constraint violation".into())
+        }
         other => {
             tracing::error!("Inventory database operation failed: {other}");
             InventoryRepositoryError::Storage(Box::new(other))
@@ -167,7 +163,7 @@ impl InventoryRepository for PostgresInventoryRepository {
             .get_result(&mut conn)
             .await
             .map_err(map_database_error)?;
-        Ok(map_inventory_item_row(row))
+        map_inventory_item_row(row)
     }
 
     async fn find_inventory_item(
@@ -182,7 +178,7 @@ impl InventoryRepository for PostgresInventoryRepository {
             .await
             .optional()
             .map_err(map_database_error)?;
-        Ok(row.map(map_inventory_item_row))
+        row.map(map_inventory_item_row).transpose()
     }
 
     async fn find_inventory_item_by_sellable_item(
@@ -197,21 +193,122 @@ impl InventoryRepository for PostgresInventoryRepository {
             .await
             .optional()
             .map_err(map_database_error)?;
-        Ok(row.map(map_inventory_item_row))
+        row.map(map_inventory_item_row).transpose()
     }
 
-    async fn unregister_inventory_item_by_sellable_item(
+    async fn apply_lifecycle_event(
         &self,
-        reference: crate::integrations::sellable_item::SellableItemReference,
+        event: SellableItemLifecycleEvent,
     ) -> Result<(), InventoryRepositoryError> {
+        if event.schema_version != 1 {
+            return Err(InventoryRepositoryError::InvalidStoredData(
+                "Unsupported sellable-item lifecycle schema version".to_owned(),
+            ));
+        }
+
+        let (status, event_type) = match (event.revision, event.transition) {
+            (1, SellableItemTransition::Registered) => ("active", "sellable_item.registered"),
+            (2, SellableItemTransition::Retired) => ("retired", "sellable_item.retired"),
+            _ => {
+                return Err(InventoryRepositoryError::InvalidStoredData(
+                    "Unsupported sellable-item lifecycle revision/transition".to_owned(),
+                ));
+            }
+        };
+
         let mut conn = self.pool.get().await.map_err(map_pool_error)?;
-        diesel::delete(
-            inventory_items::table.filter(inventory_items::sellable_item_id.eq(reference.value())),
-        )
-        .execute(&mut conn)
-        .await
-        .map_err(map_database_error)?;
-        Ok(())
+        let result = conn
+            .transaction::<_, DieselError, _>(async |conn| {
+                let received = diesel::insert_into(inventory_lifecycle_inbox::table)
+                    .values((
+                        inventory_lifecycle_inbox::event_id.eq(event.event_id),
+                        inventory_lifecycle_inbox::subject_id.eq(event.reference.value()),
+                        inventory_lifecycle_inbox::subject_revision.eq(i16::from(event.revision)),
+                        inventory_lifecycle_inbox::event_type.eq(event_type),
+                    ))
+                    .on_conflict_do_nothing()
+                    .returning(inventory_lifecycle_inbox::event_id)
+                    .get_result::<uuid::Uuid>(conn)
+                    .await
+                    .optional()?;
+
+                // A previously committed inbox row means this exact event
+                // has already been applied (the inbox and state share a tx).
+                if received.is_none() {
+                    return Ok(());
+                }
+
+                sql_query(
+                    r#"
+                    INSERT INTO inventory_items
+                        (id, sellable_item_id, created_at, status, lifecycle_revision)
+                    VALUES ($1, $2, $3, $4, $5)
+                    ON CONFLICT (sellable_item_id) DO UPDATE
+                    SET status = EXCLUDED.status,
+                        lifecycle_revision = EXCLUDED.lifecycle_revision
+                    WHERE inventory_items.lifecycle_revision < EXCLUDED.lifecycle_revision
+                    "#,
+                )
+                .bind::<SqlUuid, _>(uuid::Uuid::new_v4())
+                .bind::<SqlUuid, _>(event.reference.value())
+                .bind::<Timestamptz, _>(event.occurred_at)
+                .bind::<Text, _>(status)
+                .bind::<SmallInt, _>(i16::from(event.revision))
+                .execute(conn)
+                .await?;
+                Ok(())
+            })
+            .await;
+
+        result.map_err(map_database_error)
+    }
+
+    async fn reconcile_lifecycle_event(
+        &self,
+        event: SellableItemLifecycleEvent,
+    ) -> Result<(), InventoryRepositoryError> {
+        if event.schema_version != 1 {
+            return Err(InventoryRepositoryError::InvalidStoredData(
+                "Unsupported sellable-item lifecycle schema version".to_owned(),
+            ));
+        }
+
+        let status = match (event.revision, event.transition) {
+            (1, SellableItemTransition::Registered) => "active",
+            (2, SellableItemTransition::Retired) => "retired",
+            _ => {
+                return Err(InventoryRepositoryError::InvalidStoredData(
+                    "Unsupported sellable-item lifecycle revision/transition".to_owned(),
+                ));
+            }
+        };
+
+        let mut conn = self.pool.get().await.map_err(map_pool_error)?;
+        let result = conn
+            .transaction::<_, DieselError, _>(async |conn| {
+                sql_query(
+                    r#"
+                    INSERT INTO inventory_items
+                        (id, sellable_item_id, created_at, status, lifecycle_revision)
+                    VALUES ($1, $2, $3, $4, $5)
+                    ON CONFLICT (sellable_item_id) DO UPDATE
+                    SET status = EXCLUDED.status,
+                        lifecycle_revision = EXCLUDED.lifecycle_revision
+                    WHERE inventory_items.lifecycle_revision < EXCLUDED.lifecycle_revision
+                    "#,
+                )
+                .bind::<SqlUuid, _>(uuid::Uuid::new_v4())
+                .bind::<SqlUuid, _>(event.reference.value())
+                .bind::<Timestamptz, _>(event.occurred_at)
+                .bind::<Text, _>(status)
+                .bind::<SmallInt, _>(i16::from(event.revision))
+                .execute(conn)
+                .await?;
+                Ok(())
+            })
+            .await;
+
+        result.map_err(map_database_error)
     }
 
     async fn find_stock_level(

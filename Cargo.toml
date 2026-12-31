@@ -7,7 +7,7 @@ edition = "2024"
 tokio = { version = "1.54.1", features = ["full"] }
 axum = "0.8.9"
 
-diesel = { version = "2.4.1", features = ["postgres", "uuid", "chrono"] }
+diesel = { version = "2.4.1", features = ["postgres", "uuid", "chrono", "serde_json"] }
 diesel-async = { version = "0.10.0", features = ["postgres", "deadpool"] }
 diesel_migrations = { version = "2", features = ["postgres"] }
 # Direct dependency (same version diesel-async already resolves):

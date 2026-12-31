@@ -27,6 +27,26 @@ struct SellableItemIdRow {
     id: Uuid,
 }
 
+async fn lifecycle_event_count(
+    pool: &DbPool,
+    reference: Uuid,
+    revision: i16,
+    event_type: &str,
+) -> i64 {
+    let mut connection = pool.get().await.expect("connection");
+    sql_query(
+        "SELECT count(*)::BIGINT AS count FROM product_sellable_item_outbox
+         WHERE subject_id = $1 AND subject_revision = $2 AND event_type = $3",
+    )
+    .bind::<sql_types::Uuid, _>(reference)
+    .bind::<sql_types::SmallInt, _>(revision)
+    .bind::<sql_types::Text, _>(event_type)
+    .get_result::<CountRow>(&mut connection)
+    .await
+    .expect("lifecycle event count reads")
+    .count
+}
+
 async fn product_level_item_count(pool: &DbPool, product_id: Uuid) -> i64 {
     let mut connection = pool.get().await.expect("connection");
     sql_query("SELECT count(*)::BIGINT AS count FROM sellable_items WHERE product_id = $1")
@@ -69,10 +89,13 @@ async fn simple_product_creation_creates_exactly_one_product_level_sellable_item
         1,
         "a Simple product must own exactly one product-level sellable item"
     );
-    assert!(
-        product_level_item_id(&pool, product.id().value())
-            .await
-            .is_some()
+    let sellable_id = product_level_item_id(&pool, product.id().value())
+        .await
+        .expect("product-level identity exists");
+    assert_eq!(
+        lifecycle_event_count(&pool, sellable_id, 1, "sellable_item.registered").await,
+        1,
+        "product creation and registration event commit together"
     );
 
     fixtures
@@ -146,6 +169,9 @@ async fn product_delete_removes_its_sellable_item() {
         .await
         .expect("Failed to create product");
 
+    let sellable_id = product_level_item_id(&pool, product.id().value())
+        .await
+        .expect("product-level identity exists");
     assert_eq!(
         product_level_item_count(&pool, product.id().value()).await,
         1
@@ -160,6 +186,11 @@ async fn product_delete_removes_its_sellable_item() {
         product_level_item_count(&pool, product.id().value()).await,
         0,
         "deleting a product must cascade to its sellable item"
+    );
+    assert_eq!(
+        lifecycle_event_count(&pool, sellable_id, 2, "sellable_item.retired").await,
+        1,
+        "retirement survives the sellable identity cascade"
     );
 
     fixtures
