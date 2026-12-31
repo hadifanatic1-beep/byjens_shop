@@ -14,6 +14,7 @@ impl InventoryItemId {
         self.0
     }
 }
+
 impl Default for InventoryItemId {
     fn default() -> Self {
         Self::new()
@@ -34,6 +35,7 @@ impl WarehouseId {
         self.0
     }
 }
+
 impl Default for WarehouseId {
     fn default() -> Self {
         Self::new()
@@ -54,6 +56,7 @@ impl StockMovementId {
         self.0
     }
 }
+
 impl Default for StockMovementId {
     fn default() -> Self {
         Self::new()

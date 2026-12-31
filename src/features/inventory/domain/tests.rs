@@ -293,7 +293,7 @@ fn movement_reason_codes_must_be_lowercase_snake_case() {
 #[test]
 fn stock_level_rejects_non_zero_balance_without_movement_history() {
     assert_eq!(
-        StockLevel::reconstitute(InventoryItemId::new(), WarehouseId::new(), 3, 0, 0, now(),)
+        StockLevel::reconstitute(InventoryItemId::new(), WarehouseId::new(), 3, 0, 0, now(),),
         Err(InventoryDomainError::StockLevelWithoutMovementHistory)
     );
 }
