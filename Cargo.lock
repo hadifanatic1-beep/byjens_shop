@@ -350,6 +350,7 @@ dependencies = [
  "ipnet",
  "itoa",
  "jiff",
+ "libc",
  "pq-sys",
  "serde_json",
  "sqlstate",
