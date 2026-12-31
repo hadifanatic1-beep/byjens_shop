@@ -360,9 +360,10 @@ mod tests {
         let claimed = claim(order_id, claim_token, vec![pending_line(order_item_id)]);
 
         let mut repository = MockOrderReservationRepository::new();
-        repository.expect_claim_next().once().returning(move |_| {
-            Ok(Some(claimed.clone()))
-        });
+        repository
+            .expect_claim_next()
+            .once()
+            .returning(move |_| Ok(Some(claimed.clone())));
         repository
             .expect_renew_claim()
             .once()
@@ -413,9 +414,10 @@ mod tests {
         );
 
         let mut repository = MockOrderReservationRepository::new();
-        repository.expect_claim_next().once().returning(move |_| {
-            Ok(Some(claimed.clone()))
-        });
+        repository
+            .expect_claim_next()
+            .once()
+            .returning(move |_| Ok(Some(claimed.clone())));
         repository
             .expect_renew_claim()
             .once()
@@ -434,9 +436,10 @@ mod tests {
             .returning(|_, _, _| Ok(()));
 
         let mut inventory = MockOrderInventoryGateway::new();
-        inventory.expect_reserve().once().returning(|_| {
-            Err(OrderInventoryGatewayError::WarehouseUnavailable)
-        });
+        inventory
+            .expect_reserve()
+            .once()
+            .returning(|_| Err(OrderInventoryGatewayError::WarehouseUnavailable));
 
         let workflow = ProcessOrderReservations::new(
             Arc::new(repository),
