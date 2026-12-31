@@ -310,7 +310,6 @@ fn reservation_attempt_claim_is_exclusive_and_recoverable_after_lease_expiry() {
     assert_eq!(reclaimed.status, "reserving");
 }
 
-
 fn insert_order_with_item(conn: &mut PgConnection, order_id: Uuid, item_id: Uuid) {
     sql_query(
         "INSERT INTO orders (
@@ -381,7 +380,11 @@ async fn reservation_repository_keeps_idempotency_keys_stable_and_persists_compe
         .await
         .expect("initialization is idempotent");
     repository
-        .release_claim(order_id, first_claim.claim_token, "simulated transient failure")
+        .release_claim(
+            order_id,
+            first_claim.claim_token,
+            "simulated transient failure",
+        )
         .await
         .expect("worker can release its claim");
 

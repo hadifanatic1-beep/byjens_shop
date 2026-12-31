@@ -150,9 +150,9 @@ impl PostgresOrderReservationRepository {
                     "released" => OrderItemReservationStatus::Released,
                     "failed" => OrderItemReservationStatus::Failed,
                     other => {
-                        return Err(OrderReservationRepositoryError::InvalidStoredData(
-                            format!("Unknown order item reservation status: {other}"),
-                        ));
+                        return Err(OrderReservationRepositoryError::InvalidStoredData(format!(
+                            "Unknown order item reservation status: {other}"
+                        )));
                     }
                 };
 
@@ -281,9 +281,7 @@ impl OrderReservationRepository for PostgresOrderReservationRepository {
     ) -> Result<(), OrderReservationRepositoryError> {
         let mut conn = self.pool.get().await.map_err(map_pool_error)?;
 
-        let order = sql_query(
-            "SELECT reservation_expires_at FROM orders WHERE id = $1",
-        )
+        let order = sql_query("SELECT reservation_expires_at FROM orders WHERE id = $1")
         .bind::<sql_types::Uuid, _>(order_id)
         .get_result::<OrderReservationOrderRow>(&mut conn)
         .await
@@ -416,9 +414,9 @@ impl OrderReservationRepository for PostgresOrderReservationRepository {
             "reserving" => OrderReservationAttemptStatus::Reserving,
             "compensating" => OrderReservationAttemptStatus::Compensating,
             other => {
-                return Err(OrderReservationRepositoryError::InvalidStoredData(
-                    format!("Unexpected claimed reservation attempt status: {other}"),
-                ));
+                return Err(OrderReservationRepositoryError::InvalidStoredData(format!(
+                    "Unexpected claimed reservation attempt status: {other}"
+                )));
             }
         };
 
@@ -620,9 +618,11 @@ impl OrderReservationRepository for PostgresOrderReservationRepository {
             OrderReservationCompletion::Reserved => {
                 ("reserved", "reserving", "line.status <> 'reserved'")
             }
-            OrderReservationCompletion::Compensated => {
-                ("failed", "compensating", "line.status NOT IN ('released', 'failed')")
-            }
+            OrderReservationCompletion::Compensated => (
+                "failed",
+                "compensating",
+                "line.status NOT IN ('released', 'failed')",
+            ),
         };
 
         let sql = format!(

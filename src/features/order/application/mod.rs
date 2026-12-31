@@ -2,7 +2,8 @@ pub mod ports;
 
 pub use ports::{
     ClaimedOrderReservation, OrderInventoryGateway, OrderInventoryGatewayError,
-    OrderItemReservationStatus, OrderReservationAttemptStatus, OrderReservationCompletion,
-    OrderReservationLine, OrderReservationRepository, OrderReservationRepositoryError,
-    OrderRepository, OrderRepositoryError, ReleaseOrderLine, ReserveOrderLine,
+    OrderItemReservationStatus, OrderRepository, OrderRepositoryError,
+    OrderReservationAttemptStatus, OrderReservationCompletion, OrderReservationLine,
+    OrderReservationRepository, OrderReservationRepositoryError, ReleaseOrderLine,
+    ReserveOrderLine,
 };

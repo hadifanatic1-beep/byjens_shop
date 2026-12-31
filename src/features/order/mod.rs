@@ -6,8 +6,8 @@ pub mod infrastructure;
 
 pub use application::{
     ClaimedOrderReservation, OrderInventoryGateway, OrderInventoryGatewayError,
-    OrderItemReservationStatus, OrderReservationAttemptStatus, OrderReservationCompletion,
-    OrderReservationLine, OrderReservationRepository, OrderReservationRepositoryError,
-    OrderRepository, OrderRepositoryError,
+    OrderItemReservationStatus, OrderRepository, OrderRepositoryError,
+    OrderReservationAttemptStatus, OrderReservationCompletion, OrderReservationLine,
+    OrderReservationRepository, OrderReservationRepositoryError,
 };
 pub use infrastructure::{PostgresOrderRepository, PostgresOrderReservationRepository};
