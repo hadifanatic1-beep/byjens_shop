@@ -14,8 +14,6 @@ pub struct ShippingAddressSnapshot {
     postal_code: Option<String>,
     address_line_1: String,
     address_line_2: Option<String>,
-    // Coordinates are stored as signed degrees × 10^7 to keep the domain
-    // value object exactly comparable and avoid floating-point equality.
     latitude_e7: Option<i32>,
     longitude_e7: Option<i32>,
 }
@@ -87,4 +85,6 @@ impl ShippingAddressSnapshot {
     pub fn address_line_2(&self) -> Option<&str> { self.address_line_2.as_deref() }
     pub fn latitude(&self) -> Option<f64> { self.latitude_e7.map(|value| f64::from(value) / COORDINATE_SCALE) }
     pub fn longitude(&self) -> Option<f64> { self.longitude_e7.map(|value| f64::from(value) / COORDINATE_SCALE) }
+    pub fn latitude_e7(&self) -> Option<i32> { self.latitude_e7 }
+    pub fn longitude_e7(&self) -> Option<i32> { self.longitude_e7 }
 }
