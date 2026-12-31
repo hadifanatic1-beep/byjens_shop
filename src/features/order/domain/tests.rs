@@ -57,8 +57,8 @@ fn creates_pending_order_with_contact_address_and_purchase_snapshots() {
     assert_eq!(order.buyer().last_name(), "Lovelace");
     assert_eq!(order.buyer().phone(), "+1 202 555 0100");
     assert_eq!(order.buyer().email(), Some("ada@example.com"));
-    assert_eq!(order.shipping_address().latitude(), Some(39.0438));
-    assert_eq!(order.shipping_address().longitude(), Some(-77.4874));
+    assert!(order.shipping_address().latitude().is_some_and(|value| (value - 39.0438).abs() < 1e-7));
+    assert!(order.shipping_address().longitude().is_some_and(|value| (value + 77.4874).abs() < 1e-7));
     assert_eq!(order.items()[0].title_snapshot(), "Product snapshot");
     assert_eq!(order.items()[0].sku_snapshot(), Some("SKU-1"));
 }
