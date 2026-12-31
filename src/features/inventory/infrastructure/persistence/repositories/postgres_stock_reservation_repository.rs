@@ -638,7 +638,8 @@ impl StockReservationRepository for PostgresStockReservationRepository {
             Ok(value) => Ok(value),
             Err(StockReservationRepositoryError::IdempotencyConflict) => {
                 let mut conn = self.pool.get().await.map_err(pool_error)?;
-                if let Some(winner) = reservation_by_key(&mut conn, command.idempotency_key).await? {
+                if let Some(winner) = reservation_by_key(&mut conn, command.idempotency_key).await?
+                {
                     if !same_create(&winner, &command) {
                         return Err(StockReservationRepositoryError::IdempotencyConflict);
                     }
