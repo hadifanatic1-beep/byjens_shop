@@ -62,8 +62,6 @@ pub enum SellableItemTransition {
 /// Failure returned by the Inventory-facing sellable-item contract.
 #[derive(Debug, Error)]
 pub enum SellableItemRegistryError {
-    #[error("Sellable item cannot be unregistered while Inventory stock exists")]
-    HasStock,
     #[error("Inventory sellable-item registry is unavailable")]
     Unavailable(#[source] Box<dyn StdError + Send + Sync>),
 }
