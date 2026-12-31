@@ -136,7 +136,7 @@ fn reconstitutes_persisted_order_and_rejects_corrupt_totals() {
         buyer(), address(None, None), order.items().to_vec(), CurrencyCode::new("USD").unwrap(),
         999, 999, 2, None, now(), now(),
     );
-    assert_eq!(corrupt, Err(OrderDomainError::MoneyOverflow));
+    assert_eq!(corrupt, Err(OrderDomainError::InvalidAggregateTotals));
 }
 
 #[test]
