@@ -1,3 +1,4 @@
+mod lifecycle_outbox;
 mod mapping;
 mod models;
 mod repositories;
