@@ -88,7 +88,10 @@ impl InventoryItem {
     /// Applies a newer lifecycle event. Older/equal revisions are harmless
     /// no-ops, so delayed delivery cannot reactivate a retired identity.
     pub fn apply_lifecycle_event(&mut self, event: &SellableItemLifecycleEvent) -> bool {
-        if event.reference != self.sellable_item || event.revision <= self.lifecycle_revision {
+        if event.schema_version != 1
+            || event.reference != self.sellable_item
+            || event.revision <= self.lifecycle_revision
+        {
             return false;
         }
 
@@ -107,6 +110,10 @@ impl InventoryItem {
         id: InventoryItemId,
         event: &SellableItemLifecycleEvent,
     ) -> Option<Self> {
+        if event.schema_version != 1 {
+            return None;
+        }
+
         let status = match (event.revision, event.transition) {
             (1, SellableItemTransition::Registered) => InventoryItemStatus::Active,
             (2, SellableItemTransition::Retired) => InventoryItemStatus::Retired,
