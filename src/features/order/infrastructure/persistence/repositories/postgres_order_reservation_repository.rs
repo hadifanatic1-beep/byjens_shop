@@ -684,19 +684,44 @@ impl OrderReservationRepository for PostgresOrderReservationRepository {
         );
 
         let mut conn = self.pool.get().await.map_err(map_pool_error)?;
-        let affected = sql_query(sql)
-            .bind::<sql_types::Uuid, _>(order_id)
-            .bind::<sql_types::Uuid, _>(claim_token)
-            .bind::<sql_types::Varchar, _>(terminal_status)
-            .bind::<sql_types::Varchar, _>(attempt_status)
-            .execute(&mut conn)
-            .await
-            .map_err(map_database_error)?;
+        let result = conn
+            .transaction::<_, DieselError, _>(async |conn| {
+                let affected = sql_query(sql)
+                    .bind::<sql_types::Uuid, _>(order_id)
+                    .bind::<sql_types::Uuid, _>(claim_token)
+                    .bind::<sql_types::Varchar, _>(terminal_status)
+                    .bind::<sql_types::Varchar, _>(attempt_status)
+                    .execute(conn)
+                    .await?;
 
-        if affected == 0 {
-            return Err(OrderReservationRepositoryError::LeaseLost);
+                if affected == 0 {
+                    return Err(DieselError::NotFound);
+                }
+
+                if completion == OrderReservationCompletion::Compensated {
+                    sql_query(
+                        "UPDATE orders
+                         SET status = CASE
+                                 WHEN reservation_expires_at <= NOW() THEN 'expired'
+                                 ELSE 'cancelled'
+                             END,
+                             updated_at = GREATEST(updated_at, NOW())
+                         WHERE id = $1 AND status = 'pending_payment'",
+                    )
+                    .bind::<sql_types::Uuid, _>(order_id)
+                    .execute(conn)
+                    .await?;
+                }
+
+                Ok(())
+            })
+            .await;
+
+        match result {
+            Ok(()) => Ok(()),
+            Err(DieselError::NotFound) => Err(OrderReservationRepositoryError::LeaseLost),
+            Err(error) => Err(map_database_error(error)),
         }
-        Ok(())
     }
 
     async fn release_claim(

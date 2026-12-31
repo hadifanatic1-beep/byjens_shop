@@ -9,7 +9,7 @@ use diesel_async::{AsyncConnection, RunQueryDsl};
 use crate::{
     features::order::{
         application::ports::{OrderRepository, OrderRepositoryError},
-        domain::Order,
+        domain::{Order, OrderId},
         infrastructure::persistence::{
             mapping::map_order_rows,
             models::{NewOrderItemRow, NewOrderRow, OrderItemRow, OrderRow},
@@ -18,6 +18,12 @@ use crate::{
     schema::{order_items, orders},
     shared::database::DbPool,
 };
+
+#[derive(Debug, QueryableByName)]
+struct ExpiredOrderIdRow {
+    #[diesel(sql_type = sql_types::Uuid)]
+    id: uuid::Uuid,
+}
 
 #[derive(Clone)]
 pub struct PostgresOrderRepository {
@@ -306,5 +312,39 @@ impl OrderRepository for PostgresOrderRepository {
             Some(row) => Self::load_order(&mut conn, row).await.map(Some),
             None => Ok(None),
         }
+    }
+
+    async fn expire_due_orders(
+        &self,
+        now: chrono::DateTime<chrono::Utc>,
+        limit: i64,
+    ) -> Result<Vec<OrderId>, OrderRepositoryError> {
+        let mut conn = self.pool.get().await.map_err(map_pool_error)?;
+        let rows = sql_query(
+            "WITH due_orders AS (
+                 SELECT id
+                 FROM orders
+                 WHERE status = 'pending_payment'
+                   AND reservation_expires_at IS NOT NULL
+                   AND reservation_expires_at <= $1
+                 ORDER BY reservation_expires_at, id
+                 FOR UPDATE SKIP LOCKED
+                 LIMIT $2
+             )
+             UPDATE orders
+             SET status = 'expired',
+                 updated_at = GREATEST(orders.updated_at, $1)
+             FROM due_orders
+             WHERE orders.id = due_orders.id
+               AND orders.status = 'pending_payment'
+             RETURNING orders.id",
+        )
+        .bind::<sql_types::Timestamptz, _>(now)
+        .bind::<sql_types::BigInt, _>(limit)
+        .load::<ExpiredOrderIdRow>(&mut conn)
+        .await
+        .map_err(map_database_error)?;
+
+        Ok(rows.into_iter().map(|row| OrderId::from_uuid(row.id)).collect())
     }
 }

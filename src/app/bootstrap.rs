@@ -43,8 +43,12 @@ use crate::{
         },
         order::{
             OrderReservationWorkflowOutcome, ProcessOrderReservations,
-            application::ports::OrderReservationRepository,
-            infrastructure::PostgresOrderReservationRepository, state::OrderState,
+            application::{
+                ports::{OrderRepository, OrderReservationRepository},
+                use_cases::ExpirePendingOrders,
+            },
+            infrastructure::{PostgresOrderRepository, PostgresOrderReservationRepository},
+            state::OrderState,
         },
         product::{
             application::ports::{
@@ -113,7 +117,8 @@ pub async fn run() -> Result<()> {
     )
     .map_err(|err| anyhow::anyhow!("Failed to create database connection pool: {err:?}"))?;
 
-    let (app, reservation_workflow, stock_reservation_expiry) = build_app(pool, &config);
+    let (app, reservation_workflow, stock_reservation_expiry, pending_order_expiry) =
+        build_app(pool, &config);
 
     let listener = TcpListener::bind(config.server_address)
         .await
@@ -128,6 +133,10 @@ pub async fn run() -> Result<()> {
     ));
     let expiry_worker = tokio::spawn(run_stock_reservation_expiry_worker(
         stock_reservation_expiry,
+        shutdown_rx.clone(),
+    ));
+    let order_expiry_worker = tokio::spawn(run_pending_order_expiry_worker(
+        pending_order_expiry,
         shutdown_rx,
     ));
     let shutdown_tx_for_signal = shutdown_tx.clone();
@@ -146,6 +155,9 @@ pub async fn run() -> Result<()> {
     expiry_worker
         .await
         .context("Stock reservation expiry worker task failed")?;
+    order_expiry_worker
+        .await
+        .context("Pending order expiry worker task failed")?;
 
     server_result.context("HTTP server terminated unexpectedly")?;
 
@@ -194,6 +206,7 @@ fn build_app(
     Router,
     Arc<ProcessOrderReservations>,
     ExpireDueStockReservations,
+    Arc<ExpirePendingOrders>,
 ) {
     let readiness_pool = pool.clone();
     let category_repository: Arc<dyn CategoryRepository> =
@@ -232,6 +245,10 @@ fn build_app(
         ExpireDueStockReservations::new(Arc::clone(&inventory_reservation_repository));
     let inventory_writer_state =
         InventoryWriterState::new(Arc::clone(&inventory_reservation_repository));
+
+    let order_repository: Arc<dyn OrderRepository> =
+        Arc::new(PostgresOrderRepository::new(pool.clone()));
+    let pending_order_expiry = Arc::new(ExpirePendingOrders::new(Arc::clone(&order_repository)));
 
     let order_reservation_repository: Arc<dyn OrderReservationRepository> =
         Arc::new(PostgresOrderReservationRepository::new(pool.clone()));
@@ -323,6 +340,7 @@ fn build_app(
         app_router(state),
         reservation_workflow,
         stock_reservation_expiry,
+        pending_order_expiry,
     )
 }
 
@@ -361,6 +379,35 @@ async fn run_stock_reservation_expiry_worker(
     }
 
     tracing::info!("Inventory stock reservation expiry worker stopped");
+}
+
+async fn run_pending_order_expiry_worker(
+    expiry: Arc<ExpirePendingOrders>,
+    mut shutdown: watch::Receiver<bool>,
+) {
+    let mut interval = tokio::time::interval(Duration::from_secs(30));
+    interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+
+    loop {
+        tokio::select! {
+            _ = interval.tick() => {
+                match expiry.execute(chrono::Utc::now(), 100).await {
+                    Ok(expired) if !expired.is_empty() => {
+                        tracing::info!(expired_count = expired.len(), "Expired pending-payment orders");
+                    }
+                    Ok(_) => {}
+                    Err(error) => tracing::error!(%error, "Pending order expiry failed"),
+                }
+            }
+            changed = shutdown.changed() => {
+                if changed.is_err() || *shutdown.borrow() {
+                    break;
+                }
+            }
+        }
+    }
+
+    tracing::info!("Pending order expiry worker stopped");
 }
 
 async fn run_order_reservation_worker(

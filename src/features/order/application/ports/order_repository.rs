@@ -1,4 +1,5 @@
 use async_trait::async_trait;
+use chrono::{DateTime, Utc};
 use thiserror::Error;
 
 use crate::features::order::domain::{Order, OrderId, OrderNumber};
@@ -25,6 +26,13 @@ pub trait OrderRepository: Send + Sync {
         order: Order,
         warehouse_code: &str,
     ) -> Result<Order, OrderRepositoryError>;
+
+    /// Atomically expires due pending-payment orders.
+    async fn expire_due_orders(
+        &self,
+        now: DateTime<Utc>,
+        limit: i64,
+    ) -> Result<Vec<OrderId>, OrderRepositoryError>;
 
     async fn find_by_id(&self, id: OrderId) -> Result<Option<Order>, OrderRepositoryError>;
 

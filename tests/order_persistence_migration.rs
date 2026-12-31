@@ -484,6 +484,56 @@ fn insert_order_with_item(conn: &mut PgConnection, order_id: Uuid, item_id: Uuid
 }
 
 #[tokio::test]
+async fn order_repository_expires_only_due_pending_payment_orders() {
+    let db = ScratchDatabase::create();
+    let order_id = Uuid::new_v4();
+    let item_id = Uuid::new_v4();
+
+    let mut conn = db.connect();
+    insert_order_with_item(&mut conn, order_id, item_id);
+    sql_query(
+        "UPDATE orders
+         SET created_at = NOW() - INTERVAL '5 minutes',
+             updated_at = NOW() - INTERVAL '5 minutes',
+             reservation_expires_at = NOW() - INTERVAL '1 second'
+         WHERE id = $1",
+    )
+    .bind::<sql_types::Uuid, _>(order_id)
+    .execute(&mut conn)
+    .expect("order is made due for expiry");
+    drop(conn);
+
+    let pool = create_pool(&db.url).expect("database pool is created");
+    let repository = PostgresOrderRepository::new(pool);
+    let expired = repository
+        .expire_due_orders(Utc::now(), 10)
+        .await
+        .expect("due pending orders expire");
+
+    assert_eq!(expired.len(), 1);
+    assert_eq!(expired[0].value(), order_id);
+
+    let mut conn = db.connect();
+    #[derive(QueryableByName)]
+    struct StatusRow {
+        #[diesel(sql_type = sql_types::Varchar)]
+        status: String,
+    }
+    let status = sql_query("SELECT status FROM orders WHERE id = $1")
+        .bind::<sql_types::Uuid, _>(order_id)
+        .get_result::<StatusRow>(&mut conn)
+        .expect("order status query succeeds");
+    assert_eq!(status.status, "expired");
+    assert!(
+        repository
+            .expire_due_orders(Utc::now(), 10)
+            .await
+            .expect("repeated expiry is safe")
+            .is_empty()
+    );
+}
+
+#[tokio::test]
 async fn reservation_repository_keeps_idempotency_keys_stable_and_persists_compensation() {
     let db = ScratchDatabase::create();
     let order_id = Uuid::new_v4();
@@ -593,6 +643,17 @@ async fn reservation_repository_keeps_idempotency_keys_stable_and_persists_compe
         )
         .await
         .expect("fully compensated attempt reaches its terminal state");
+
+    #[derive(QueryableByName)]
+    struct OrderStatusRow {
+        #[diesel(sql_type = sql_types::Varchar)]
+        status: String,
+    }
+    let order_status = sql_query("SELECT status FROM orders WHERE id = $1")
+        .bind::<sql_types::Uuid, _>(order_id)
+        .get_result::<OrderStatusRow>(&mut conn)
+        .expect("order status query succeeds");
+    assert_eq!(order_status.status, "cancelled");
 
     assert!(
         repository
