@@ -66,6 +66,13 @@ pub trait InventoryRepository: Send + Sync {
         event: SellableItemLifecycleEvent,
     ) -> Result<(), InventoryRepositoryError>;
 
+    /// Repairs a missing/behind local snapshot from Product's durable latest fact.
+    /// This does not insert an inbox row; it is a reconciliation operation, not delivery.
+    async fn reconcile_lifecycle_event(
+        &self,
+        event: SellableItemLifecycleEvent,
+    ) -> Result<(), InventoryRepositoryError>;
+
     async fn find_stock_level(
         &self,
         inventory_item_id: InventoryItemId,
