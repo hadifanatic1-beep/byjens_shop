@@ -91,6 +91,12 @@ struct ReservationRow {
 }
 
 #[derive(QueryableByName)]
+struct DueReservationIdRow {
+    #[diesel(sql_type = SqlUuid)]
+    id: Uuid,
+}
+
+#[derive(QueryableByName)]
 struct ReservationScopeRow {
     #[diesel(sql_type = SqlUuid)]
     inventory_item_id: Uuid,
@@ -672,6 +678,33 @@ impl StockReservationRepository for PostgresStockReservationRepository {
     ) -> Result<StockReservationCommandResult, StockReservationRepositoryError> {
         self.change_reservation(command, true).await
     }
+
+    async fn expire_due_reservations(
+        &self,
+        now: DateTime<Utc>,
+        limit: u32,
+    ) -> Result<u64, StockReservationRepositoryError> {
+        let candidates = {
+            let mut connection = self.pool.get().await.map_err(pool_error)?;
+            sql_query(
+                "SELECT id FROM inventory_stock_reservations
+                 WHERE status = 'active' AND expires_at IS NOT NULL AND expires_at <= $1
+                 ORDER BY expires_at ASC, id ASC LIMIT $2",
+            )
+            .bind::<Timestamptz, _>(now)
+            .bind::<BigInt, _>(i64::from(limit.clamp(1, 500)))
+            .load::<DueReservationIdRow>(&mut connection)
+            .await?
+        };
+
+        let mut expired_count = 0_u64;
+        for candidate in candidates {
+            if self.expire_one(candidate.id, now).await? {
+                expired_count += 1;
+            }
+        }
+        Ok(expired_count)
+    }
 }
 
 impl PostgresStockReservationRepository {
@@ -864,5 +897,81 @@ impl PostgresStockReservationRepository {
             }
             Err(error) => Err(error),
         }
+    }
+}
+
+
+impl PostgresStockReservationRepository {
+    async fn expire_one(
+        &self,
+        reservation_id: Uuid,
+        now: DateTime<Utc>,
+    ) -> Result<bool, StockReservationRepositoryError> {
+        // Read the immutable scope first, then lock mutable rows in global order.
+        let (item_id, warehouse_id) = {
+            let mut connection = self.pool.get().await.map_err(pool_error)?;
+            reservation_scope(&mut connection, reservation_id).await?
+        };
+
+        let mut connection = self.pool.get().await.map_err(pool_error)?;
+        connection
+            .transaction::<_, StockReservationRepositoryError, _>(async |connection| {
+                // Expiration must remain possible after item retirement or warehouse deactivation.
+                lock_item_and_warehouse(connection, item_id, warehouse_id, false).await?;
+                let level = level_by_pair(connection, item_id, warehouse_id, true).await?;
+                let mut reservation =
+                    reservation_by_id(connection, reservation_id, true).await?;
+
+                if reservation.inventory_item_id() != item_id
+                    || reservation.warehouse_id() != warehouse_id
+                {
+                    return Err(StockReservationRepositoryError::InvalidStoredData(
+                        "Reservation stock scope changed".into(),
+                    ));
+                }
+
+                if reservation.status() != StockReservationStatus::Active
+                    || reservation.expires_at().is_none_or(|expires_at| expires_at > now)
+                {
+                    return Ok(false);
+                }
+
+                let transition = reservation.expire(now).map_err(map_domain_error)?;
+                let reserved_quantity = level
+                    .reserved_quantity()
+                    .checked_sub(transition.quantity())
+                    .ok_or_else(|| {
+                        StockReservationRepositoryError::InvalidStoredData(
+                            "Reserved quantity underflow during reservation expiry".into(),
+                        )
+                    })?;
+
+                sql_query(
+                    "UPDATE inventory_stock_levels
+                     SET reserved_quantity = $3, updated_at = $4
+                     WHERE inventory_item_id = $1 AND warehouse_id = $2",
+                )
+                .bind::<SqlUuid, _>(item_id.value())
+                .bind::<SqlUuid, _>(warehouse_id.value())
+                .bind::<BigInt, _>(reserved_quantity)
+                .bind::<Timestamptz, _>(now)
+                .execute(connection)
+                .await?;
+
+                update_reservation(connection, &reservation).await?;
+                append_event(
+                    connection,
+                    reservation.id().value(),
+                    transition.kind(),
+                    transition.quantity(),
+                    transition.remaining_quantity(),
+                    Uuid::new_v4(),
+                    now,
+                )
+                .await?;
+
+                Ok(true)
+            })
+            .await
     }
 }

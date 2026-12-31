@@ -3,5 +3,5 @@ pub mod persistence;
 pub use persistence::{
     PostgresInventoryRepository, PostgresStockLedgerReconciliationRepository,
     PostgresStockMovementReadRepository, PostgresStockMovementRepository,
-    PostgresStockReservationRepository,
+    PostgresStockReservationReadRepository, PostgresStockReservationRepository,
 };

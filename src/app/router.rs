@@ -210,7 +210,10 @@ mod tests {
             state::CategoryState,
         },
         inventory::{
-            application::ports::{MockStockMovementReadRepository, MockStockReservationRepository},
+            application::ports::{
+                MockStockMovementReadRepository, MockStockReservationReadRepository,
+                MockStockReservationRepository,
+            },
             state::{InventoryReaderState, InventoryWriterState},
         },
         product::{
@@ -271,9 +274,10 @@ mod tests {
                 product_type_reader: ProductTypeReaderState::new(Arc::new(
                     MockProductTypeReadRepository::new(),
                 )),
-                inventory_reader: InventoryReaderState::new(Arc::new(
-                    MockStockMovementReadRepository::new(),
-                )),
+                inventory_reader: InventoryReaderState::new(
+                    Arc::new(MockStockMovementReadRepository::new()),
+                    Arc::new(MockStockReservationReadRepository::new()),
+                ),
                 inventory_writer: InventoryWriterState::new(Arc::new(
                     MockStockReservationRepository::new(),
                 )),

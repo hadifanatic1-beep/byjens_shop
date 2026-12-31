@@ -4,11 +4,14 @@ mod common;
 
 use std::sync::Arc;
 
-use byjens_shop::features::inventory::infrastructure::PostgresStockMovementRepository;
+use byjens_shop::features::inventory::infrastructure::{
+    PostgresStockMovementRepository, PostgresStockReservationReadRepository,
+};
 use byjens_shop::features::inventory::{
     application::{
         ports::{
-            StockMovementRepository, StockMovementRepositoryError, StockReservationRepository,
+            StockMovementRepository, StockMovementRepositoryError, StockReservationHistoryFilter,
+            StockReservationReadRepository, StockReservationRepository,
             StockReservationRepositoryError,
         },
         stock_movement_commands::{
@@ -18,10 +21,13 @@ use byjens_shop::features::inventory::{
             FulfillStockReservation, FulfillStockReservationRequest, ReleaseStock,
             ReleaseStockRequest, ReserveStock, ReserveStockRequest,
         },
+        ExpireDueStockReservations, ExpireDueStockReservationsRequest,
     },
-    domain::{InventoryItemId, ReservationReferenceType, WarehouseId},
+    domain::{InventoryItemId, ReservationReferenceType, StockReservationStatus, WarehouseId},
     infrastructure::PostgresStockReservationRepository,
 };
+use byjens_shop::shared::pagination::Pagination;
+use chrono::{Duration, Utc};
 use diesel::{prelude::*, sql_query, sql_types};
 use diesel_async::RunQueryDsl;
 use uuid::Uuid;
@@ -405,4 +411,188 @@ struct StockLevelCountRow {
     on_hand_quantity: i64,
     #[diesel(sql_type = sql_types::BigInt)]
     reserved_quantity: i64,
+}
+
+
+#[tokio::test]
+async fn reservation_queries_find_external_reference_and_return_ordered_event_history() {
+    let pool = common::database::setup()
+        .await
+        .expect("guarded test database");
+    let (item, warehouse) = fixture(&pool).await;
+    receive(&pool, item, warehouse, 10).await;
+
+    let mut request = reserve_request(item, warehouse, 6, Uuid::new_v4());
+    let reference_id = request.reference_id;
+    let created = ReserveStock::new(reservation_repo(&pool))
+        .execute(request.clone())
+        .await
+        .expect("reservation creates");
+
+    ReleaseStock::new(reservation_repo(&pool))
+        .execute(ReleaseStockRequest {
+            reservation_id: created.reservation.id(),
+            quantity: 1,
+            idempotency_key: Uuid::new_v4(),
+        })
+        .await
+        .expect("partial release");
+
+    let read_repository = PostgresStockReservationReadRepository::new(pool.clone());
+    let by_reference = read_repository
+        .list(StockReservationHistoryFilter {
+            inventory_item_id: None,
+            warehouse_id: None,
+            reference_type: Some(request.reference_type.clone()),
+            reference_id: Some(reference_id),
+            status: Some(StockReservationStatus::Active),
+            expires_from: None,
+            expires_to: None,
+            pagination: Pagination::new(Some(1), Some(10)),
+        })
+        .await
+        .expect("lookup by external reference");
+    assert_eq!(by_reference.total, 1);
+    assert_eq!(by_reference.items[0].id(), created.reservation.id());
+    assert_eq!(by_reference.items[0].remaining_quantity(), 5);
+
+    let history = read_repository
+        .list_events(created.reservation.id(), Pagination::new(Some(1), Some(10)))
+        .await
+        .expect("event history");
+    assert_eq!(history.total, 2);
+    assert_eq!(history.items[0].sequence, 1);
+    assert_eq!(history.items[0].event_type, "reserved");
+    assert_eq!(history.items[1].sequence, 2);
+    assert_eq!(history.items[1].event_type, "partially_released");
+    assert_eq!(history.items[1].remaining_quantity, 5);
+}
+
+#[derive(QueryableByName)]
+struct ReservedQuantityRow {
+    #[diesel(sql_type = sql_types::BigInt)]
+    reserved_quantity: i64,
+}
+
+async fn reserved_quantity(
+    pool: &byjens_shop::shared::database::DbPool,
+    item: InventoryItemId,
+    warehouse: WarehouseId,
+) -> i64 {
+    let mut connection = pool.get().await.expect("test connection");
+    sql_query(
+        "SELECT reserved_quantity FROM inventory_stock_levels WHERE inventory_item_id = $1 AND warehouse_id = $2",
+    )
+    .bind::<sql_types::Uuid, _>(item.value())
+    .bind::<sql_types::Uuid, _>(warehouse.value())
+    .get_result::<ReservedQuantityRow>(&mut connection)
+    .await
+    .expect("reserved quantity query")
+    .reserved_quantity
+}
+
+#[tokio::test]
+async fn due_reservations_expire_and_release_reserved_quantity_atomically() {
+    let pool = common::database::setup()
+        .await
+        .expect("guarded test database");
+    let (item, warehouse) = fixture(&pool).await;
+    receive(&pool, item, warehouse, 9).await;
+
+    let mut request = reserve_request(item, warehouse, 6, Uuid::new_v4());
+    let deadline = Utc::now() + Duration::seconds(30);
+    request.expires_at = Some(deadline);
+    let created = ReserveStock::new(reservation_repo(&pool))
+        .execute(request)
+        .await
+        .expect("reservation creates");
+    assert_eq!(reserved_quantity(&pool, item, warehouse).await, 6);
+
+    let repository = reservation_repo(&pool);
+    let expiration_time = deadline + Duration::seconds(1);
+    let first = ExpireDueStockReservations::new(Arc::clone(&repository))
+        .execute(ExpireDueStockReservationsRequest {
+            now: expiration_time,
+            limit: 10,
+        })
+        .await
+        .expect("due reservation expires");
+    assert_eq!(first.expired_count, 1);
+    assert_eq!(reserved_quantity(&pool, item, warehouse).await, 0);
+
+    let retry = ExpireDueStockReservations::new(repository)
+        .execute(ExpireDueStockReservationsRequest {
+            now: expiration_time,
+            limit: 10,
+        })
+        .await
+        .expect("expiry retry");
+    assert_eq!(retry.expired_count, 0);
+
+    let read_repository = PostgresStockReservationReadRepository::new(pool.clone());
+    let reservation = read_repository
+        .find_by_id(created.reservation.id())
+        .await
+        .expect("reservation reloads");
+    assert_eq!(reservation.status(), StockReservationStatus::Expired);
+    assert_eq!(reservation.expired_quantity(), 6);
+    assert_eq!(reservation.remaining_quantity(), 0);
+
+    let events = read_repository
+        .list_events(created.reservation.id(), Pagination::default())
+        .await
+        .expect("history loads");
+    assert_eq!(events.total, 2);
+    assert_eq!(events.items[1].event_type, "expired");
+    assert_eq!(events.items[1].quantity, 6);
+    assert_eq!(events.items[1].remaining_quantity, 0);
+}
+
+#[tokio::test]
+async fn concurrent_expiry_workers_expire_a_reservation_only_once() {
+    let pool = common::database::setup()
+        .await
+        .expect("guarded test database");
+    let (item, warehouse) = fixture(&pool).await;
+    receive(&pool, item, warehouse, 8).await;
+
+    let mut request = reserve_request(item, warehouse, 5, Uuid::new_v4());
+    let deadline = Utc::now() + Duration::seconds(30);
+    request.expires_at = Some(deadline);
+    let created = ReserveStock::new(reservation_repo(&pool))
+        .execute(request)
+        .await
+        .expect("reservation creates");
+
+    let repository = reservation_repo(&pool);
+    let expiration_time = deadline + Duration::seconds(1);
+    let (left, right) = tokio::join!(
+        ExpireDueStockReservations::new(Arc::clone(&repository)).execute(
+            ExpireDueStockReservationsRequest {
+                now: expiration_time,
+                limit: 10,
+            }
+        ),
+        ExpireDueStockReservations::new(repository).execute(
+            ExpireDueStockReservationsRequest {
+                now: expiration_time,
+                limit: 10,
+            }
+        )
+    );
+    let left = left.expect("first worker succeeds");
+    let right = right.expect("second worker succeeds");
+    assert_eq!(left.expired_count + right.expired_count, 1);
+    assert_eq!(reserved_quantity(&pool, item, warehouse).await, 0);
+
+    let read_repository = PostgresStockReservationReadRepository::new(pool);
+    let events = read_repository
+        .list_events(created.reservation.id(), Pagination::default())
+        .await
+        .expect("history loads");
+    assert_eq!(events.total, 2);
+    assert_eq!(
+        events.items.iter().filter(|event| event.event_type == "expired").count(),
+        1
+    );
 }

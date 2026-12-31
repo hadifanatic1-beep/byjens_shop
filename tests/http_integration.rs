@@ -51,7 +51,7 @@ use byjens_shop::{
             domain::{InventoryItemId, WarehouseId},
             infrastructure::{
                 PostgresStockMovementReadRepository, PostgresStockMovementRepository,
-                PostgresStockReservationRepository,
+                PostgresStockReservationReadRepository, PostgresStockReservationRepository,
             },
             state::{InventoryReaderState, InventoryWriterState},
         },
@@ -158,9 +158,10 @@ fn build_app(pool: DbPool) -> Router {
         axis_config_repository,
     );
     let product_type_reader_state = ProductTypeReaderState::new(product_type_read_repository);
-    let inventory_reader_state = InventoryReaderState::new(Arc::new(
-        PostgresStockMovementReadRepository::new(pool.clone()),
-    ));
+    let inventory_reader_state = InventoryReaderState::new(
+        Arc::new(PostgresStockMovementReadRepository::new(pool.clone())),
+        Arc::new(PostgresStockReservationReadRepository::new(pool.clone())),
+    );
     let inventory_writer_repository: Arc<dyn StockReservationRepository> =
         Arc::new(PostgresStockReservationRepository::new(pool.clone()));
     let inventory_writer_state = InventoryWriterState::new(inventory_writer_repository);
