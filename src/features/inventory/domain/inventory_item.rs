@@ -122,9 +122,19 @@ impl InventoryItem {
         })
     }
 
-    pub fn id(&self) -> InventoryItemId { self.id }
-    pub fn sellable_item(&self) -> SellableItemReference { self.sellable_item }
-    pub fn created_at(&self) -> DateTime<Utc> { self.created_at }
-    pub fn status(&self) -> InventoryItemStatus { self.status }
-    pub fn lifecycle_revision(&self) -> u8 { self.lifecycle_revision }
+    pub fn id(&self) -> InventoryItemId {
+        self.id
+    }
+    pub fn sellable_item(&self) -> SellableItemReference {
+        self.sellable_item
+    }
+    pub fn created_at(&self) -> DateTime<Utc> {
+        self.created_at
+    }
+    pub fn status(&self) -> InventoryItemStatus {
+        self.status
+    }
+    pub fn lifecycle_revision(&self) -> u8 {
+        self.lifecycle_revision
+    }
 }
