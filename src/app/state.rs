@@ -3,6 +3,7 @@ use crate::{
         attribute::state::{AttributeReaderState, AttributeState},
         category::state::CategoryState,
         inventory::state::{InventoryReaderState, InventoryWriterState},
+        order::state::OrderState,
         product::state::ProductState,
         product_type::state::{ProductTypeReaderState, ProductTypeState},
     },
@@ -19,6 +20,7 @@ pub struct AppFeatureStates {
     pub product_type_reader: ProductTypeReaderState,
     pub inventory_reader: InventoryReaderState,
     pub inventory_writer: InventoryWriterState,
+    pub order: OrderState,
 }
 
 macro_rules! impl_app_state_extractor {
@@ -41,6 +43,7 @@ pub struct AppState {
     pub product_type_reader: ProductTypeReaderState,
     pub inventory_reader: InventoryReaderState,
     pub inventory_writer: InventoryWriterState,
+    pub order: OrderState,
     pub admin_api_key: Option<String>,
     pub db_pool: Option<DbPool>,
     pub request_timeout_secs: u64,
@@ -65,6 +68,7 @@ impl AppState {
             product_type_reader: features.product_type_reader,
             inventory_reader: features.inventory_reader,
             inventory_writer: features.inventory_writer,
+            order: features.order,
             admin_api_key: options.admin_api_key,
             db_pool: options.db_pool,
             request_timeout_secs: options.request_timeout_secs,
@@ -81,3 +85,4 @@ impl_app_state_extractor!(AppState => ProductTypeState, product_type);
 impl_app_state_extractor!(AppState => ProductTypeReaderState, product_type_reader);
 impl_app_state_extractor!(AppState => InventoryReaderState, inventory_reader);
 impl_app_state_extractor!(AppState => InventoryWriterState, inventory_writer);
+impl_app_state_extractor!(AppState => OrderState, order);

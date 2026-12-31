@@ -1,10 +1,10 @@
-use std::sync::Arc;
+use std::{sync::Arc, time::Duration};
 
 use anyhow::{Context, Result};
 use axum::{Router, serve};
 use diesel::{Connection, PgConnection};
 use diesel_migrations::{EmbeddedMigrations, MigrationHarness, embed_migrations};
-use tokio::net::TcpListener;
+use tokio::{net::TcpListener, sync::watch};
 use tracing_subscriber::{EnvFilter, fmt};
 
 use crate::{
@@ -26,6 +26,12 @@ use crate::{
             },
             infrastructure::{PostgresCategoryFilterRepository, PostgresCategoryRepository},
             state::CategoryState,
+        },
+        order::{
+            application::ports::OrderReservationRepository,
+            infrastructure::PostgresOrderReservationRepository,
+            state::OrderState,
+            OrderReservationWorkflowOutcome, ProcessOrderReservations,
         },
         inventory::{
             application::ports::{
@@ -63,6 +69,7 @@ use crate::{
         product_attribute::AttributeCatalogAdapter,
         product_product_type::ProductTypeCatalogAdapter,
         product_type_attribute::ProductTypeAttributeCatalogAdapter,
+        order_inventory::InventoryOrderGateway,
         sellable_item::{InventorySellableItemAdapter, SellableItemRegistry},
     },
     shared::database::{DbPool, DbPoolSettings, create_pool_with_settings},
@@ -104,7 +111,7 @@ pub async fn run() -> Result<()> {
     )
     .map_err(|err| anyhow::anyhow!("Failed to create database connection pool: {err:?}"))?;
 
-    let app = build_app(pool, &config);
+    let (app, reservation_workflow) = build_app(pool, &config);
 
     let listener = TcpListener::bind(config.server_address)
         .await
@@ -112,10 +119,26 @@ pub async fn run() -> Result<()> {
 
     tracing::info!(address = %config.server_address, "HTTP server started successfully");
 
-    serve(listener, app)
-        .with_graceful_shutdown(shutdown_signal())
+    let (shutdown_tx, shutdown_rx) = watch::channel(false);
+    let reservation_worker = tokio::spawn(run_order_reservation_worker(
+        reservation_workflow,
+        shutdown_rx,
+    ));
+    let shutdown_tx_for_signal = shutdown_tx.clone();
+
+    let server_result = serve(listener, app)
+        .with_graceful_shutdown(async move {
+            shutdown_signal().await;
+            let _ = shutdown_tx_for_signal.send(true);
+        })
+        .await;
+
+    let _ = shutdown_tx.send(true);
+    reservation_worker
         .await
-        .context("HTTP server terminated unexpectedly")?;
+        .context("Order reservation worker task failed")?;
+
+    server_result.context("HTTP server terminated unexpectedly")?;
 
     Ok(())
 }
@@ -155,7 +178,7 @@ fn init_tracing() {
         .init();
 }
 
-fn build_app(pool: DbPool, config: &Config) -> Router {
+fn build_app(pool: DbPool, config: &Config) -> (Router, Arc<ProcessOrderReservations>) {
     let readiness_pool = pool.clone();
     let category_repository: Arc<dyn CategoryRepository> =
         Arc::new(PostgresCategoryRepository::new(pool.clone()));
@@ -189,7 +212,26 @@ fn build_app(pool: DbPool, config: &Config) -> Router {
     );
     let inventory_reservation_repository: Arc<dyn StockReservationRepository> =
         Arc::new(PostgresStockReservationRepository::new(pool.clone()));
-    let inventory_writer_state = InventoryWriterState::new(inventory_reservation_repository);
+    let inventory_writer_state =
+        InventoryWriterState::new(Arc::clone(&inventory_reservation_repository));
+
+    let order_reservation_repository: Arc<dyn OrderReservationRepository> =
+        Arc::new(PostgresOrderReservationRepository::new(pool.clone()));
+    let order_inventory_gateway = Arc::new(InventoryOrderGateway::new(
+        pool.clone(),
+        Arc::clone(&inventory_repository),
+        Arc::clone(&inventory_reservation_repository),
+        config.default_warehouse_code.clone(),
+    ));
+    let reservation_workflow = Arc::new(
+        ProcessOrderReservations::new(
+            order_reservation_repository,
+            order_inventory_gateway,
+            Duration::from_secs(60),
+        )
+        .expect("the configured order reservation lease is valid"),
+    );
+    let order_state = OrderState::new(Arc::clone(&reservation_workflow));
 
     let lifecycle_dispatcher: Arc<dyn SellableItemRegistry> = Arc::new(
         InventorySellableItemAdapter::new(Arc::clone(&inventory_repository)),
@@ -250,6 +292,7 @@ fn build_app(pool: DbPool, config: &Config) -> Router {
             product_type_reader: product_type_reader_state,
             inventory_reader: inventory_reader_state,
             inventory_writer: inventory_writer_state,
+            order: order_state,
         },
         AppStateOptions {
             admin_api_key: config.admin_api_key.clone(),
@@ -259,5 +302,50 @@ fn build_app(pool: DbPool, config: &Config) -> Router {
         },
     );
 
-    app_router(state)
+    (app_router(state), reservation_workflow)
+}
+
+
+async fn run_order_reservation_worker(
+    workflow: Arc<ProcessOrderReservations>,
+    mut shutdown: watch::Receiver<bool>,
+) {
+    loop {
+        if *shutdown.borrow() {
+            break;
+        }
+
+        let delay = match workflow.process_next().await {
+            Ok(OrderReservationWorkflowOutcome::NoWork) => Duration::from_secs(1),
+            Ok(OrderReservationWorkflowOutcome::Reserved { order_id }) => {
+                tracing::info!(%order_id, "Order inventory reservations completed");
+                Duration::ZERO
+            }
+            Ok(OrderReservationWorkflowOutcome::Compensated { order_id }) => {
+                tracing::warn!(%order_id, "Order inventory reservations were compensated");
+                Duration::ZERO
+            }
+            Ok(OrderReservationWorkflowOutcome::RetryReady { order_id, reason }) => {
+                tracing::warn!(%order_id, %reason, "Order reservation work is ready for retry");
+                Duration::from_secs(2)
+            }
+            Err(error) => {
+                tracing::error!(%error, "Order reservation worker failed to process an attempt");
+                Duration::from_secs(2)
+            }
+        };
+
+        if !delay.is_zero() {
+            tokio::select! {
+                _ = tokio::time::sleep(delay) => {}
+                changed = shutdown.changed() => {
+                    if changed.is_err() || *shutdown.borrow() {
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    tracing::info!("Order reservation worker stopped");
 }

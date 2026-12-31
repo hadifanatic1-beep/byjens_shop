@@ -3,6 +3,7 @@
 pub mod application;
 pub mod domain;
 pub mod infrastructure;
+pub mod state;
 
 pub use application::{
     ClaimedOrderReservation, OrderInventoryGateway, OrderInventoryGatewayError,
