@@ -197,7 +197,7 @@ impl PostgresOrderReservationRepository {
                 )
                 .bind::<sql_types::Uuid, _>(order_id)
                 .bind::<sql_types::Uuid, _>(claim_token)
-                 .get_result::<OrderReservationIdRow>(conn)
+                .get_result::<OrderReservationIdRow>(conn)
                 .await?
                 .id;
 
@@ -320,7 +320,7 @@ impl OrderReservationRepository for PostgresOrderReservationRepository {
             // two first-time checkout workers.
             sql_query("SELECT id FROM orders WHERE id = $1 FOR UPDATE")
                 .bind::<sql_types::Uuid, _>(order_id)
-                 .get_result::<OrderReservationIdRow>(conn)
+                .get_result::<OrderReservationIdRow>(conn)
                 .await?
                 .id;
 
@@ -457,7 +457,7 @@ impl OrderReservationRepository for PostgresOrderReservationRepository {
                 )
                 .bind::<sql_types::Uuid, _>(order_id)
                 .bind::<sql_types::Uuid, _>(claim_token)
-                 .get_result::<OrderReservationIdRow>(conn)
+                .get_result::<OrderReservationIdRow>(conn)
                 .await?
                 .id;
 
