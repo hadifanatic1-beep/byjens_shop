@@ -15,8 +15,8 @@ use crate::{
             StockMovementReadRepositoryError,
         },
         domain::{
-            InventoryItemId, MovementReasonCode, MovementSource, MovementSourceType,
-            StockMovement, StockMovementId, StockMovementType, WarehouseId,
+            InventoryItemId, MovementReasonCode, MovementSource, MovementSourceType, StockMovement,
+            StockMovementId, StockMovementType, WarehouseId,
         },
     },
     shared::{database::DbPool, pagination::PaginatedResult},

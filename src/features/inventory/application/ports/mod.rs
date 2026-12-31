@@ -1,6 +1,6 @@
 mod inventory_repository;
-mod stock_movement_repository;
 mod stock_movement_read_repository;
+mod stock_movement_repository;
 
 pub use inventory_repository::{InventoryRepository, InventoryRepositoryError};
 pub use stock_movement_read_repository::{

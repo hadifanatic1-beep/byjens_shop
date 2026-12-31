@@ -209,16 +209,15 @@ mod tests {
             },
             state::CategoryState,
         },
+        inventory::{
+            application::ports::MockStockMovementReadRepository, state::InventoryReaderState,
+        },
         product::{
             application::{
                 MockProductRepository, MockProductTypeCatalog, MockProductVariantRepository,
                 ports::MockAttributeCatalog,
             },
             state::ProductState,
-        },
-        inventory::{
-            application::ports::MockStockMovementReadRepository,
-            state::InventoryReaderState,
         },
         product_type::{
             application::ports::{
