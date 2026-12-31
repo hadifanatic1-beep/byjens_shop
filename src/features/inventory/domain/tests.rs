@@ -94,7 +94,7 @@ fn stock_level_starts_with_zero_movement_sequence() {
 #[test]
 fn stock_level_rejects_negative_movement_sequence() {
     assert_eq!(
-        StockLevel::reconstitute(InventoryItemId::new(), WarehouseId::new(), 0, 0, -1, now(),)
+        StockLevel::reconstitute(InventoryItemId::new(), WarehouseId::new(), 0, 0, -1, now(),),
         Err(InventoryDomainError::NegativeLastMovementSequence)
     );
 }
