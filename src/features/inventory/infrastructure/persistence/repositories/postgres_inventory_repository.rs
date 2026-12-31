@@ -258,6 +258,54 @@ impl InventoryRepository for PostgresInventoryRepository {
         result.map_err(map_database_error)
     }
 
+    async fn reconcile_lifecycle_event(
+        &self,
+        event: SellableItemLifecycleEvent,
+    ) -> Result<(), InventoryRepositoryError> {
+        if event.schema_version != 1 {
+            return Err(InventoryRepositoryError::InvalidStoredData(
+                "Unsupported sellable-item lifecycle schema version".to_owned(),
+            ));
+        }
+
+        let status = match (event.revision, event.transition) {
+            (1, SellableItemTransition::Registered) => "active",
+            (2, SellableItemTransition::Retired) => "retired",
+            _ => {
+                return Err(InventoryRepositoryError::InvalidStoredData(
+                    "Unsupported sellable-item lifecycle revision/transition".to_owned(),
+                ));
+            }
+        };
+
+        let mut conn = self.pool.get().await.map_err(map_pool_error)?;
+        let result = conn
+            .transaction::<_, DieselError, _>(async |conn| {
+                sql_query(
+                    r#"
+                    INSERT INTO inventory_items
+                        (id, sellable_item_id, created_at, status, lifecycle_revision)
+                    VALUES ($1, $2, $3, $4, $5)
+                    ON CONFLICT (sellable_item_id) DO UPDATE
+                    SET status = EXCLUDED.status,
+                        lifecycle_revision = EXCLUDED.lifecycle_revision
+                    WHERE inventory_items.lifecycle_revision < EXCLUDED.lifecycle_revision
+                    "#,
+                )
+                .bind::<SqlUuid, _>(uuid::Uuid::new_v4())
+                .bind::<SqlUuid, _>(event.reference.value())
+                .bind::<Timestamptz, _>(event.occurred_at)
+                .bind::<Text, _>(status)
+                .bind::<SmallInt, _>(i16::from(event.revision))
+                .execute(conn)
+                .await?;
+                Ok(())
+            })
+            .await;
+
+        result.map_err(map_database_error)
+    }
+
     async fn find_stock_level(
         &self,
         inventory_item_id: InventoryItemId,
