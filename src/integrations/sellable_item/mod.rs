@@ -86,4 +86,9 @@ pub trait SellableItemRegistry: Send + Sync {
         &self,
         reference: SellableItemReference,
     ) -> Result<(), SellableItemRegistryError>;
+
+    async fn apply_lifecycle_event(
+        &self,
+        event: SellableItemLifecycleEvent,
+    ) -> Result<(), SellableItemRegistryError>;
 }
