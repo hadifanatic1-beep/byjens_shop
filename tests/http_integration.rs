@@ -44,7 +44,9 @@ use byjens_shop::{
             state::CategoryState,
         },
         delivery::{
-            infrastructure::{PostgresDeliveryAddressRepository, PostgresDeliveryCatalogRepository},
+            infrastructure::{
+                PostgresDeliveryAddressRepository, PostgresDeliveryCatalogRepository,
+            },
             state::DeliveryState,
         },
         inventory::{
