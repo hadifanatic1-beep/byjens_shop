@@ -5,5 +5,5 @@ pub use ports::{
     OrderItemReservationStatus, OrderRepository, OrderRepositoryError,
     OrderReservationAttemptStatus, OrderReservationCompletion, OrderReservationLine,
     OrderReservationRepository, OrderReservationRepositoryError, ReleaseOrderLine,
-    ReserveOrderLine,
+    ReserveOrderLine, ReservedOrderLine,
 };

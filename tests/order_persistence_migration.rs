@@ -372,6 +372,12 @@ async fn reservation_repository_keeps_idempotency_keys_stable_and_persists_compe
 
     assert_eq!(first_claim.order_id, order_id);
     assert_eq!(first_claim.lines.len(), 1);
+    let renewed_until = repository
+        .renew_claim(order_id, first_claim.claim_token, Duration::from_secs(45))
+        .await
+        .expect("active worker can renew its lease");
+    assert!(renewed_until > first_claim.claimed_until);
+
     let stable_reserve_key = first_claim.lines[0].idempotency_key;
     let stable_release_key = first_claim.lines[0].release_idempotency_key;
 

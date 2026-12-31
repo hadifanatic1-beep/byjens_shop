@@ -83,6 +83,14 @@ pub trait OrderReservationRepository: Send + Sync {
         lease: Duration,
     ) -> Result<Option<ClaimedOrderReservation>, OrderReservationRepositoryError>;
 
+    /// Extends a live claim while a worker is processing a large order.
+    async fn renew_claim(
+        &self,
+        order_id: Uuid,
+        claim_token: Uuid,
+        lease: Duration,
+    ) -> Result<DateTime<Utc>, OrderReservationRepositoryError>;
+
     /// Persists the result of a successful Inventory reserve call.
     async fn record_reserved(
         &self,

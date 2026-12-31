@@ -19,6 +19,7 @@ use crate::{
         },
         order::application::ports::{
             OrderInventoryGateway, OrderInventoryGatewayError, ReleaseOrderLine, ReserveOrderLine,
+            ReservedOrderLine,
         },
     },
     integrations::sellable_item::SellableItemReference,
@@ -85,7 +86,10 @@ impl InventoryOrderGateway {
 
 #[async_trait]
 impl OrderInventoryGateway for InventoryOrderGateway {
-    async fn reserve(&self, request: ReserveOrderLine) -> Result<Uuid, OrderInventoryGatewayError> {
+    async fn reserve(
+        &self,
+        request: ReserveOrderLine,
+    ) -> Result<ReservedOrderLine, OrderInventoryGatewayError> {
         if request.quantity <= 0 {
             return Err(OrderInventoryGatewayError::OperationFailed(
                 "Reservation quantity must be positive".to_owned(),
@@ -128,7 +132,10 @@ impl OrderInventoryGateway for InventoryOrderGateway {
             .await
             .map_err(|error| OrderInventoryGatewayError::OperationFailed(error.to_string()))?;
 
-        Ok(result.reservation.id().value())
+        Ok(ReservedOrderLine {
+            inventory_item_id: inventory_item.id().value(),
+            reservation_id: result.reservation.id().value(),
+        })
     }
 
     async fn release(&self, request: ReleaseOrderLine) -> Result<(), OrderInventoryGatewayError> {

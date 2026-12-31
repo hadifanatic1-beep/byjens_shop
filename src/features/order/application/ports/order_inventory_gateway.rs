@@ -13,6 +13,12 @@ pub struct ReserveOrderLine {
     pub expires_at: DateTime<Utc>,
 }
 
+#[derive(Debug, Clone, Copy)]
+pub struct ReservedOrderLine {
+    pub inventory_item_id: Uuid,
+    pub reservation_id: Uuid,
+}
+
 #[derive(Debug, Clone)]
 pub struct ReleaseOrderLine {
     pub reservation_id: Uuid,
@@ -35,7 +41,10 @@ pub enum OrderInventoryGatewayError {
 #[cfg_attr(test, mockall::automock)]
 #[async_trait]
 pub trait OrderInventoryGateway: Send + Sync {
-    async fn reserve(&self, request: ReserveOrderLine) -> Result<Uuid, OrderInventoryGatewayError>;
+    async fn reserve(
+        &self,
+        request: ReserveOrderLine,
+    ) -> Result<ReservedOrderLine, OrderInventoryGatewayError>;
 
     async fn release(&self, request: ReleaseOrderLine) -> Result<(), OrderInventoryGatewayError>;
 }

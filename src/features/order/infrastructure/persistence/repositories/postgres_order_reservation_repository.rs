@@ -80,6 +80,12 @@ struct ClaimedAttemptRow {
 }
 
 #[derive(Debug, QueryableByName)]
+struct LeaseDeadlineRow {
+    #[diesel(sql_type = sql_types::Timestamptz)]
+    claimed_until: DateTime<Utc>,
+}
+
+#[derive(Debug, QueryableByName)]
 struct OrderReservationLineRow {
     #[diesel(sql_type = sql_types::Uuid)]
     order_item_id: Uuid,
@@ -434,6 +440,40 @@ impl OrderReservationRepository for PostgresOrderReservationRepository {
             status,
             lines,
         }))
+    }
+
+    async fn renew_claim(
+        &self,
+        order_id: Uuid,
+        claim_token: Uuid,
+        lease: std::time::Duration,
+    ) -> Result<DateTime<Utc>, OrderReservationRepositoryError> {
+        let lease_seconds = i64::try_from(lease.as_secs())
+            .ok()
+            .filter(|seconds| *seconds > 0)
+            .ok_or(OrderReservationRepositoryError::InvalidLeaseDuration)?;
+
+        let mut conn = self.pool.get().await.map_err(map_pool_error)?;
+        sql_query(
+            "UPDATE order_reservation_attempts
+             SET claimed_until = NOW() + make_interval(secs => $3::double precision),
+                 updated_at = NOW()
+             WHERE order_id = $1
+               AND claim_token = $2
+               AND claimed_until > NOW()
+               AND status IN ('reserving', 'compensating')
+             RETURNING claimed_until",
+        )
+        .bind::<sql_types::Uuid, _>(order_id)
+        .bind::<sql_types::Uuid, _>(claim_token)
+        .bind::<sql_types::BigInt, _>(lease_seconds)
+        .get_result::<LeaseDeadlineRow>(&mut conn)
+        .await
+        .map(|row| row.claimed_until)
+        .map_err(|error| match error {
+            DieselError::NotFound => OrderReservationRepositoryError::LeaseLost,
+            other => map_database_error(other),
+        })
     }
 
     async fn record_reserved(
