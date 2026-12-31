@@ -2,6 +2,7 @@ use std::net::SocketAddr;
 
 use anyhow::{Context, Result};
 
+use crate::features::inventory::domain::WarehouseCode;
 use crate::shared::database::{
     DEFAULT_IDLE_IN_TRANSACTION_TIMEOUT_SECS, DEFAULT_LOCK_TIMEOUT_SECS,
     DEFAULT_POOL_CREATE_TIMEOUT_SECS, DEFAULT_POOL_MAX_SIZE, DEFAULT_POOL_RECYCLE_TIMEOUT_SECS,
@@ -64,10 +65,18 @@ pub struct Config {
     pub db_pool_recycle_timeout_secs: u64,
     pub request_timeout_secs: u64,
     pub cors_allowed_origins: Vec<String>,
+    /// Warehouse used for all order reservations in the first checkout version.
+    pub default_warehouse_code: WarehouseCode,
 }
 
 impl Config {
     pub fn load() -> Result<Self> {
+        let default_warehouse_code = std::env::var("DEFAULT_WAREHOUSE_CODE")
+            .context("DEFAULT_WAREHOUSE_CODE environment variable is required")
+            .and_then(|value| {
+                WarehouseCode::new(value).context("DEFAULT_WAREHOUSE_CODE is invalid")
+            })?;
+
         let database_url = std::env::var("DATABASE_URL")
             .context("DATABASE_URL environment variable is not set")?;
 
@@ -131,6 +140,7 @@ impl Config {
             db_pool_recycle_timeout_secs,
             request_timeout_secs,
             cors_allowed_origins,
+            default_warehouse_code,
         })
     }
 }
