@@ -32,9 +32,10 @@ CREATE TABLE order_item_reservations (
     CONSTRAINT ck_order_item_reservations_quantity CHECK (quantity > 0),
     CONSTRAINT ck_order_item_reservations_status
         CHECK (status IN ('pending', 'reserved', 'release_pending', 'released', 'failed')),
+    CONSTRAINT ck_order_item_reservations_pending_id
+        CHECK (status <> 'pending' OR reservation_id IS NULL),
     CONSTRAINT ck_order_item_reservations_reserved_id
-        CHECK ((status IN ('reserved', 'release_pending', 'released') AND reservation_id IS NOT NULL)
-            OR status IN ('pending', 'failed'))
+        CHECK (status NOT IN ('reserved', 'release_pending', 'released') OR reservation_id IS NOT NULL)
 );
 
 CREATE INDEX idx_order_reservation_attempts_recovery

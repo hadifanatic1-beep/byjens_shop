@@ -54,9 +54,11 @@ impl InventoryOrderGateway {
         product_id: Uuid,
         variant_id: Option<Uuid>,
     ) -> Result<SellableItemReference, OrderInventoryGatewayError> {
-        let mut conn = self.pool.get().await.map_err(|error| {
-            OrderInventoryGatewayError::OperationFailed(error.to_string())
-        })?;
+        let mut conn = self
+            .pool
+            .get()
+            .await
+            .map_err(|error| OrderInventoryGatewayError::OperationFailed(error.to_string()))?;
 
         let result = if let Some(variant_id) = variant_id {
             sellable_items::table
@@ -75,9 +77,7 @@ impl InventoryOrderGateway {
         result
             .map(SellableItemReference::from_uuid)
             .map_err(|error| match error {
-                diesel::result::Error::NotFound => {
-                    OrderInventoryGatewayError::SellableItemNotFound
-                }
+                diesel::result::Error::NotFound => OrderInventoryGatewayError::SellableItemNotFound,
                 other => OrderInventoryGatewayError::OperationFailed(other.to_string()),
             })
     }
@@ -85,10 +85,7 @@ impl InventoryOrderGateway {
 
 #[async_trait]
 impl OrderInventoryGateway for InventoryOrderGateway {
-    async fn reserve(
-        &self,
-        request: ReserveOrderLine,
-    ) -> Result<Uuid, OrderInventoryGatewayError> {
+    async fn reserve(&self, request: ReserveOrderLine) -> Result<Uuid, OrderInventoryGatewayError> {
         if request.quantity <= 0 {
             return Err(OrderInventoryGatewayError::OperationFailed(
                 "Reservation quantity must be positive".to_owned(),
@@ -134,10 +131,7 @@ impl OrderInventoryGateway for InventoryOrderGateway {
         Ok(result.reservation.id().value())
     }
 
-    async fn release(
-        &self,
-        request: ReleaseOrderLine,
-    ) -> Result<(), OrderInventoryGatewayError> {
+    async fn release(&self, request: ReleaseOrderLine) -> Result<(), OrderInventoryGatewayError> {
         if request.quantity <= 0 {
             return Err(OrderInventoryGatewayError::OperationFailed(
                 "Release quantity must be positive".to_owned(),

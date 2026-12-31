@@ -35,13 +35,7 @@ pub enum OrderInventoryGatewayError {
 #[cfg_attr(test, mockall::automock)]
 #[async_trait]
 pub trait OrderInventoryGateway: Send + Sync {
-    async fn reserve(
-        &self,
-        request: ReserveOrderLine,
-    ) -> Result<Uuid, OrderInventoryGatewayError>;
+    async fn reserve(&self, request: ReserveOrderLine) -> Result<Uuid, OrderInventoryGatewayError>;
 
-    async fn release(
-        &self,
-        request: ReleaseOrderLine,
-    ) -> Result<(), OrderInventoryGatewayError>;
+    async fn release(&self, request: ReleaseOrderLine) -> Result<(), OrderInventoryGatewayError>;
 }
