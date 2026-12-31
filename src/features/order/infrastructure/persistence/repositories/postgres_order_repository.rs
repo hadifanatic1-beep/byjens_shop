@@ -1,0 +1,192 @@
+use async_trait::async_trait;
+use diesel::{
+    prelude::*,
+    result::{DatabaseErrorKind, Error as DieselError},
+};
+use diesel_async::{AsyncConnection, RunQueryDsl};
+
+use crate::{
+    features::order::{
+        application::ports::{OrderRepository, OrderRepositoryError},
+        domain::Order,
+        infrastructure::persistence::{
+            mapping::map_order_rows,
+            models::{NewOrderItemRow, NewOrderRow, OrderItemRow, OrderRow},
+        },
+    },
+    schema::{order_items, orders},
+    shared::database::DbPool,
+};
+
+#[derive(Clone)]
+pub struct PostgresOrderRepository {
+    pool: DbPool,
+}
+
+impl PostgresOrderRepository {
+    pub fn new(pool: DbPool) -> Self {
+        Self { pool }
+    }
+
+    async fn load_items(
+        conn: &mut diesel_async::AsyncPgConnection,
+        order_id: uuid::Uuid,
+    ) -> Result<Vec<OrderItemRow>, OrderRepositoryError> {
+        order_items::table
+            .filter(order_items::order_id.eq(order_id))
+            .order(order_items::id.asc())
+            .select(OrderItemRow::as_select())
+            .load(conn)
+            .await
+            .map_err(map_database_error)
+    }
+
+    async fn load_order(
+        conn: &mut diesel_async::AsyncPgConnection,
+        row: OrderRow,
+    ) -> Result<Order, OrderRepositoryError> {
+        let items = Self::load_items(conn, row.id).await?;
+        map_order_rows(row, items).map_err(OrderRepositoryError::InvalidStoredData)
+    }
+}
+
+fn map_database_error(error: DieselError) -> OrderRepositoryError {
+    match error {
+        DieselError::DatabaseError(DatabaseErrorKind::UniqueViolation, info) => {
+            match info.constraint_name() {
+                Some("uq_orders_number") => OrderRepositoryError::DuplicateOrderNumber,
+                _ => {
+                    tracing::error!(
+                        constraint = ?info.constraint_name(),
+                        "Unexpected Order unique constraint violation"
+                    );
+                    OrderRepositoryError::Storage(
+                        "Unexpected Order unique constraint violation".into(),
+                    )
+                }
+            }
+        }
+        other => {
+            tracing::error!("Order database operation failed: {other}");
+            OrderRepositoryError::Storage(Box::new(other))
+        }
+    }
+}
+
+fn map_pool_error(
+    error: diesel_async::pooled_connection::deadpool::PoolError,
+) -> OrderRepositoryError {
+    tracing::error!("Failed to get Order database connection: {error}");
+    OrderRepositoryError::Storage(Box::new(error))
+}
+
+#[async_trait]
+impl OrderRepository for PostgresOrderRepository {
+    async fn insert(&self, order: Order) -> Result<Order, OrderRepositoryError> {
+        let mut conn = self.pool.get().await.map_err(map_pool_error)?;
+        let order_id = order.id().value();
+        let buyer = order.buyer();
+        let address = order.shipping_address();
+
+        let order_row = NewOrderRow {
+            id: order_id,
+            number: order.number().as_str().to_owned(),
+            buyer_user_id: order.buyer_id().value(),
+            status: order.status().as_str().to_owned(),
+            buyer_first_name: buyer.first_name().to_owned(),
+            buyer_last_name: buyer.last_name().to_owned(),
+            buyer_phone: buyer.phone().to_owned(),
+            buyer_email: buyer.email().map(str::to_owned),
+            recipient_name: address.recipient().to_owned(),
+            recipient_phone: address.phone().to_owned(),
+            shipping_country: address.country().to_owned(),
+            shipping_region: address.region().map(str::to_owned),
+            shipping_city: address.city().to_owned(),
+            shipping_postal_code: address.postal_code().map(str::to_owned),
+            shipping_address_line_1: address.address_line_1().to_owned(),
+            shipping_address_line_2: address.address_line_2().map(str::to_owned),
+            shipping_latitude_e7: address.latitude_e7(),
+            shipping_longitude_e7: address.longitude_e7(),
+            currency: order.currency().as_str().to_owned(),
+            subtotal_minor: order.subtotal_minor(),
+            total_minor: order.total_minor(),
+            total_quantity: order.total_quantity(),
+            reservation_expires_at: order.reservation_expires_at(),
+            created_at: order.created_at(),
+            updated_at: order.updated_at(),
+        };
+
+        let item_rows: Vec<NewOrderItemRow> = order
+            .items()
+            .iter()
+            .map(|item| NewOrderItemRow {
+                id: item.id().value(),
+                order_id,
+                product_id: item.product_id().value(),
+                variant_id: item.variant_id().map(|id| id.value()),
+                sku_snapshot: item.sku_snapshot().map(str::to_owned),
+                title_snapshot: item.title_snapshot().to_owned(),
+                quantity: item.quantity(),
+                fulfilled_quantity: item.fulfilled_quantity(),
+                unit_price_minor: item.unit_price().amount_minor(),
+                line_total_minor: item.line_total().amount_minor(),
+            })
+            .collect();
+
+        conn.transaction::<_, DieselError, _>(async |conn| {
+            diesel::insert_into(orders::table)
+                .values(&order_row)
+                .execute(conn)
+                .await?;
+
+            diesel::insert_into(order_items::table)
+                .values(&item_rows)
+                .execute(conn)
+                .await?;
+
+            Ok(())
+        })
+        .await
+        .map_err(map_database_error)?;
+
+        Ok(order)
+    }
+
+    async fn find_by_id(
+        &self,
+        id: crate::features::order::domain::OrderId,
+    ) -> Result<Option<Order>, OrderRepositoryError> {
+        let mut conn = self.pool.get().await.map_err(map_pool_error)?;
+        let row = orders::table
+            .find(id.value())
+            .select(OrderRow::as_select())
+            .first(&mut conn)
+            .await
+            .optional()
+            .map_err(map_database_error)?;
+
+        match row {
+            Some(row) => Self::load_order(&mut conn, row).await.map(Some),
+            None => Ok(None),
+        }
+    }
+
+    async fn find_by_number(
+        &self,
+        number: &crate::features::order::domain::OrderNumber,
+    ) -> Result<Option<Order>, OrderRepositoryError> {
+        let mut conn = self.pool.get().await.map_err(map_pool_error)?;
+        let row = orders::table
+            .filter(orders::number.eq(number.as_str()))
+            .select(OrderRow::as_select())
+            .first(&mut conn)
+            .await
+            .optional()
+            .map_err(map_database_error)?;
+
+        match row {
+            Some(row) => Self::load_order(&mut conn, row).await.map(Some),
+            None => Ok(None),
+        }
+    }
+}
