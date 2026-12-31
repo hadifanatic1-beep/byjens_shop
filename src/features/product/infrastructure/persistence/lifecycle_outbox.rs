@@ -4,7 +4,9 @@ use diesel_async::{AsyncPgConnection, RunQueryDsl};
 use uuid::Uuid;
 
 use crate::{
-    integrations::sellable_item::{SellableItemLifecycleEvent, SellableItemReference, SellableItemTransition},
+    integrations::sellable_item::{
+        SellableItemLifecycleEvent, SellableItemReference, SellableItemTransition,
+    },
     schema::product_sellable_item_outbox,
 };
 
@@ -20,15 +22,17 @@ pub(super) async fn enqueue_sellable_item_lifecycle(
 ) -> Result<(), diesel::result::Error> {
     let event_id = Uuid::new_v4();
     let (event_type, transition) = match (revision, transition) {
-        (1, "registered") => ("sellable_item.registered", SellableItemTransition::Registered),
+        (1, "registered") => (
+            "sellable_item.registered",
+            SellableItemTransition::Registered,
+        ),
         (2, "retired") => ("sellable_item.retired", SellableItemTransition::Retired),
         _ => return Err(diesel::result::Error::RollbackTransaction),
     };
     let event = SellableItemLifecycleEvent {
         event_id,
         reference: SellableItemReference::from_uuid(reference),
-        revision: u8::try_from(revision)
-            .map_err(|_| diesel::result::Error::RollbackTransaction)?,
+        revision: u8::try_from(revision).map_err(|_| diesel::result::Error::RollbackTransaction)?,
         transition,
         schema_version: 1,
         occurred_at,
