@@ -44,12 +44,16 @@ use byjens_shop::{
             state::CategoryState,
         },
         inventory::{
-            application::stock_movement_commands::{ReceiveStock, ReceiveStockRequest},
+            application::{
+                ports::StockReservationRepository,
+                stock_movement_commands::{ReceiveStock, ReceiveStockRequest},
+            },
             domain::{InventoryItemId, WarehouseId},
             infrastructure::{
                 PostgresStockMovementReadRepository, PostgresStockMovementRepository,
+                PostgresStockReservationRepository,
             },
-            state::InventoryReaderState,
+            state::{InventoryReaderState, InventoryWriterState},
         },
         product::{
             application::ports::{
@@ -157,6 +161,9 @@ fn build_app(pool: DbPool) -> Router {
     let inventory_reader_state = InventoryReaderState::new(Arc::new(
         PostgresStockMovementReadRepository::new(pool.clone()),
     ));
+    let inventory_writer_repository: Arc<dyn StockReservationRepository> =
+        Arc::new(PostgresStockReservationRepository::new(pool.clone()));
+    let inventory_writer_state = InventoryWriterState::new(inventory_writer_repository);
 
     let state = AppState::new(
         AppFeatureStates {
@@ -167,6 +174,7 @@ fn build_app(pool: DbPool) -> Router {
             product_type: product_type_state,
             product_type_reader: product_type_reader_state,
             inventory_reader: inventory_reader_state,
+            inventory_writer: inventory_writer_state,
         },
         AppStateOptions {
             admin_api_key: Some(ADMIN_KEY.to_owned()),

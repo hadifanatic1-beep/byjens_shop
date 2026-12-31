@@ -210,7 +210,8 @@ mod tests {
             state::CategoryState,
         },
         inventory::{
-            application::ports::MockStockMovementReadRepository, state::InventoryReaderState,
+            application::ports::{MockStockMovementReadRepository, MockStockReservationRepository},
+            state::{InventoryReaderState, InventoryWriterState},
         },
         product::{
             application::{
@@ -272,6 +273,9 @@ mod tests {
                 )),
                 inventory_reader: InventoryReaderState::new(Arc::new(
                     MockStockMovementReadRepository::new(),
+                )),
+                inventory_writer: InventoryWriterState::new(Arc::new(
+                    MockStockReservationRepository::new(),
                 )),
             },
             crate::app::AppStateOptions {
