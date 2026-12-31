@@ -43,6 +43,10 @@ use byjens_shop::{
             infrastructure::{PostgresCategoryFilterRepository, PostgresCategoryRepository},
             state::CategoryState,
         },
+        delivery::{
+            infrastructure::{PostgresDeliveryAddressRepository, PostgresDeliveryCatalogRepository},
+            state::DeliveryState,
+        },
         inventory::{
             application::{
                 ports::StockReservationRepository,
@@ -168,6 +172,10 @@ fn build_app(pool: DbPool) -> Router {
 
     let state = AppState::new(
         AppFeatureStates {
+            delivery: DeliveryState::new(
+                Arc::new(PostgresDeliveryAddressRepository::new(pool.clone())),
+                Arc::new(PostgresDeliveryCatalogRepository::new(pool.clone())),
+            ),
             category: category_state,
             attribute: attribute_state,
             attribute_reader: attribute_reader_state,

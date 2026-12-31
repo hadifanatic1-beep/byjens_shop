@@ -19,11 +19,6 @@ use crate::{
             infrastructure::{PostgresAttributeReadRepository, PostgresAttributeRepository},
             state::{AttributeReaderState, AttributeState},
         },
-        delivery::{
-            application::ports::{DeliveryAddressRepository, DeliveryCatalogRepository},
-            infrastructure::{PostgresDeliveryAddressRepository, PostgresDeliveryCatalogRepository},
-            state::DeliveryState,
-        },
         category::{
             application::ports::{
                 AttributeCatalog as CategoryAttributeCatalog, CategoryFilterRepository,
@@ -31,6 +26,13 @@ use crate::{
             },
             infrastructure::{PostgresCategoryFilterRepository, PostgresCategoryRepository},
             state::CategoryState,
+        },
+        delivery::{
+            application::ports::{DeliveryAddressRepository, DeliveryCatalogRepository},
+            infrastructure::{
+                PostgresDeliveryAddressRepository, PostgresDeliveryCatalogRepository,
+            },
+            state::DeliveryState,
         },
         inventory::{
             application::{

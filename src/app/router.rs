@@ -202,16 +202,16 @@ mod tests {
             infrastructure::PostgresAttributeReadRepository,
             state::{AttributeReaderState, AttributeState},
         },
-        delivery::{
-            application::ports::{MockDeliveryAddressRepository, MockDeliveryCatalogRepository},
-            state::DeliveryState,
-        },
         category::{
             application::{
                 MockAttributeCatalog as MockCategoryAttributeCatalog, MockCategoryFilterRepository,
                 MockCategoryRepository, MockProductTypeCatalog as MockCategoryProductTypeCatalog,
             },
             state::CategoryState,
+        },
+        delivery::{
+            application::ports::{MockDeliveryAddressRepository, MockDeliveryCatalogRepository},
+            state::DeliveryState,
         },
         inventory::{
             application::ports::{
