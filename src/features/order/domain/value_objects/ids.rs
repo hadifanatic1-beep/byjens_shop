@@ -37,5 +37,6 @@ macro_rules! uuid_id {
 
 uuid_id!(OrderId);
 uuid_id!(OrderItemId);
+uuid_id!(BuyerId);
 uuid_id!(ProductId);
 uuid_id!(ProductVariantId);

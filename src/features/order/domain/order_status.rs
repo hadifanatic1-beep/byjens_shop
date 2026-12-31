@@ -22,6 +22,19 @@ impl OrderStatus {
         }
     }
 
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "pending_payment" => Some(Self::PendingPayment),
+            "confirmed" => Some(Self::Confirmed),
+            "processing" => Some(Self::Processing),
+            "partially_fulfilled" => Some(Self::PartiallyFulfilled),
+            "fulfilled" => Some(Self::Fulfilled),
+            "cancelled" => Some(Self::Cancelled),
+            "expired" => Some(Self::Expired),
+            _ => None,
+        }
+    }
+
     pub const fn is_terminal(self) -> bool {
         matches!(self, Self::Fulfilled | Self::Cancelled | Self::Expired)
     }

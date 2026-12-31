@@ -65,6 +65,33 @@ impl OrderItem {
         })
     }
 
+    #[allow(clippy::too_many_arguments)]
+    pub fn reconstitute(
+        id: OrderItemId,
+        product_id: ProductId,
+        variant_id: Option<ProductVariantId>,
+        sku_snapshot: Option<String>,
+        title_snapshot: impl Into<String>,
+        quantity: i64,
+        fulfilled_quantity: i64,
+        unit_price: Money,
+    ) -> std::result::Result<Self, OrderDomainError> {
+        let mut item = Self::new(
+            id,
+            product_id,
+            variant_id,
+            sku_snapshot,
+            title_snapshot,
+            quantity,
+            unit_price,
+        )?;
+        if fulfilled_quantity < 0 || fulfilled_quantity > quantity {
+            return Err(OrderDomainError::FulfillmentQuantityExceeded);
+        }
+        item.fulfilled_quantity = fulfilled_quantity;
+        Ok(item)
+    }
+
     pub fn id(&self) -> OrderItemId {
         self.id
     }
@@ -115,7 +142,6 @@ impl OrderItem {
         if quantity > self.remaining_quantity() {
             return Err(OrderDomainError::FulfillmentQuantityExceeded);
         }
-
         self.fulfilled_quantity = self
             .fulfilled_quantity
             .checked_add(quantity)
