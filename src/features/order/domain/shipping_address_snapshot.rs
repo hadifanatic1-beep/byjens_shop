@@ -65,7 +65,7 @@ impl ShippingAddressSnapshot {
                 if lat.is_finite() && (-90.0..=90.0).contains(&lat)
                     && lon.is_finite() && (-180.0..=180.0).contains(&lon) =>
             {
-                ((lat * COORDINATE_SCALE).round() as i32, (lon * COORDINATE_SCALE).round() as i32).into()
+                (Some((lat * COORDINATE_SCALE).round() as i32), Some((lon * COORDINATE_SCALE).round() as i32))
             }
             (None, None) => (None, None),
             _ => return Err(OrderDomainError::InvalidCoordinates),
