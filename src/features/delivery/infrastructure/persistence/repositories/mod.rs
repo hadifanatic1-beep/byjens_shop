@@ -1,0 +1,3 @@
+mod postgres_delivery_address_repository;
+
+pub use postgres_delivery_address_repository::PostgresDeliveryAddressRepository;

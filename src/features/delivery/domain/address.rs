@@ -283,6 +283,68 @@ impl DeliveryAddress {
         ))
     }
 
+    #[allow(clippy::too_many_arguments)]
+    pub fn with_updated_details(
+        &self,
+        label: Option<String>,
+        recipient_name: String,
+        recipient_phone: String,
+        country_code: String,
+        region: Option<String>,
+        city: String,
+        postal_code: Option<String>,
+        address_line_1: String,
+        address_line_2: Option<String>,
+        latitude: Option<f64>,
+        longitude: Option<f64>,
+        now: DateTime<Utc>,
+    ) -> Result<Self, DeliveryAddressError> {
+        let (
+            label,
+            recipient_name,
+            recipient_phone,
+            country_code,
+            region,
+            city,
+            postal_code,
+            address_line_1,
+            address_line_2,
+            latitude_e7,
+            longitude_e7,
+        ) = Self::normalize(
+            label,
+            recipient_name,
+            recipient_phone,
+            country_code,
+            region,
+            city,
+            postal_code,
+            address_line_1,
+            address_line_2,
+            latitude,
+            longitude,
+        )?;
+
+        Ok(Self {
+            id: self.id,
+            owner_user_id: self.owner_user_id,
+            label,
+            recipient_name,
+            recipient_phone,
+            country_code,
+            region,
+            city,
+            postal_code,
+            address_line_1,
+            address_line_2,
+            latitude_e7,
+            longitude_e7,
+            is_default: self.is_default,
+            created_at: self.created_at,
+            updated_at: std::cmp::max(now, self.updated_at + chrono::Duration::microseconds(1)),
+        })
+    }
+
     pub fn id(&self) -> Uuid {
         self.id
     }
