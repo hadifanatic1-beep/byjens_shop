@@ -8,8 +8,12 @@ use tokio::net::TcpListener;
 use tracing_subscriber::{EnvFilter, fmt};
 
 use crate::{
-    app::{AppState, AppStateOptions, config::Config, router::app_router},
+    app::{AppState, AppStateOptions, config::Config, router::app_router, sellable_item_lifecycle_relay::run_sellable_item_lifecycle_relay},
     features::{
+        inventory::{
+            application::ports::InventoryRepository,
+            infrastructure::PostgresInventoryRepository,
+        },
         attribute::{
             application::AttributeValueValidator,
             application::ports::{AttributeReadRepository, AttributeRepository},
@@ -49,6 +53,7 @@ use crate::{
         product_attribute::AttributeCatalogAdapter,
         product_product_type::ProductTypeCatalogAdapter,
         product_type_attribute::ProductTypeAttributeCatalogAdapter,
+        sellable_item::{InventorySellableItemAdapter, SellableItemRegistry},
     },
     shared::database::{DbPool, DbPoolSettings, create_pool_with_settings},
 };
@@ -182,7 +187,18 @@ fn build_app(pool: DbPool, config: &Config) -> Router {
         Arc::new(PostgresProductVariantRepository::new(pool.clone()));
 
     let product_repository: Arc<dyn ProductRepository> =
-        Arc::new(PostgresProductRepository::new(pool));
+        Arc::new(PostgresProductRepository::new(pool.clone()));
+
+    // Product owns the outbox; Inventory owns the consumer transaction
+    // and inbox. The relay is wired only at the application boundary.
+    let inventory_repository: Arc<dyn InventoryRepository> =
+        Arc::new(PostgresInventoryRepository::new(pool.clone()));
+    let lifecycle_dispatcher: Arc<dyn SellableItemRegistry> =
+        Arc::new(InventorySellableItemAdapter::new(inventory_repository));
+    tokio::spawn(run_sellable_item_lifecycle_relay(
+        pool.clone(),
+        lifecycle_dispatcher,
+    ));
 
     let category_product_type_catalog: Arc<dyn CategoryProductTypeCatalog> = Arc::new(
         CategoryProductTypeCatalogAdapter::new(Arc::clone(&product_type_read_repository)),
