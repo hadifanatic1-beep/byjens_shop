@@ -179,11 +179,33 @@ diesel::table! {
 }
 
 diesel::table! {
+    inventory_stock_movements (id) {
+        id -> Uuid,
+        inventory_item_id -> Uuid,
+        warehouse_id -> Uuid,
+        sequence -> Int8,
+        #[max_length = 24]
+        movement_type -> Varchar,
+        quantity_delta -> Int8,
+        quantity_before -> Int8,
+        quantity_after -> Int8,
+        #[max_length = 32]
+        reason_code -> Nullable<Varchar>,
+        idempotency_key -> Uuid,
+        #[max_length = 48]
+        source_type -> Nullable<Varchar>,
+        source_id -> Nullable<Uuid>,
+        recorded_at -> Timestamptz,
+    }
+}
+
+diesel::table! {
     inventory_stock_levels (inventory_item_id, warehouse_id) {
         inventory_item_id -> Uuid,
         warehouse_id -> Uuid,
         on_hand_quantity -> Int8,
         reserved_quantity -> Int8,
+        last_movement_sequence -> Int8,
         updated_at -> Timestamptz,
     }
 }
@@ -287,6 +309,7 @@ diesel::allow_tables_to_appear_in_same_query!(
     product_type_attributes,
     inventory_items,
     inventory_stock_levels,
+    inventory_stock_movements,
     inventory_lifecycle_inbox,
     product_sellable_item_outbox,
     warehouses,

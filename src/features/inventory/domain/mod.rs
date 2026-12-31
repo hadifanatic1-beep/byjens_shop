@@ -1,15 +1,18 @@
 pub mod error;
 pub mod inventory_item;
 pub mod stock_level;
+pub mod stock_movement;
 pub mod value_objects;
 pub mod warehouse;
 
 pub use error::InventoryDomainError;
 pub use inventory_item::{InventoryItem, InventoryItemStatus};
 pub use stock_level::StockLevel;
+pub use stock_movement::{MovementSource, StockMovement, StockMovementType};
 pub use value_objects::{
-    InventoryItemId, WarehouseCode, WarehouseCodeError, WarehouseId, WarehouseName,
-    WarehouseNameError, WarehouseStatus,
+    InventoryItemId, MovementReasonCode, MovementReasonCodeError, MovementSourceType,
+    MovementSourceTypeError, StockMovementId, WarehouseCode, WarehouseCodeError, WarehouseId,
+    WarehouseName, WarehouseNameError, WarehouseStatus,
 };
 pub use warehouse::Warehouse;
 

@@ -59,6 +59,7 @@ pub(in crate::features::inventory::infrastructure::persistence) fn map_stock_lev
         WarehouseId::from_uuid(row.warehouse_id),
         row.on_hand_quantity,
         row.reserved_quantity,
+        row.last_movement_sequence,
         row.updated_at,
     )
     .map_err(|error| InventoryRepositoryError::InvalidStoredData(error.to_string()))
