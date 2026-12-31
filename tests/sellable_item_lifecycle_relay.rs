@@ -1,0 +1,170 @@
+use std::sync::Arc;
+
+use chrono::Utc;
+use diesel::{
+    prelude::*,
+    sql_query,
+    sql_types::{BigInt, Jsonb, SmallInt, Text, Timestamptz, Uuid as SqlUuid},
+};
+use diesel_async::RunQueryDsl;
+use uuid::Uuid;
+
+use byjens_shop::{
+    app::sellable_item_lifecycle_relay::dispatch_sellable_item_lifecycle_batch,
+    features::inventory::{
+        application::ports::InventoryRepository,
+        infrastructure::PostgresInventoryRepository,
+    },
+    integrations::sellable_item::{
+        InventorySellableItemAdapter, SellableItemLifecycleEvent, SellableItemReference,
+        SellableItemTransition,
+    },
+};
+
+#[derive(QueryableByName)]
+struct CountRow {
+    #[diesel(sql_type = BigInt)]
+    count: i64,
+}
+
+async fn count(pool: &common::database::DbPool, query: &str, id: Uuid) -> i64 {
+    let mut conn = pool.get().await.expect("test database connection");
+    sql_query(query)
+        .bind::<SqlUuid, _>(id)
+        .get_result::<CountRow>(&mut conn)
+        .await
+        .expect("count query")
+        .count
+}
+
+#[tokio::test]
+async fn relay_redelivery_after_inventory_commit_is_idempotent() {
+    let pool = common::database::setup()
+        .await
+        .expect("connect to guarded test database");
+    let reference = SellableItemReference::from_uuid(Uuid::new_v4());
+    let event = SellableItemLifecycleEvent {
+        event_id: Uuid::new_v4(),
+        reference,
+        revision: 1,
+        transition: SellableItemTransition::Registered,
+        schema_version: 1,
+        occurred_at: Utc::now(),
+    };
+    let payload = serde_json::to_value(&event).expect("serialize lifecycle event");
+
+    {
+        let mut conn = pool.get().await.expect("test database connection");
+        sql_query(
+            r#"
+            INSERT INTO product_sellable_item_outbox
+                (id, subject_id, subject_revision, event_type, schema_version,
+                 payload, occurred_at, available_at, attempts)
+            VALUES ($1, $2, 1, 'sellable_item.registered', 1, $3, $4,
+                    NOW() - INTERVAL '100 years', 0)
+            "#,
+        )
+        .bind::<SqlUuid, _>(event.event_id)
+        .bind::<SqlUuid, _>(reference.value())
+        .bind::<Jsonb, _>(payload)
+        .bind::<Timestamptz, _>(event.occurred_at)
+        .execute(&mut conn)
+        .await
+        .expect("insert outbox event");
+    }
+
+    let inventory_repository: Arc<dyn InventoryRepository> =
+        Arc::new(PostgresInventoryRepository::new(pool.clone()));
+    let dispatcher = InventorySellableItemAdapter::new(inventory_repository);
+
+    dispatch_sellable_item_lifecycle_batch(&pool, &dispatcher)
+        .await
+        .expect("first relay delivery");
+
+    assert_eq!(
+        count(
+            &pool,
+            "SELECT COUNT(*)::BIGINT AS count FROM inventory_items WHERE sellable_item_id = $1",
+            reference.value(),
+        )
+        .await,
+        1
+    );
+    assert_eq!(
+        count(
+            &pool,
+            "SELECT COUNT(*)::BIGINT AS count FROM inventory_lifecycle_inbox WHERE event_id = $1",
+            event.event_id,
+        )
+        .await,
+        1
+    );
+
+    // Simulate a worker crash after Inventory committed but before Product
+    // could durably retain the acknowledgement.
+    {
+        let mut conn = pool.get().await.expect("test database connection");
+        sql_query(
+            "UPDATE product_sellable_item_outbox
+             SET delivered_at = NULL, available_at = NOW() - INTERVAL '100 years',
+                 attempts = 0, claimed_until = NULL, claim_token = NULL
+             WHERE id = $1",
+        )
+        .bind::<SqlUuid, _>(event.event_id)
+        .execute(&mut conn)
+        .await
+        .expect("make event available for redelivery");
+    }
+
+    dispatch_sellable_item_lifecycle_batch(&pool, &dispatcher)
+        .await
+        .expect("redelivery");
+
+    assert_eq!(
+        count(
+            &pool,
+            "SELECT COUNT(*)::BIGINT AS count FROM inventory_items WHERE sellable_item_id = $1",
+            reference.value(),
+        )
+        .await,
+        1,
+        "redelivery must not create a second InventoryItem"
+    );
+    assert_eq!(
+        count(
+            &pool,
+            "SELECT COUNT(*)::BIGINT AS count FROM inventory_lifecycle_inbox WHERE event_id = $1",
+            event.event_id,
+        )
+        .await,
+        1,
+        "the inbox deduplicates the original event ID"
+    );
+    assert_eq!(
+        count(
+            &pool,
+            "SELECT COUNT(*)::BIGINT AS count FROM product_sellable_item_outbox WHERE id = $1 AND delivered_at IS NOT NULL",
+            event.event_id,
+        )
+        .await,
+        1,
+        "the second delivery acknowledges the outbox row"
+    );
+
+    let mut conn = pool.get().await.expect("test database connection");
+    sql_query("DELETE FROM inventory_items WHERE sellable_item_id = $1")
+        .bind::<SqlUuid, _>(reference.value())
+        .execute(&mut conn)
+        .await
+        .expect("cleanup inventory item");
+    sql_query("DELETE FROM inventory_lifecycle_inbox WHERE event_id = $1")
+        .bind::<SqlUuid, _>(event.event_id)
+        .execute(&mut conn)
+        .await
+        .expect("cleanup inbox row");
+    sql_query("DELETE FROM product_sellable_item_outbox WHERE id = $1")
+        .bind::<SqlUuid, _>(event.event_id)
+        .execute(&mut conn)
+        .await
+        .expect("cleanup outbox row");
+}
