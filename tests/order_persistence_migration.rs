@@ -477,7 +477,6 @@ async fn reservation_repository_rejects_reinitialization_with_a_different_wareho
     ));
 }
 
-
 #[tokio::test]
 async fn expired_worker_cannot_release_its_own_stale_claim() {
     let db = ScratchDatabase::create();
@@ -520,10 +519,7 @@ async fn expired_worker_cannot_release_its_own_stale_claim() {
         .await
         .expect_err("an expired lease cannot be mutated by its former owner");
 
-    assert!(matches!(
-        error,
-        OrderReservationRepositoryError::LeaseLost
-    ));
+    assert!(matches!(error, OrderReservationRepositoryError::LeaseLost));
 
     let recovered = repository
         .claim_next(Duration::from_secs(30))

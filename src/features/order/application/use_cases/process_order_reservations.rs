@@ -492,15 +492,12 @@ mod tests {
             });
 
         let mut first_inventory = MockOrderInventoryGateway::new();
-        first_inventory
-            .expect_reserve()
-            .once()
-            .returning(move |_| {
-                Ok(ReservedOrderLine {
-                    inventory_item_id,
-                    reservation_id,
-                })
-            });
+        first_inventory.expect_reserve().once().returning(move |_| {
+            Ok(ReservedOrderLine {
+                inventory_item_id,
+                reservation_id,
+            })
+        });
 
         let first_workflow = ProcessOrderReservations::new(
             Arc::new(first_repository),
