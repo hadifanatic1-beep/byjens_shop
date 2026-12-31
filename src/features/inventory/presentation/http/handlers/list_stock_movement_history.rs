@@ -51,11 +51,10 @@ pub async fn list_stock_movement_history(
     if let (Some(from), Some(to)) = (query.recorded_from, query.recorded_to)
         && from > to
     {
-            return Err(ApiError::unprocessable_entity(
-                "INVALID_MOVEMENT_DATE_RANGE",
-                "recorded_from must be earlier than or equal to recorded_to",
-            ));
-        }
+        return Err(ApiError::unprocessable_entity(
+            "INVALID_MOVEMENT_DATE_RANGE",
+            "recorded_from must be earlier than or equal to recorded_to",
+        ));
     }
 
     let source_type = query
