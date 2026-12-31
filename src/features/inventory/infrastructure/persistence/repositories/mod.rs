@@ -1,3 +1,4 @@
 mod postgres_inventory_repository;
-
+mod postgres_stock_movement_repository;
 pub use postgres_inventory_repository::PostgresInventoryRepository;
+pub use postgres_stock_movement_repository::PostgresStockMovementRepository;
