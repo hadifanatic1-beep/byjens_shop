@@ -4,8 +4,7 @@ use chrono::Utc;
 use uuid::Uuid;
 
 use byjens_shop::features::delivery::{
-    application::DeliveryAddressRepository,
-    domain::DeliveryAddress,
+    application::DeliveryAddressRepository, domain::DeliveryAddress,
     infrastructure::PostgresDeliveryAddressRepository,
 };
 
@@ -118,10 +117,7 @@ async fn concurrent_default_address_inserts_leave_exactly_one_default() {
         .await
         .expect("Failed to list addresses");
     assert_eq!(addresses.len(), 2);
-    assert_eq!(
-        addresses.iter().filter(|item| item.is_default()).count(),
-        1
-    );
+    assert_eq!(addresses.iter().filter(|item| item.is_default()).count(), 1);
 
     repository
         .delete(owner, first.id())
