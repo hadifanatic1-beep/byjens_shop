@@ -67,9 +67,8 @@ fn map_audience(value: String) -> Result<SessionAudience, SessionRepositoryError
 impl SessionRepository for PostgresSessionRepository {
     async fn create(&self, session: NewSession) -> Result<(), SessionRepositoryError> {
         if session.created_at > session.last_seen_at
-            || session.last_seen_at > session.absolute_expires_at
+            || session.last_seen_at >= session.idle_expires_at
             || session.idle_expires_at > session.absolute_expires_at
-            || session.idle_expires_at <= session.created_at
         {
             return Err(SessionRepositoryError::InvalidStoredData(
                 "Session timestamps do not satisfy the expiry invariants".to_owned(),
@@ -125,8 +124,11 @@ impl SessionRepository for PostgresSessionRepository {
         let row = sql_query(
             "WITH updated AS (
                 UPDATE auth_sessions AS s
-                SET last_seen_at = $3,
-                    idle_expires_at = LEAST($4, s.absolute_expires_at)
+                SET last_seen_at = GREATEST(s.last_seen_at, $3),
+                    idle_expires_at = LEAST(
+                        GREATEST(s.idle_expires_at, $4),
+                        s.absolute_expires_at
+                    )
                 FROM auth_users AS u
                 WHERE s.user_id = u.id
                   AND s.token_hash = $1

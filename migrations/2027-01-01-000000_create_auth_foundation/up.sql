@@ -9,7 +9,7 @@ CREATE TABLE auth_users (
     created_at TIMESTAMPTZ NOT NULL,
     updated_at TIMESTAMPTZ NOT NULL,
     CONSTRAINT uq_auth_users_phone UNIQUE (phone_number),
-    CONSTRAINT ck_auth_users_phone_e164 CHECK (phone_number ~ '^\\+[1-9][0-9]{7,14}$'),
+    CONSTRAINT ck_auth_users_phone_e164 CHECK (phone_number ~ '^\+[1-9][0-9]{7,14}$'),
     CONSTRAINT ck_auth_users_first_name CHECK (first_name IS NULL OR (first_name = btrim(first_name) AND char_length(first_name) BETWEEN 1 AND 80)),
     CONSTRAINT ck_auth_users_last_name CHECK (last_name IS NULL OR (last_name = btrim(last_name) AND char_length(last_name) BETWEEN 1 AND 80)),
     CONSTRAINT ck_auth_users_email CHECK (email IS NULL OR (email = btrim(email) AND char_length(email) BETWEEN 3 AND 254)),
@@ -81,7 +81,7 @@ CREATE TABLE auth_otp_challenges (
     resend_after TIMESTAMPTZ NOT NULL,
     attempt_count SMALLINT NOT NULL DEFAULT 0,
     consumed_at TIMESTAMPTZ,
-    CONSTRAINT ck_auth_otp_phone CHECK (phone_number ~ '^\\+[1-9][0-9]{7,14}$'),
+    CONSTRAINT ck_auth_otp_phone CHECK (phone_number ~ '^\+[1-9][0-9]{7,14}$'),
     CONSTRAINT ck_auth_otp_purpose CHECK (purpose IN ('customer_login', 'admin_login')),
     CONSTRAINT ck_auth_otp_attempts CHECK (attempt_count BETWEEN 0 AND 10),
     CONSTRAINT ck_auth_otp_times CHECK (created_at < expires_at AND created_at <= resend_after)
