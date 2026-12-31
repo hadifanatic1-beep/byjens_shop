@@ -414,15 +414,12 @@ mod tests {
 
         let mut repository = MockOrderReservationRepository::new();
         repository.expect_claim_next().once().returning(move |_| {
-            let claimed = claimed.clone();
-            Box::pin(async move { Ok(Some(claimed)) })
+            Ok(Some(claimed.clone()))
         });
         repository
             .expect_renew_claim()
             .once()
-            .returning(move |_, _, _| {
-                Box::pin(async move { Ok(Utc::now() + ChronoDuration::seconds(45)) })
-            });
+            .returning(|_, _, _| Ok(Utc::now() + ChronoDuration::seconds(45)));
         repository
             .expect_record_line_failed()
             .times(2)
@@ -434,7 +431,7 @@ mod tests {
         repository
             .expect_complete()
             .once()
-            .returning(|_, _, _| Box::pin(async { Ok(()) }));
+            .returning(|_, _, _| Ok(()));
 
         let mut inventory = MockOrderInventoryGateway::new();
         inventory.expect_reserve().once().returning(|_| {
