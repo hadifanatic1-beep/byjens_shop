@@ -23,7 +23,7 @@ use uuid::Uuid;
 
 use byjens_shop::features::product::state::ProductState;
 use byjens_shop::{
-    app::{AppState, AppStateOptions, router::app_router},
+    app::{AppFeatureStates, AppState, AppStateOptions, router::app_router},
     features::{
         attribute::{
             application::{AttributeValueValidator, ports::AttributeRepository},
@@ -154,13 +154,15 @@ fn build_app(pool: DbPool) -> Router {
     ));
 
     let state = AppState::new(
-        category_state,
-        attribute_state,
-        attribute_reader_state,
-        product_state,
-        product_type_state,
-        product_type_reader_state,
-        inventory_reader_state,
+        AppFeatureStates {
+            category: category_state,
+            attribute: attribute_state,
+            attribute_reader: attribute_reader_state,
+            product: product_state,
+            product_type: product_type_state,
+            product_type_reader: product_type_reader_state,
+            inventory_reader: inventory_reader_state,
+        },
         AppStateOptions {
             admin_api_key: Some(ADMIN_KEY.to_owned()),
             db_pool: Some(pool),

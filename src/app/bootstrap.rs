@@ -9,7 +9,7 @@ use tracing_subscriber::{EnvFilter, fmt};
 
 use crate::{
     app::{
-        AppState, AppStateOptions, config::Config, router::app_router,
+        AppFeatureStates, AppState, AppStateOptions, config::Config, router::app_router,
         sellable_item_lifecycle_relay::run_sellable_item_lifecycle_relay,
     },
     features::{
@@ -258,13 +258,15 @@ fn build_app(pool: DbPool, config: &Config) -> Router {
     let product_type_reader_state = ProductTypeReaderState::new(product_type_read_repository);
 
     let state = AppState::new(
-        category_state,
-        attribute_state,
-        attribute_reader_state,
-        product_state,
-        product_type_state,
-        product_type_reader_state,
-        inventory_reader_state,
+        AppFeatureStates {
+            category: category_state,
+            attribute: attribute_state,
+            attribute_reader: attribute_reader_state,
+            product: product_state,
+            product_type: product_type_state,
+            product_type_reader: product_type_reader_state,
+            inventory_reader: inventory_reader_state,
+        },
         AppStateOptions {
             admin_api_key: config.admin_api_key.clone(),
             db_pool: Some(readiness_pool),

@@ -4,4 +4,4 @@ pub mod router;
 pub mod sellable_item_lifecycle_relay;
 pub mod state;
 
-pub use state::{AppState, AppStateOptions};
+pub use state::{AppFeatureStates, AppState, AppStateOptions};

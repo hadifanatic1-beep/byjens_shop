@@ -245,27 +245,35 @@ mod tests {
                 .expect("pool builds without connecting");
 
         AppState::new(
-            CategoryState::new(
-                Arc::new(MockCategoryRepository::new()),
-                Arc::new(MockCategoryFilterRepository::new()),
-                Arc::new(MockCategoryProductTypeCatalog::new()),
-                Arc::new(MockCategoryAttributeCatalog::new()),
-            ),
-            AttributeState::new(Arc::new(MockAttributeRepository::new())),
-            AttributeReaderState::new(Arc::new(PostgresAttributeReadRepository::new(pool))),
-            ProductState::new(
-                Arc::new(MockProductRepository::new()),
-                Arc::new(MockProductVariantRepository::new()),
-                Arc::new(MockAttributeCatalog::new()),
-                Arc::new(MockProductTypeCatalog::new()),
-            ),
-            ProductTypeState::new(
-                Arc::new(MockProductTypeRepository::new()),
-                Arc::new(MockProductTypeAttributeCatalog::new()),
-                Arc::new(MockAxisConfigRepository::new()),
-            ),
-            ProductTypeReaderState::new(Arc::new(MockProductTypeReadRepository::new())),
-            InventoryReaderState::new(Arc::new(MockStockMovementReadRepository::new())),
+            crate::app::AppFeatureStates {
+                category: CategoryState::new(
+                    Arc::new(MockCategoryRepository::new()),
+                    Arc::new(MockCategoryFilterRepository::new()),
+                    Arc::new(MockCategoryProductTypeCatalog::new()),
+                    Arc::new(MockCategoryAttributeCatalog::new()),
+                ),
+                attribute: AttributeState::new(Arc::new(MockAttributeRepository::new())),
+                attribute_reader: AttributeReaderState::new(Arc::new(
+                    PostgresAttributeReadRepository::new(pool),
+                )),
+                product: ProductState::new(
+                    Arc::new(MockProductRepository::new()),
+                    Arc::new(MockProductVariantRepository::new()),
+                    Arc::new(MockAttributeCatalog::new()),
+                    Arc::new(MockProductTypeCatalog::new()),
+                ),
+                product_type: ProductTypeState::new(
+                    Arc::new(MockProductTypeRepository::new()),
+                    Arc::new(MockProductTypeAttributeCatalog::new()),
+                    Arc::new(MockAxisConfigRepository::new()),
+                ),
+                product_type_reader: ProductTypeReaderState::new(Arc::new(
+                    MockProductTypeReadRepository::new(),
+                )),
+                inventory_reader: InventoryReaderState::new(Arc::new(
+                    MockStockMovementReadRepository::new(),
+                )),
+            },
             crate::app::AppStateOptions {
                 admin_api_key,
                 db_pool: None,
