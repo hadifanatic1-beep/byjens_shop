@@ -5,7 +5,7 @@ pub mod value_objects;
 pub mod warehouse;
 
 pub use error::InventoryDomainError;
-pub use inventory_item::InventoryItem;
+pub use inventory_item::{InventoryItem, InventoryItemStatus};
 pub use stock_level::StockLevel;
 pub use value_objects::{
     InventoryItemId, WarehouseCode, WarehouseCodeError, WarehouseId, WarehouseName,
