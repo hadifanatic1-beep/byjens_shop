@@ -23,7 +23,7 @@ use byjens_shop::{
 };
 use chrono::Utc;
 use diesel::{prelude::*, sql_query, sql_types};
-use diesel_async::RunQueryDsl;
+use diesel_async::{AsyncConnection, RunQueryDsl};
 use uuid::Uuid;
 
 #[derive(QueryableByName)]
@@ -220,14 +220,47 @@ async fn retirement_preserves_existing_stock_and_stale_registration_cannot_react
     .await
     .expect("warehouse insert");
 
-    sql_query(
-        "INSERT INTO inventory_stock_levels          (inventory_item_id, warehouse_id, on_hand_quantity, reserved_quantity, updated_at)          VALUES ($1, $2, 8, 2, now())",
-    )
-    .bind::<sql_types::Uuid, _>(inventory_item.id().value())
-    .bind::<sql_types::Uuid, _>(warehouse_id)
-    .execute(&mut connection)
-    .await
-    .expect("stock level insert");
+    connection
+        .transaction::<(), diesel::result::Error, _>(async |connection| {
+            sql_query(
+                "INSERT INTO inventory_stock_levels
+                 (inventory_item_id, warehouse_id, on_hand_quantity, reserved_quantity, updated_at)
+                 VALUES ($1, $2, 0, 0, now())",
+            )
+            .bind::<sql_types::Uuid, _>(inventory_item.id().value())
+            .bind::<sql_types::Uuid, _>(warehouse_id)
+            .execute(connection)
+            .await?;
+
+            sql_query(
+                "INSERT INTO inventory_stock_movements
+                 (id, inventory_item_id, warehouse_id, sequence, movement_type, quantity_delta,
+                  quantity_before, quantity_after, reason_code, idempotency_key, recorded_at)
+                 VALUES ($1, $2, $3, 1, 'opening_balance', 8, 0, 8,
+                         'opening_balance', $4, now())",
+            )
+            .bind::<sql_types::Uuid, _>(Uuid::new_v4())
+            .bind::<sql_types::Uuid, _>(inventory_item.id().value())
+            .bind::<sql_types::Uuid, _>(warehouse_id)
+            .bind::<sql_types::Uuid, _>(Uuid::new_v4())
+            .execute(connection)
+            .await?;
+
+            sql_query(
+                "UPDATE inventory_stock_levels
+                 SET on_hand_quantity = 8, reserved_quantity = 2,
+                     last_movement_sequence = 1, updated_at = now()
+                 WHERE inventory_item_id = $1 AND warehouse_id = $2",
+            )
+            .bind::<sql_types::Uuid, _>(inventory_item.id().value())
+            .bind::<sql_types::Uuid, _>(warehouse_id)
+            .execute(connection)
+            .await?;
+
+            Ok(())
+        })
+        .await
+        .expect("stock level and opening movement commit together");
     drop(connection);
 
     adapter.unregister(reference).await.expect("retirement");
