@@ -43,10 +43,6 @@ use byjens_shop::{
             infrastructure::{PostgresCategoryFilterRepository, PostgresCategoryRepository},
             state::CategoryState,
         },
-        inventory::{
-            infrastructure::PostgresStockMovementReadRepository,
-            state::InventoryReaderState,
-        },
         product::{
             application::ports::{
                 AttributeCatalog, ProductRepository, ProductTypeCatalog, ProductVariantRepository,
@@ -150,6 +146,9 @@ fn build_app(pool: DbPool) -> Router {
         axis_config_repository,
     );
     let product_type_reader_state = ProductTypeReaderState::new(product_type_read_repository);
+    let inventory_reader_state = InventoryReaderState::new(Arc::new(
+        PostgresStockMovementReadRepository::new(pool.clone()),
+    ));
 
     let state = AppState::new(
         category_state,
@@ -158,6 +157,7 @@ fn build_app(pool: DbPool) -> Router {
         product_state,
         product_type_state,
         product_type_reader_state,
+        inventory_reader_state,
         AppStateOptions {
             admin_api_key: Some(ADMIN_KEY.to_owned()),
             db_pool: Some(pool),

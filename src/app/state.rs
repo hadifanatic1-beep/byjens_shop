@@ -2,7 +2,6 @@ use crate::{
     features::{
         attribute::state::{AttributeReaderState, AttributeState},
         category::state::CategoryState,
-        inventory::state::InventoryReaderState,
         product::state::ProductState,
         product_type::state::{ProductTypeReaderState, ProductTypeState},
     },
@@ -29,6 +28,7 @@ pub struct AppState {
     pub product: ProductState,
     pub product_type: ProductTypeState,
     pub product_type_reader: ProductTypeReaderState,
+    pub inventory_reader: InventoryReaderState,
     /// When set, mutating requests must present this as
     /// `Authorization: Bearer <key>` (or `x-api-key: <key>`).
     pub admin_api_key: Option<String>,
@@ -59,6 +59,7 @@ impl AppState {
         product: ProductState,
         product_type: ProductTypeState,
         product_type_reader: ProductTypeReaderState,
+        inventory_reader: InventoryReaderState,
         options: AppStateOptions,
     ) -> Self {
         Self {
@@ -68,6 +69,7 @@ impl AppState {
             product,
             product_type,
             product_type_reader,
+            inventory_reader,
             admin_api_key: options.admin_api_key,
             db_pool: options.db_pool,
             request_timeout_secs: options.request_timeout_secs,
@@ -82,3 +84,4 @@ impl_app_state_extractor!(AppState => AttributeReaderState, attribute_reader);
 impl_app_state_extractor!(AppState => ProductState, product);
 impl_app_state_extractor!(AppState => ProductTypeState, product_type);
 impl_app_state_extractor!(AppState => ProductTypeReaderState, product_type_reader);
+impl_app_state_extractor!(AppState => InventoryReaderState, inventory_reader);
