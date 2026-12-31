@@ -362,4 +362,3 @@ async fn reconciliation_repairs_missing_or_behind_inventory_lifecycle_state() {
     assert_eq!(inventory_item_status(&pool, reference).await, "retired");
     cleanup(&pool, reference, None).await;
 }
-
