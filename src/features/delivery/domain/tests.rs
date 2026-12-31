@@ -167,3 +167,7 @@ fn reconstitution_rejects_inconsistent_timestamps() {
 
     assert_eq!(result.unwrap_err(), DeliveryAddressError::InvalidTimestamps);
 }
+
+
+#[cfg(test)]
+mod delivery_quotes;

@@ -1,0 +1,3 @@
+mod delivery_method_with_coverage;
+
+pub use delivery_method_with_coverage::DeliveryMethodWithCoverage;

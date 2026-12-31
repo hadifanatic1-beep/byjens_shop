@@ -1,3 +1,5 @@
 mod postgres_delivery_address_repository;
+mod postgres_delivery_catalog_repository;
 
 pub use postgres_delivery_address_repository::PostgresDeliveryAddressRepository;
+pub use postgres_delivery_catalog_repository::PostgresDeliveryCatalogRepository;

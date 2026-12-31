@@ -1,3 +1,3 @@
 pub mod persistence;
 
-pub use persistence::PostgresDeliveryAddressRepository;
+pub use persistence::{PostgresDeliveryAddressRepository, PostgresDeliveryCatalogRepository};

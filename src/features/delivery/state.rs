@@ -1,7 +1,8 @@
 use std::sync::Arc;
 
 use crate::features::delivery::application::{
-    CreateDeliveryAddress, DeleteDeliveryAddress, DeliveryAddressRepository, GetDeliveryAddress,
+    CreateDeliveryAddress, CreateDeliveryCoverageRule, CreateDeliveryMethod, DeleteDeliveryAddress,
+    DeliveryAddressRepository, DeliveryCatalogRepository, GetDeliveryAddress, GetDeliveryQuotes,
     ListDeliveryAddresses, SetDefaultDeliveryAddress, UpdateDeliveryAddress,
 };
 
@@ -13,17 +14,26 @@ pub struct DeliveryState {
     pub list_addresses: Arc<ListDeliveryAddresses>,
     pub set_default_address: Arc<SetDefaultDeliveryAddress>,
     pub update_address: Arc<UpdateDeliveryAddress>,
+    pub create_method: Arc<CreateDeliveryMethod>,
+    pub create_coverage_rule: Arc<CreateDeliveryCoverageRule>,
+    pub get_quotes: Arc<GetDeliveryQuotes>,
 }
 
 impl DeliveryState {
-    pub fn new(repository: Arc<dyn DeliveryAddressRepository>) -> Self {
+    pub fn new(
+        address_repository: Arc<dyn DeliveryAddressRepository>,
+        catalog_repository: Arc<dyn DeliveryCatalogRepository>,
+    ) -> Self {
         Self {
-            create_address: Arc::new(CreateDeliveryAddress::new(Arc::clone(&repository))),
-            delete_address: Arc::new(DeleteDeliveryAddress::new(Arc::clone(&repository))),
-            get_address: Arc::new(GetDeliveryAddress::new(Arc::clone(&repository))),
-            list_addresses: Arc::new(ListDeliveryAddresses::new(Arc::clone(&repository))),
-            set_default_address: Arc::new(SetDefaultDeliveryAddress::new(Arc::clone(&repository))),
-            update_address: Arc::new(UpdateDeliveryAddress::new(repository)),
+            create_address: Arc::new(CreateDeliveryAddress::new(Arc::clone(&address_repository))),
+            delete_address: Arc::new(DeleteDeliveryAddress::new(Arc::clone(&address_repository))),
+            get_address: Arc::new(GetDeliveryAddress::new(Arc::clone(&address_repository))),
+            list_addresses: Arc::new(ListDeliveryAddresses::new(Arc::clone(&address_repository))),
+            set_default_address: Arc::new(SetDefaultDeliveryAddress::new(Arc::clone(&address_repository))),
+            update_address: Arc::new(UpdateDeliveryAddress::new(address_repository)),
+            create_method: Arc::new(CreateDeliveryMethod::new(Arc::clone(&catalog_repository))),
+            create_coverage_rule: Arc::new(CreateDeliveryCoverageRule::new(Arc::clone(&catalog_repository))),
+            get_quotes: Arc::new(GetDeliveryQuotes::new(catalog_repository)),
         }
     }
 }

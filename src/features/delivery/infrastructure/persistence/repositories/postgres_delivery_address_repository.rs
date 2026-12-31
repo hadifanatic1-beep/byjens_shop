@@ -9,7 +9,7 @@ use crate::{
         application::ports::{DeliveryAddressRepository, DeliveryAddressRepositoryError},
         domain::DeliveryAddress,
         infrastructure::persistence::{
-            mapping::{map_address_row, map_diesel_error, map_pool_error},
+            mapping::{map_address_row, map_address_diesel_error, map_address_pool_error},
             models::{DeliveryAddressRow, NewDeliveryAddressRow},
         },
     },
@@ -30,7 +30,7 @@ impl PostgresDeliveryAddressRepository {
 #[async_trait]
 impl DeliveryAddressRepository for PostgresDeliveryAddressRepository {
     async fn insert(&self, address: DeliveryAddress) -> Result<(), DeliveryAddressRepositoryError> {
-        let mut conn = self.pool.get().await.map_err(map_pool_error)?;
+        let mut conn = self.pool.get().await.map_err(map_address_pool_error)?;
         conn.transaction::<(), TransactionError, _>(async |conn| {
             if address.is_default() {
                 lock_owner(conn, address.owner_user_id()).await?;
@@ -52,7 +52,7 @@ impl DeliveryAddressRepository for PostgresDeliveryAddressRepository {
         &self,
         owner_user_id: Uuid,
     ) -> Result<Vec<DeliveryAddress>, DeliveryAddressRepositoryError> {
-        let mut conn = self.pool.get().await.map_err(map_pool_error)?;
+        let mut conn = self.pool.get().await.map_err(map_address_pool_error)?;
         let rows = delivery_addresses::table
             .filter(delivery_addresses::owner_user_id.eq(owner_user_id))
             .order((
@@ -63,7 +63,7 @@ impl DeliveryAddressRepository for PostgresDeliveryAddressRepository {
             .select(DeliveryAddressRow::as_select())
             .load::<DeliveryAddressRow>(&mut conn)
             .await
-            .map_err(map_diesel_error)?;
+            .map_err(map_address_diesel_error)?;
         rows.into_iter().map(map_address_row).collect()
     }
 
@@ -72,7 +72,7 @@ impl DeliveryAddressRepository for PostgresDeliveryAddressRepository {
         owner_user_id: Uuid,
         address_id: Uuid,
     ) -> Result<Option<DeliveryAddress>, DeliveryAddressRepositoryError> {
-        let mut conn = self.pool.get().await.map_err(map_pool_error)?;
+        let mut conn = self.pool.get().await.map_err(map_address_pool_error)?;
         let row = delivery_addresses::table
             .filter(delivery_addresses::owner_user_id.eq(owner_user_id))
             .filter(delivery_addresses::id.eq(address_id))
@@ -80,7 +80,7 @@ impl DeliveryAddressRepository for PostgresDeliveryAddressRepository {
             .first::<DeliveryAddressRow>(&mut conn)
             .await
             .optional()
-            .map_err(map_diesel_error)?;
+            .map_err(map_address_diesel_error)?;
         row.map(map_address_row).transpose()
     }
 
@@ -89,7 +89,7 @@ impl DeliveryAddressRepository for PostgresDeliveryAddressRepository {
         address: DeliveryAddress,
         expected_updated_at: DateTime<Utc>,
     ) -> Result<DeliveryAddress, DeliveryAddressRepositoryError> {
-        let mut conn = self.pool.get().await.map_err(map_pool_error)?;
+        let mut conn = self.pool.get().await.map_err(map_address_pool_error)?;
         conn.transaction::<DeliveryAddress, TransactionError, _>(async |conn| {
             lock_owner(conn, address.owner_user_id()).await?;
             let existing = delivery_addresses::table
@@ -155,7 +155,7 @@ impl DeliveryAddressRepository for PostgresDeliveryAddressRepository {
         address_id: Uuid,
         _now: DateTime<Utc>,
     ) -> Result<(), DeliveryAddressRepositoryError> {
-        let mut conn = self.pool.get().await.map_err(map_pool_error)?;
+        let mut conn = self.pool.get().await.map_err(map_address_pool_error)?;
         conn.transaction::<(), TransactionError, _>(async |conn| {
             lock_owner(conn, owner_user_id).await?;
             let exists = delivery_addresses::table
@@ -203,7 +203,7 @@ impl DeliveryAddressRepository for PostgresDeliveryAddressRepository {
         owner_user_id: Uuid,
         address_id: Uuid,
     ) -> Result<(), DeliveryAddressRepositoryError> {
-        let mut conn = self.pool.get().await.map_err(map_pool_error)?;
+        let mut conn = self.pool.get().await.map_err(map_address_pool_error)?;
         conn.transaction::<(), TransactionError, _>(async |conn| {
             lock_owner(conn, owner_user_id).await?;
             let affected = diesel::delete(
@@ -272,6 +272,6 @@ enum TransactionError {
 fn map_transaction_error(error: TransactionError) -> DeliveryAddressRepositoryError {
     match error {
         TransactionError::Repository(error) => error,
-        TransactionError::Database(error) => map_diesel_error(error),
+        TransactionError::Database(error) => map_address_diesel_error(error),
     }
 }
