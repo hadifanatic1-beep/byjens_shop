@@ -42,4 +42,24 @@ pub enum InventoryDomainError {
     NegativeLastMovementSequence,
     #[error("A non-zero stock balance requires a movement history")]
     StockLevelWithoutMovementHistory,
+    #[error("Reservation reference type must be lower snake_case")]
+    InvalidReservationReferenceType,
+    #[error("Reservation quantity must be positive")]
+    InvalidReservationQuantity,
+    #[error("Reservation quantity accounting is inconsistent")]
+    InvalidReservationAccounting,
+    #[error("Reservation timestamps are inconsistent")]
+    InvalidReservationTimestamps,
+    #[error("Reservation status does not match its quantity accounting")]
+    InvalidReservationStatus,
+    #[error("Reservation quantity exceeds the remaining quantity")]
+    ReservationQuantityExceeded,
+    #[error("Reservation is not active")]
+    ReservationNotActive,
+    #[error("Reservation has passed its expiry deadline")]
+    ReservationHasExpired,
+    #[error("Reservation has no expiry deadline")]
+    ReservationHasNoExpiry,
+    #[error("Reservation is not yet expired")]
+    ReservationNotYetExpired,
 }

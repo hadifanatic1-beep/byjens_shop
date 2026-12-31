@@ -200,6 +200,41 @@ diesel::table! {
 }
 
 diesel::table! {
+    inventory_stock_reservations (id) {
+        id -> Uuid,
+        inventory_item_id -> Uuid,
+        warehouse_id -> Uuid,
+        #[max_length = 48]
+        reference_type -> Varchar,
+        reference_id -> Uuid,
+        idempotency_key -> Uuid,
+        quantity -> Int8,
+        fulfilled_quantity -> Int8,
+        released_quantity -> Int8,
+        expired_quantity -> Int8,
+        #[max_length = 16]
+        status -> Varchar,
+        expires_at -> Nullable<Timestamptz>,
+        created_at -> Timestamptz,
+        updated_at -> Timestamptz,
+    }
+}
+
+diesel::table! {
+    inventory_stock_reservation_events (id) {
+        id -> Uuid,
+        reservation_id -> Uuid,
+        sequence -> Int8,
+        #[max_length = 24]
+        event_type -> Varchar,
+        quantity -> Int8,
+        remaining_quantity -> Int8,
+        idempotency_key -> Uuid,
+        occurred_at -> Timestamptz,
+    }
+}
+
+diesel::table! {
     inventory_stock_levels (inventory_item_id, warehouse_id) {
         inventory_item_id -> Uuid,
         warehouse_id -> Uuid,
@@ -290,6 +325,7 @@ diesel::joinable!(product_type_attributes -> product_types (product_type_id));
 diesel::joinable!(product_type_axis_config_version_axes -> attributes (attribute_id));
 diesel::joinable!(product_type_axis_config_version_axes -> product_type_axis_config_versions (axis_config_version_id));
 diesel::joinable!(product_type_axis_config_versions -> product_types (product_type_id));
+diesel::joinable!(inventory_stock_reservation_events -> inventory_stock_reservations (reservation_id));
 diesel::joinable!(inventory_stock_levels -> inventory_items (inventory_item_id));
 diesel::joinable!(inventory_stock_levels -> warehouses (warehouse_id));
 diesel::joinable!(product_variants -> products (product_id));
@@ -310,6 +346,8 @@ diesel::allow_tables_to_appear_in_same_query!(
     inventory_items,
     inventory_stock_levels,
     inventory_stock_movements,
+    inventory_stock_reservations,
+    inventory_stock_reservation_events,
     inventory_lifecycle_inbox,
     product_sellable_item_outbox,
     warehouses,
