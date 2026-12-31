@@ -84,6 +84,7 @@ diesel::table! {
         inventory_item_id -> Nullable<Uuid>,
         reservation_id -> Nullable<Uuid>,
         idempotency_key -> Uuid,
+        release_idempotency_key -> Uuid,
         quantity -> Int8,
         #[max_length = 20]
         status -> Varchar,

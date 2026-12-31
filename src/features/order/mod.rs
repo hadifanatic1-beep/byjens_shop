@@ -4,5 +4,7 @@ pub mod application;
 pub mod domain;
 pub mod infrastructure;
 
-pub use application::{OrderRepository, OrderRepositoryError};
+pub use application::{
+    OrderInventoryGateway, OrderInventoryGatewayError, OrderRepository, OrderRepositoryError,
+};
 pub use infrastructure::PostgresOrderRepository;

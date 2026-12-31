@@ -1,3 +1,6 @@
 pub mod ports;
 
-pub use ports::{OrderRepository, OrderRepositoryError};
+pub use ports::{
+    OrderInventoryGateway, OrderInventoryGatewayError, OrderRepository, OrderRepositoryError,
+    ReleaseOrderLine, ReserveOrderLine,
+};
