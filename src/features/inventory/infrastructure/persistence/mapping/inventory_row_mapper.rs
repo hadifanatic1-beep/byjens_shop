@@ -29,7 +29,7 @@ pub(in crate::features::inventory::infrastructure::persistence) fn map_warehouse
 
 pub(in crate::features::inventory::infrastructure::persistence) fn map_inventory_item_row(
     row: InventoryItemRow,
-) -> InventoryItem {
+) -> Result<InventoryItem, InventoryRepositoryError> {
     InventoryItem::reconstitute_with_lifecycle(
         InventoryItemId::from_uuid(row.id),
         SellableItemReference::from_uuid(row.sellable_item_id),
