@@ -2,7 +2,9 @@
 
 use std::{env, error::Error};
 
-use diesel::{Connection, PgConnection, connection::SimpleConnection, prelude::*, sql_query, sql_types};
+use diesel::{
+    Connection, PgConnection, connection::SimpleConnection, prelude::*, sql_query, sql_types,
+};
 use diesel_migrations::{EmbeddedMigrations, MigrationHarness, embed_migrations};
 use uuid::Uuid;
 
@@ -149,7 +151,6 @@ fn order_snapshots_are_persisted_and_order_items_cascade_with_the_order() {
         "order item rows are owned by and cascade with their order"
     );
 }
-
 
 #[derive(QueryableByName)]
 struct ClaimedAttemptRow {
