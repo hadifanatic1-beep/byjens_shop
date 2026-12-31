@@ -18,6 +18,14 @@ pub enum OrderRepositoryError {
 pub trait OrderRepository: Send + Sync {
     async fn insert(&self, order: Order) -> Result<Order, OrderRepositoryError>;
 
+    /// Atomically persists a checkout order and its durable inventory-reservation intents.
+    /// A worker can only observe the attempt after the order and all of its lines commit.
+    async fn insert_with_reservation(
+        &self,
+        order: Order,
+        warehouse_code: &str,
+    ) -> Result<Order, OrderRepositoryError>;
+
     async fn find_by_id(&self, id: OrderId) -> Result<Option<Order>, OrderRepositoryError>;
 
     async fn find_by_number(
