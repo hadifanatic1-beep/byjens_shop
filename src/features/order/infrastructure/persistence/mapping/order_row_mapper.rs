@@ -7,7 +7,10 @@ use crate::features::order::{
     infrastructure::persistence::models::{OrderItemRow, OrderRow},
 };
 
-pub(in crate::features::order::infrastructure::persistence) fn map_order_rows(row: OrderRow, item_rows: Vec<OrderItemRow>) -> Result<Order, String> {
+pub(in crate::features::order::infrastructure::persistence) fn map_order_rows(
+    row: OrderRow,
+    item_rows: Vec<OrderItemRow>,
+) -> Result<Order, String> {
     let status = OrderStatus::parse(&row.status)
         .ok_or_else(|| format!("unknown order status: {}", row.status))?;
     let currency = CurrencyCode::new(row.currency).map_err(domain_error)?;
