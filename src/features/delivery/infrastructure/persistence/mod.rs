@@ -2,6 +2,4 @@ mod mapping;
 mod models;
 mod repositories;
 
-pub use repositories::{
-    PostgresDeliveryAddressRepository, PostgresDeliveryCatalogRepository,
-};
+pub use repositories::{PostgresDeliveryAddressRepository, PostgresDeliveryCatalogRepository};

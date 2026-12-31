@@ -28,12 +28,28 @@ impl DeliveryQuote {
         }
     }
 
-    pub fn delivery_method_id(&self) -> Uuid { self.delivery_method_id }
-    pub fn delivery_method_code(&self) -> &str { &self.delivery_method_code }
-    pub fn delivery_method_title(&self) -> &str { &self.delivery_method_title }
-    pub fn coverage_rule_id(&self) -> Uuid { self.coverage_rule_id }
-    pub fn fee_minor(&self) -> i64 { self.fee_minor }
-    pub fn currency(&self) -> &str { &self.currency }
-    pub fn min_delivery_days(&self) -> i32 { self.min_delivery_days }
-    pub fn max_delivery_days(&self) -> i32 { self.max_delivery_days }
+    pub fn delivery_method_id(&self) -> Uuid {
+        self.delivery_method_id
+    }
+    pub fn delivery_method_code(&self) -> &str {
+        &self.delivery_method_code
+    }
+    pub fn delivery_method_title(&self) -> &str {
+        &self.delivery_method_title
+    }
+    pub fn coverage_rule_id(&self) -> Uuid {
+        self.coverage_rule_id
+    }
+    pub fn fee_minor(&self) -> i64 {
+        self.fee_minor
+    }
+    pub fn currency(&self) -> &str {
+        &self.currency
+    }
+    pub fn min_delivery_days(&self) -> i32 {
+        self.min_delivery_days
+    }
+    pub fn max_delivery_days(&self) -> i32 {
+        self.max_delivery_days
+    }
 }

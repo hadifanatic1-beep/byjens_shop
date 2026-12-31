@@ -118,14 +118,34 @@ impl DeliveryMethod {
         Ok(method)
     }
 
-    pub fn id(&self) -> Uuid { self.id }
-    pub fn code(&self) -> &str { &self.code }
-    pub fn title(&self) -> &str { &self.title }
-    pub fn fee_minor(&self) -> i64 { self.fee_minor }
-    pub fn currency(&self) -> &str { &self.currency }
-    pub fn min_delivery_days(&self) -> i32 { self.min_delivery_days }
-    pub fn max_delivery_days(&self) -> i32 { self.max_delivery_days }
-    pub fn is_active(&self) -> bool { self.is_active }
-    pub fn created_at(&self) -> DateTime<Utc> { self.created_at }
-    pub fn updated_at(&self) -> DateTime<Utc> { self.updated_at }
+    pub fn id(&self) -> Uuid {
+        self.id
+    }
+    pub fn code(&self) -> &str {
+        &self.code
+    }
+    pub fn title(&self) -> &str {
+        &self.title
+    }
+    pub fn fee_minor(&self) -> i64 {
+        self.fee_minor
+    }
+    pub fn currency(&self) -> &str {
+        &self.currency
+    }
+    pub fn min_delivery_days(&self) -> i32 {
+        self.min_delivery_days
+    }
+    pub fn max_delivery_days(&self) -> i32 {
+        self.max_delivery_days
+    }
+    pub fn is_active(&self) -> bool {
+        self.is_active
+    }
+    pub fn created_at(&self) -> DateTime<Utc> {
+        self.created_at
+    }
+    pub fn updated_at(&self) -> DateTime<Utc> {
+        self.updated_at
+    }
 }

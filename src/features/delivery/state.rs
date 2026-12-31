@@ -29,10 +29,14 @@ impl DeliveryState {
             delete_address: Arc::new(DeleteDeliveryAddress::new(Arc::clone(&address_repository))),
             get_address: Arc::new(GetDeliveryAddress::new(Arc::clone(&address_repository))),
             list_addresses: Arc::new(ListDeliveryAddresses::new(Arc::clone(&address_repository))),
-            set_default_address: Arc::new(SetDefaultDeliveryAddress::new(Arc::clone(&address_repository))),
+            set_default_address: Arc::new(SetDefaultDeliveryAddress::new(Arc::clone(
+                &address_repository,
+            ))),
             update_address: Arc::new(UpdateDeliveryAddress::new(address_repository)),
             create_method: Arc::new(CreateDeliveryMethod::new(Arc::clone(&catalog_repository))),
-            create_coverage_rule: Arc::new(CreateDeliveryCoverageRule::new(Arc::clone(&catalog_repository))),
+            create_coverage_rule: Arc::new(CreateDeliveryCoverageRule::new(Arc::clone(
+                &catalog_repository,
+            ))),
             get_quotes: Arc::new(GetDeliveryQuotes::new(catalog_repository)),
         }
     }

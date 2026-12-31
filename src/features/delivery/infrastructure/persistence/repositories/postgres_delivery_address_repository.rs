@@ -9,7 +9,7 @@ use crate::{
         application::ports::{DeliveryAddressRepository, DeliveryAddressRepositoryError},
         domain::DeliveryAddress,
         infrastructure::persistence::{
-            mapping::{map_address_row, map_address_diesel_error, map_address_pool_error},
+            mapping::{map_address_diesel_error, map_address_pool_error, map_address_row},
             models::{DeliveryAddressRow, NewDeliveryAddressRow},
         },
     },

@@ -1,6 +1,8 @@
 use crate::features::delivery::{
     application::ports::DeliveryCatalogRepositoryError,
-    domain::{DeliveryCoverageRule, DeliveryCoverageRuleError, DeliveryMethod, DeliveryMethodError},
+    domain::{
+        DeliveryCoverageRule, DeliveryCoverageRuleError, DeliveryMethod, DeliveryMethodError,
+    },
     infrastructure::persistence::models::{DeliveryCoverageRuleRow, DeliveryMethodRow},
 };
 

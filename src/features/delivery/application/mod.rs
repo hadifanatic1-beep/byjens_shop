@@ -11,9 +11,8 @@ pub use use_cases::{
     CreateDeliveryAddress, CreateDeliveryAddressCommand, CreateDeliveryAddressError,
     CreateDeliveryCoverageRule, CreateDeliveryCoverageRuleCommand, CreateDeliveryCoverageRuleError,
     CreateDeliveryMethod, CreateDeliveryMethodCommand, CreateDeliveryMethodError,
-    DeleteDeliveryAddress, DeleteDeliveryAddressError,
-    GetDeliveryAddress, GetDeliveryAddressError, GetDeliveryQuotes, GetDeliveryQuotesError,
-    ListDeliveryAddresses, ListDeliveryAddressesError, SetDefaultDeliveryAddress,
-    SetDefaultDeliveryAddressError, UpdateDeliveryAddress, UpdateDeliveryAddressCommand,
-    UpdateDeliveryAddressError,
+    DeleteDeliveryAddress, DeleteDeliveryAddressError, GetDeliveryAddress, GetDeliveryAddressError,
+    GetDeliveryQuotes, GetDeliveryQuotesError, ListDeliveryAddresses, ListDeliveryAddressesError,
+    SetDefaultDeliveryAddress, SetDefaultDeliveryAddressError, UpdateDeliveryAddress,
+    UpdateDeliveryAddressCommand, UpdateDeliveryAddressError,
 };

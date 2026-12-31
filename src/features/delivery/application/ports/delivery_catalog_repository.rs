@@ -29,7 +29,10 @@ pub enum DeliveryCatalogRepositoryError {
 #[cfg_attr(test, mockall::automock)]
 #[async_trait]
 pub trait DeliveryCatalogRepository: Send + Sync {
-    async fn insert_method(&self, method: DeliveryMethod) -> Result<(), DeliveryCatalogRepositoryError>;
+    async fn insert_method(
+        &self,
+        method: DeliveryMethod,
+    ) -> Result<(), DeliveryCatalogRepositoryError>;
 
     async fn insert_coverage_rule(
         &self,

@@ -49,15 +49,19 @@ impl DeliveryCoverageRule {
         let city = normalize_optional(city);
         let postal_code_prefix = normalize_optional(postal_code_prefix);
 
-        if country_code.len() != 2
-            || !country_code.bytes().all(|byte| byte.is_ascii_uppercase())
-        {
+        if country_code.len() != 2 || !country_code.bytes().all(|byte| byte.is_ascii_uppercase()) {
             return Err(DeliveryCoverageRuleError::InvalidCountryCode);
         }
-        if region.as_ref().is_some_and(|value| value.chars().count() > 160) {
+        if region
+            .as_ref()
+            .is_some_and(|value| value.chars().count() > 160)
+        {
             return Err(DeliveryCoverageRuleError::InvalidRegion);
         }
-        if city.as_ref().is_some_and(|value| value.chars().count() > 160) {
+        if city
+            .as_ref()
+            .is_some_and(|value| value.chars().count() > 160)
+        {
             return Err(DeliveryCoverageRuleError::InvalidCity);
         }
         if postal_code_prefix
@@ -122,9 +126,10 @@ impl DeliveryCoverageRule {
                     .region()
                     .is_some_and(|value| value.eq_ignore_ascii_case(region))
             })
-            && self.city.as_ref().is_none_or(|city| {
-                address.city().eq_ignore_ascii_case(city)
-            })
+            && self
+                .city
+                .as_ref()
+                .is_none_or(|city| address.city().eq_ignore_ascii_case(city))
             && self.postal_code_prefix.as_ref().is_none_or(|prefix| {
                 address
                     .postal_code()

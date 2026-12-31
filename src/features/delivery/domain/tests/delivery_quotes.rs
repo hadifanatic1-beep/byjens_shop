@@ -50,18 +50,29 @@ fn most_specific_coverage_rule_matches_destination() {
     let now = Utc::now();
     let method_id = Uuid::new_v4();
 
-    let country_rule = DeliveryCoverageRule::new(
-        method_id, "US", None, None, None, 0, true, now,
-    )
-    .expect("valid country rule");
+    let country_rule =
+        DeliveryCoverageRule::new(method_id, "US", None, None, None, 0, true, now)
+            .expect("valid country rule");
     let city_rule = DeliveryCoverageRule::new(
-        method_id, "US", Some("California".to_owned()),
-        Some("San Francisco".to_owned()), None, 0, true, now,
+        method_id,
+        "US",
+        Some("California".to_owned()),
+        Some("San Francisco".to_owned()),
+        None,
+        0,
+        true,
+        now,
     )
     .expect("valid city rule");
     let postal_rule = DeliveryCoverageRule::new(
-        method_id, "US", Some("California".to_owned()),
-        Some("San Francisco".to_owned()), Some("941".to_owned()), 0, true, now,
+        method_id,
+        "US",
+        Some("California".to_owned()),
+        Some("San Francisco".to_owned()),
+        Some("941".to_owned()),
+        0,
+        true,
+        now,
     )
     .expect("valid postal rule");
 
