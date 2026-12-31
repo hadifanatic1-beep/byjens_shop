@@ -330,14 +330,37 @@ impl OrderRepository for PostgresOrderRepository {
                  ORDER BY reservation_expires_at, id
                  FOR UPDATE SKIP LOCKED
                  LIMIT $2
+             ),
+             expired_orders AS (
+                 UPDATE orders
+                 SET status = 'expired',
+                     updated_at = GREATEST(orders.updated_at, $1)
+                 FROM due_orders
+                 WHERE orders.id = due_orders.id
+                   AND orders.status = 'pending_payment'
+                 RETURNING orders.id
+             ),
+             released_lines AS (
+                 UPDATE order_item_reservations
+                 SET status = 'released',
+                     last_error = 'Order reservation deadline has passed',
+                     updated_at = GREATEST(updated_at, $1)
+                 WHERE order_id IN (SELECT id FROM expired_orders)
+                   AND status = 'reserved'
+                 RETURNING order_id
+             ),
+             failed_attempts AS (
+                 UPDATE order_reservation_attempts
+                 SET status = 'failed',
+                     claim_token = NULL,
+                     claimed_until = NULL,
+                     last_error = 'Order reservation deadline has passed',
+                     updated_at = GREATEST(updated_at, $1)
+                 WHERE order_id IN (SELECT id FROM expired_orders)
+                   AND status = 'reserved'
+                 RETURNING order_id
              )
-             UPDATE orders
-             SET status = 'expired',
-                 updated_at = GREATEST(orders.updated_at, $1)
-             FROM due_orders
-             WHERE orders.id = due_orders.id
-               AND orders.status = 'pending_payment'
-             RETURNING orders.id",
+             SELECT id FROM expired_orders",
         )
         .bind::<sql_types::Timestamptz, _>(now)
         .bind::<sql_types::BigInt, _>(limit)

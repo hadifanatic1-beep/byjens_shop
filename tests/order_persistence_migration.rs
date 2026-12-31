@@ -491,6 +491,39 @@ async fn order_repository_expires_only_due_pending_payment_orders() {
 
     let mut conn = db.connect();
     insert_order_with_item(&mut conn, order_id, item_id);
+    drop(conn);
+
+    let pool = create_pool(&db.url).expect("database pool is created");
+    let reservation_repository = PostgresOrderReservationRepository::new(pool.clone());
+    reservation_repository
+        .initialize(order_id, "MAIN")
+        .await
+        .expect("reservation workflow initializes");
+    let claim = reservation_repository
+        .claim_next(Duration::from_secs(30))
+        .await
+        .expect("reservation claim succeeds")
+        .expect("attempt is claimable");
+    reservation_repository
+        .record_reserved(
+            order_id,
+            claim.claim_token,
+            item_id,
+            Uuid::new_v4(),
+            Uuid::new_v4(),
+        )
+        .await
+        .expect("reserved inventory reference is persisted");
+    reservation_repository
+        .complete(
+            order_id,
+            claim.claim_token,
+            OrderReservationCompletion::Reserved,
+        )
+        .await
+        .expect("reservation attempt completes");
+
+    let mut conn = db.connect();
     sql_query(
         "UPDATE orders
          SET created_at = NOW() - INTERVAL '5 minutes',
@@ -501,9 +534,16 @@ async fn order_repository_expires_only_due_pending_payment_orders() {
     .bind::<sql_types::Uuid, _>(order_id)
     .execute(&mut conn)
     .expect("order is made due for expiry");
+    sql_query(
+        "UPDATE order_reservation_attempts
+         SET reservation_expires_at = NOW() - INTERVAL '1 second'
+         WHERE order_id = $1",
+    )
+    .bind::<sql_types::Uuid, _>(order_id)
+    .execute(&mut conn)
+    .expect("reservation attempt expiry is aligned with the order");
     drop(conn);
 
-    let pool = create_pool(&db.url).expect("database pool is created");
     let repository = PostgresOrderRepository::new(pool);
     let expired = repository
         .expire_due_orders(Utc::now(), 10)
@@ -524,6 +564,23 @@ async fn order_repository_expires_only_due_pending_payment_orders() {
         .get_result::<StatusRow>(&mut conn)
         .expect("order status query succeeds");
     assert_eq!(status.status, "expired");
+
+    let attempt_status = sql_query(
+        "SELECT status FROM order_reservation_attempts WHERE order_id = $1",
+    )
+    .bind::<sql_types::Uuid, _>(order_id)
+    .get_result::<StatusRow>(&mut conn)
+    .expect("attempt status query succeeds");
+    assert_eq!(attempt_status.status, "failed");
+
+    let line_status = sql_query(
+        "SELECT status FROM order_item_reservations WHERE order_id = $1",
+    )
+    .bind::<sql_types::Uuid, _>(order_id)
+    .get_result::<StatusRow>(&mut conn)
+    .expect("reservation line status query succeeds");
+    assert_eq!(line_status.status, "released");
+
     assert!(
         repository
             .expire_due_orders(Utc::now(), 10)
@@ -532,7 +589,6 @@ async fn order_repository_expires_only_due_pending_payment_orders() {
             .is_empty()
     );
 }
-
 #[tokio::test]
 async fn reservation_repository_keeps_idempotency_keys_stable_and_persists_compensation() {
     let db = ScratchDatabase::create();
