@@ -72,7 +72,7 @@ pub async fn run_sellable_item_lifecycle_relay(
                 }
             }
             _ = health_interval.tick() => {
-                if let Err(error) = log_outbox_health(&pool).await {
+                if let Err(error) = report_sellable_item_lifecycle_outbox_health(&pool).await {
                     tracing::warn!(error = %error, "Could not read lifecycle outbox health");
                 }
             }
@@ -140,7 +140,7 @@ pub async fn dispatch_sellable_item_lifecycle_batch(
                 .await
                 {
                     Ok(Ok(())) => {
-                        mark_delivered(pool, row.id, row.claim_token).await?;
+                        acknowledge_sellable_item_lifecycle_event(pool, row.id, row.claim_token).await?;
                     }
                     Ok(Err(error)) => {
                         mark_failed(
@@ -248,7 +248,7 @@ async fn reconcile_latest_snapshots(
     Ok((checked, repaired))
 }
 
-async fn log_outbox_health(pool: &DbPool) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+pub async fn report_sellable_item_lifecycle_outbox_health(pool: &DbPool) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let mut conn = pool.get().await?;
     let health = sql_query(
         r#"
@@ -278,7 +278,7 @@ async fn log_outbox_health(pool: &DbPool) -> Result<(), Box<dyn std::error::Erro
     Ok(())
 }
 
-async fn mark_delivered(
+pub async fn acknowledge_sellable_item_lifecycle_event(
     pool: &DbPool,
     id: Uuid,
     claim_token: Uuid,
