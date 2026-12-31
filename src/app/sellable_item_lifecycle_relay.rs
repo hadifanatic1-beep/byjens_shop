@@ -144,7 +144,8 @@ pub async fn dispatch_sellable_item_lifecycle_batch(
                 .await
                 {
                     Ok(Ok(())) => {
-                        acknowledge_sellable_item_lifecycle_event(pool, row.id, row.claim_token).await?;
+                        acknowledge_sellable_item_lifecycle_event(pool, row.id, row.claim_token)
+                            .await?;
                     }
                     Ok(Err(error)) => {
                         mark_failed(
@@ -283,7 +284,9 @@ async fn reconcile_latest_snapshots(
     Ok((checked, repaired))
 }
 
-pub async fn report_sellable_item_lifecycle_outbox_health(pool: &DbPool) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+pub async fn report_sellable_item_lifecycle_outbox_health(
+    pool: &DbPool,
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let mut conn = pool.get().await?;
     let health = sql_query(
         r#"
