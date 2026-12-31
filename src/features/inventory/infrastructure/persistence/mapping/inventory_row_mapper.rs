@@ -47,6 +47,7 @@ pub(in crate::features::inventory::infrastructure::persistence) fn map_inventory
     .ok_or_else(|| {
         InventoryRepositoryError::InvalidStoredData(
             "Inconsistent inventory item lifecycle".to_owned(),
+        )
     })
 }
 
