@@ -157,9 +157,9 @@ struct ClaimedAttemptRow {
     order_id: Uuid,
     #[diesel(sql_type = sql_types::Uuid)]
     claim_token: Uuid,
-    #[diesel(sql_type = sql_types::Timestamptz)]
-    claimed_until: chrono::DateTime<chrono::Utc>,
-    #[diesel(sql_type = sql_types::Text)]
+    #[diesel(sql_type = sql_types::Nullable<sql_types::Timestamptz>)]
+    claimed_until: Option<chrono::DateTime<chrono::Utc>>,
+    #[diesel(sql_type = sql_types::Varchar)]
     status: String,
     #[diesel(sql_type = sql_types::Integer)]
     attempt_count: i32,
@@ -177,7 +177,7 @@ const CLAIM_NEXT_RESERVATION_ATTEMPT: &str = r#"
     )
     UPDATE order_reservation_attempts AS attempt
     SET claim_token = $1,
-        claimed_until = NOW() + make_interval(secs => $2),
+        claimed_until = NOW() + make_interval(secs => $2::double precision),
         attempt_count = attempt.attempt_count + 1,
         status = CASE
             WHEN attempt.status = 'pending' THEN 'reserving'
@@ -250,6 +250,7 @@ fn reservation_attempt_claim_is_exclusive_and_recoverable_after_lease_expiry() {
     assert_eq!(first_claim.order_id, order_id);
     assert_eq!(first_claim.claim_token, first_token);
     assert_eq!(first_claim.status, "reserving");
+    assert!(first_claim.claimed_until.is_some());
     assert_eq!(first_claim.attempt_count, 1);
 
     let mut second_conn = db.connect();
