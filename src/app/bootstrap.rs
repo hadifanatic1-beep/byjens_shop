@@ -113,7 +113,7 @@ pub async fn run() -> Result<()> {
     )
     .map_err(|err| anyhow::anyhow!("Failed to create database connection pool: {err:?}"))?;
 
-    let (app, reservation_workflow) = build_app(pool, &config);
+    let (app, reservation_workflow, stock_reservation_expiry) = build_app(pool, &config);
 
     let listener = TcpListener::bind(config.server_address)
         .await
@@ -127,7 +127,7 @@ pub async fn run() -> Result<()> {
         shutdown_rx.clone(),
     ));
     let expiry_worker = tokio::spawn(run_stock_reservation_expiry_worker(
-        ExpireDueStockReservations::new(Arc::clone(&inventory_reservation_repository)),
+        stock_reservation_expiry,
         shutdown_rx,
     ));
     let shutdown_tx_for_signal = shutdown_tx.clone();
@@ -187,7 +187,10 @@ fn init_tracing() {
         .init();
 }
 
-fn build_app(pool: DbPool, config: &Config) -> (Router, Arc<ProcessOrderReservations>) {
+fn build_app(
+    pool: DbPool,
+    config: &Config,
+) -> (Router, Arc<ProcessOrderReservations>, ExpireDueStockReservations) {
     let readiness_pool = pool.clone();
     let category_repository: Arc<dyn CategoryRepository> =
         Arc::new(PostgresCategoryRepository::new(pool.clone()));
@@ -221,6 +224,8 @@ fn build_app(pool: DbPool, config: &Config) -> (Router, Arc<ProcessOrderReservat
     );
     let inventory_reservation_repository: Arc<dyn StockReservationRepository> =
         Arc::new(PostgresStockReservationRepository::new(pool.clone()));
+    let stock_reservation_expiry =
+        ExpireDueStockReservations::new(Arc::clone(&inventory_reservation_repository));
     let inventory_writer_state =
         InventoryWriterState::new(Arc::clone(&inventory_reservation_repository));
 
@@ -310,7 +315,7 @@ fn build_app(pool: DbPool, config: &Config) -> (Router, Arc<ProcessOrderReservat
         },
     );
 
-    (app_router(state), reservation_workflow)
+    (app_router(state), reservation_workflow, stock_reservation_expiry)
 }
 
 async fn run_stock_reservation_expiry_worker(
