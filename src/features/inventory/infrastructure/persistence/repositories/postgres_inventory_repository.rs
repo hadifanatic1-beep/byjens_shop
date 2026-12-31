@@ -206,9 +206,11 @@ impl InventoryRepository for PostgresInventoryRepository {
             ));
         }
 
-        let status = match (event.revision, event.transition) {
-            (1, SellableItemTransition::Registered) => "active",
-            (2, SellableItemTransition::Retired) => "retired",
+        let (status, event_type) = match (event.revision, event.transition) {
+            (1, SellableItemTransition::Registered) => {
+                ("active", "sellable_item.registered")
+            }
+            (2, SellableItemTransition::Retired) => ("retired", "sellable_item.retired"),
             _ => {
                 return Err(InventoryRepositoryError::InvalidStoredData(
                     "Unsupported sellable-item lifecycle revision/transition".to_owned(),
@@ -220,7 +222,12 @@ impl InventoryRepository for PostgresInventoryRepository {
         let result = conn
             .transaction::<_, DieselError, _>(async |conn| {
                 let received = diesel::insert_into(inventory_lifecycle_inbox::table)
-                    .values(inventory_lifecycle_inbox::event_id.eq(event.event_id))
+                    .values((
+                        inventory_lifecycle_inbox::event_id.eq(event.event_id),
+                        inventory_lifecycle_inbox::subject_id.eq(event.reference.value()),
+                        inventory_lifecycle_inbox::subject_revision.eq(i16::from(event.revision)),
+                        inventory_lifecycle_inbox::event_type.eq(event_type),
+                    ))
                     .on_conflict_do_nothing()
                     .returning(inventory_lifecycle_inbox::event_id)
                     .get_result::<uuid::Uuid>(conn)
