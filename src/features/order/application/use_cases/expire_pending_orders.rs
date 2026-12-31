@@ -77,7 +77,9 @@ mod tests {
             Err(ExpirePendingOrdersError::InvalidLimit)
         ));
         assert!(matches!(
-            use_case.execute(Utc::now(), MAX_EXPIRY_BATCH_SIZE + 1).await,
+            use_case
+                .execute(Utc::now(), MAX_EXPIRY_BATCH_SIZE + 1)
+                .await,
             Err(ExpirePendingOrdersError::InvalidLimit)
         ));
     }

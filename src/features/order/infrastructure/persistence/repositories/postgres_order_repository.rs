@@ -345,6 +345,9 @@ impl OrderRepository for PostgresOrderRepository {
         .await
         .map_err(map_database_error)?;
 
-        Ok(rows.into_iter().map(|row| OrderId::from_uuid(row.id)).collect())
+        Ok(rows
+            .into_iter()
+            .map(|row| OrderId::from_uuid(row.id))
+            .collect())
     }
 }
