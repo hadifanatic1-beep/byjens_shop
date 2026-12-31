@@ -201,12 +201,8 @@ impl UpdateDeliveryAddress {
             .replace(updated, existing.updated_at())
             .await
             .map_err(|error| match error {
-                DeliveryAddressRepositoryError::NotFound => {
-                    UpdateDeliveryAddressError::NotFound
-                }
-                DeliveryAddressRepositoryError::Conflict => {
-                    UpdateDeliveryAddressError::Conflict
-                }
+                DeliveryAddressRepositoryError::NotFound => UpdateDeliveryAddressError::NotFound,
+                DeliveryAddressRepositoryError::Conflict => UpdateDeliveryAddressError::Conflict,
                 DeliveryAddressRepositoryError::Domain(error) => {
                     UpdateDeliveryAddressError::Domain(error)
                 }
@@ -276,9 +272,7 @@ impl DeleteDeliveryAddress {
             .delete(owner_user_id, address_id)
             .await
             .map_err(|error| match error {
-                DeliveryAddressRepositoryError::NotFound => {
-                    DeleteDeliveryAddressError::NotFound
-                }
+                DeliveryAddressRepositoryError::NotFound => DeleteDeliveryAddressError::NotFound,
                 other => DeleteDeliveryAddressError::Unexpected(other),
             })
     }
