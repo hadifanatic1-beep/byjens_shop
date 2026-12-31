@@ -198,7 +198,7 @@ impl InventoryRepository for PostgresInventoryRepository {
             .await
             .optional()
             .map_err(map_database_error)?;
-        Ok(row.map(map_inventory_item_row))
+        row.map(map_inventory_item_row).transpose()
     }
 
     async fn unregister_inventory_item_by_sellable_item(
