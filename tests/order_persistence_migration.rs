@@ -2,6 +2,7 @@
 
 use std::{env, error::Error, time::Duration};
 
+use chrono::{Duration as ChronoDuration, Utc};
 use diesel::connection::SimpleConnection;
 use diesel::{Connection, PgConnection, prelude::*, sql_query, sql_types};
 use diesel_migrations::{EmbeddedMigrations, MigrationHarness, embed_migrations};
@@ -9,8 +10,13 @@ use uuid::Uuid;
 
 use byjens_shop::{
     features::order::{
-        OrderReservationCompletion, OrderReservationRepository, OrderReservationRepositoryError,
+        OrderRepository, OrderReservationCompletion, OrderReservationRepository,
+        OrderReservationRepositoryError, PostgresOrderRepository,
         PostgresOrderReservationRepository,
+        domain::{
+            BuyerId, BuyerSnapshot, CurrencyCode, Money, Order, OrderId, OrderItem, OrderItemId,
+            OrderNumber, ProductId, ShippingAddressSnapshot,
+        },
     },
     shared::database::create_pool,
 };
@@ -88,6 +94,51 @@ fn count(conn: &mut PgConnection, sql: &str, order_id: Uuid) -> i64 {
         .count
 }
 
+fn new_test_order() -> Order {
+    let now = Utc::now();
+    let currency = CurrencyCode::new("USD").expect("currency is valid");
+    let item = OrderItem::new(
+        OrderItemId::new(),
+        ProductId::new(),
+        None,
+        Some("SKU-ORDER-1".to_owned()),
+        "Order repository test item",
+        2,
+        Money::new(1_250, currency.clone()).expect("unit price is valid"),
+    )
+    .expect("order item is valid");
+
+    Order::create(
+        OrderId::new(),
+        OrderNumber::new(format!(
+            "ORD-{}",
+            Uuid::new_v4().simple().to_string().to_ascii_uppercase()
+        ))
+        .expect("order number is valid"),
+        BuyerId::from_uuid(Uuid::new_v4()),
+        BuyerSnapshot::new("Ada", "Lovelace", "+12025550100", None)
+            .expect("buyer snapshot is valid"),
+        ShippingAddressSnapshot::new(
+            "Grace Hopper",
+            "+12025550101",
+            "US",
+            Some("Virginia".to_owned()),
+            "Ashburn",
+            Some("20147".to_owned()),
+            "123 Main Street",
+            None,
+            Some(39.0438),
+            Some(-77.4874),
+        )
+        .expect("shipping snapshot is valid"),
+        vec![item],
+        currency,
+        Some(now + ChronoDuration::minutes(15)),
+        now,
+    )
+    .expect("order is valid")
+}
+
 #[test]
 fn order_snapshots_are_persisted_and_order_items_cascade_with_the_order() {
     let db = ScratchDatabase::create();
@@ -156,6 +207,93 @@ fn order_snapshots_are_persisted_and_order_items_cascade_with_the_order() {
         ),
         0,
         "order item rows are owned by and cascade with their order"
+    );
+}
+
+
+#[tokio::test]
+async fn insert_with_reservation_persists_order_and_intents_atomically() {
+    let db = ScratchDatabase::create();
+    let pool = create_pool(&db.url).expect("database pool is created");
+    let repository = PostgresOrderRepository::new(pool);
+    let order = new_test_order();
+    let order_id = order.id().value();
+
+    repository
+        .insert_with_reservation(order, "MAIN")
+        .await
+        .expect("order and reservation intents commit together");
+
+    let mut conn = db.connect();
+    assert_eq!(
+        count(
+            &mut conn,
+            "SELECT count(*) AS count FROM orders WHERE id = $1",
+            order_id
+        ),
+        1
+    );
+    assert_eq!(
+        count(
+            &mut conn,
+            "SELECT count(*) AS count FROM order_items WHERE order_id = $1",
+            order_id
+        ),
+        1
+    );
+    assert_eq!(
+        count(
+            &mut conn,
+            "SELECT count(*) AS count FROM order_reservation_attempts WHERE order_id = $1",
+            order_id
+        ),
+        1
+    );
+    assert_eq!(
+        count(
+            &mut conn,
+            "SELECT count(*) AS count FROM order_item_reservations WHERE order_id = $1",
+            order_id
+        ),
+        1
+    );
+
+    let invalid_order = new_test_order();
+    let invalid_order_id = invalid_order.id().value();
+    assert!(
+        repository
+            .insert_with_reservation(invalid_order, "bad warehouse code")
+            .await
+            .is_err(),
+        "invalid warehouse data must reject the transaction"
+    );
+
+    assert_eq!(
+        count(
+            &mut conn,
+            "SELECT count(*) AS count FROM orders WHERE id = $1",
+            invalid_order_id
+        ),
+        0,
+        "failed reservation initialization must roll back the order row"
+    );
+    assert_eq!(
+        count(
+            &mut conn,
+            "SELECT count(*) AS count FROM order_items WHERE order_id = $1",
+            invalid_order_id
+        ),
+        0,
+        "failed reservation initialization must roll back order items"
+    );
+    assert_eq!(
+        count(
+            &mut conn,
+            "SELECT count(*) AS count FROM order_reservation_attempts WHERE order_id = $1",
+            invalid_order_id
+        ),
+        0,
+        "failed reservation initialization must not leave a worker-visible attempt"
     );
 }
 
