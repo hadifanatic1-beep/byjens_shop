@@ -17,7 +17,6 @@ use byjens_shop::{
     },
     integrations::sellable_item::{
         InventorySellableItemAdapter, SellableItemReference, SellableItemRegistry,
-        SellableItemRegistryError,
     },
     shared::database::DbPool,
 };
@@ -44,6 +43,21 @@ async fn inventory_item_count(pool: &DbPool, reference: SellableItemReference) -
         .await
         .expect("inventory item count query")
         .count
+}
+
+async fn inventory_item_status(pool: &DbPool, reference: SellableItemReference) -> String {
+    #[derive(QueryableByName)]
+    struct StatusRow {
+        #[diesel(sql_type = sql_types::Text)]
+        status: String,
+    }
+    let mut connection = pool.get().await.expect("test database connection");
+    sql_query("SELECT status FROM inventory_items WHERE sellable_item_id = $1")
+        .bind::<sql_types::Uuid, _>(reference.value())
+        .get_result::<StatusRow>(&mut connection)
+        .await
+        .expect("inventory item status query")
+        .status
 }
 
 async fn stock_level_count(pool: &DbPool, inventory_item_id: Uuid) -> i64 {
@@ -153,7 +167,7 @@ async fn repository_maps_duplicate_sellable_identity_to_domain_error() {
 }
 
 #[tokio::test]
-async fn unregistration_removes_registration_and_is_idempotent() {
+async fn retirement_preserves_registration_and_is_idempotent() {
     let pool = common::database::setup()
         .await
         .expect("connect to guarded test database");
@@ -162,19 +176,17 @@ async fn unregistration_removes_registration_and_is_idempotent() {
     let reference = reference();
 
     adapter.register(reference).await.expect("registration");
-    adapter.unregister(reference).await.expect("unregistration");
-    adapter
-        .unregister(reference)
-        .await
-        .expect("repeated unregistration is a no-op");
+    adapter.unregister(reference).await.expect("retirement");
+    adapter.unregister(reference).await.expect("repeated retirement");
 
-    assert_eq!(inventory_item_count(&pool, reference).await, 0);
+    assert_eq!(inventory_item_count(&pool, reference).await, 1);
+    assert_eq!(inventory_item_status(&pool, reference).await, "retired");
 
     cleanup(&pool, reference, None).await;
 }
 
 #[tokio::test]
-async fn unregistration_is_rejected_while_stock_exists_and_preserves_data() {
+async fn retirement_preserves_existing_stock_and_stale_registration_cannot_reactivate() {
     let pool = common::database::setup()
         .await
         .expect("connect to guarded test database");
@@ -214,10 +226,14 @@ async fn unregistration_is_rejected_while_stock_exists_and_preserves_data() {
     .expect("stock level insert");
     drop(connection);
 
-    let result = adapter.unregister(reference).await;
+    adapter.unregister(reference).await.expect("retirement");
+    adapter
+        .register(reference)
+        .await
+        .expect("stale registration is idempotent");
 
-    assert!(matches!(result, Err(SellableItemRegistryError::HasStock)));
     assert_eq!(inventory_item_count(&pool, reference).await, 1);
+    assert_eq!(inventory_item_status(&pool, reference).await, "retired");
     assert_eq!(
         stock_level_count(&pool, inventory_item.id().value()).await,
         1
