@@ -69,10 +69,10 @@ pub enum SellableItemRegistryError {
 /// Integration contract for ensuring that an externally-owned sellable
 /// identity is registered with Inventory.
 ///
-/// Both operations are idempotent. Repeating registration must not create a
-/// second Inventory item; repeating unregistration when no item exists is a
-/// successful no-op. Inventory refuses unregistration while stock-level rows
-/// still reference the item.
+/// Registration is revision 1 and unregistration is a retirement event at
+/// revision 2. Both are idempotent: repeated or stale events cannot create a
+/// second Inventory item or reactivate a retired identity. Retirement keeps
+/// InventoryItem and all stock history; it never physically deletes them.
 #[async_trait]
 pub trait SellableItemRegistry: Send + Sync {
     async fn register(
