@@ -146,7 +146,7 @@ Every Receipt, Issue, or Adjustment is one Inventory-local PostgreSQL transactio
 
 The transaction follows this lock order:
 
-1. Lock the InventoryItem row with `FOR UPDATE`; validate it is Active.
+1. Lock the InventoryItem row with `FOR SHARE`; validate it is Active. Shared locks allow independent warehouse movements for the same item to proceed concurrently, while conflicting with a lifecycle status update.
 2. Lock the Warehouse row with `FOR SHARE` (or an equivalent lock that conflicts with status changes); validate it is Active.
 3. Ensure the stock-level row exists using insert-on-conflict-do-nothing, then lock it with `FOR UPDATE`.
 4. Re-check the requested command's effect against the locked on-hand and reserved quantities.
