@@ -23,12 +23,12 @@ pub use stock_reservation_repository::{
 };
 
 #[cfg(test)]
-pub use stock_movement_repository::MockStockMovementRepository;
-#[cfg(test)]
-pub use stock_movement_read_repository::MockStockMovementReadRepository;
-#[cfg(test)]
 pub use inventory_repository::MockInventoryRepository;
 #[cfg(test)]
 pub use stock_ledger_reconciliation_repository::MockStockLedgerReconciliationRepository;
+#[cfg(test)]
+pub use stock_movement_read_repository::MockStockMovementReadRepository;
+#[cfg(test)]
+pub use stock_movement_repository::MockStockMovementRepository;
 #[cfg(test)]
 pub use stock_reservation_repository::MockStockReservationRepository;
