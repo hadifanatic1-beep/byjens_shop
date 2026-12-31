@@ -174,7 +174,7 @@ impl DeliveryAddress {
         })
     }
 
-    #[allow(clippy::type_complexity)]
+    #[allow(clippy::too_many_arguments, clippy::type_complexity)]
     fn normalize(
         label: Option<String>,
         recipient_name: String,
