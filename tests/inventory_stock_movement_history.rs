@@ -6,9 +6,7 @@ use std::sync::Arc;
 
 use byjens_shop::{
     features::inventory::{
-        application::ports::{
-            StockMovementHistoryFilter, StockMovementReadRepository,
-        },
+        application::ports::{StockMovementHistoryFilter, StockMovementReadRepository},
         application::stock_movement_commands::{
             AdjustStock, AdjustStockRequest, IssueStock, IssueStockRequest, ReceiveStock,
             ReceiveStockRequest,
@@ -123,7 +121,11 @@ async fn history_is_ordered_by_sequence_and_paginates_without_loading_the_full_l
     assert_eq!(first_page.total, 3);
     assert_eq!(first_page.items.len(), 2);
     assert_eq!(
-        first_page.items.iter().map(|entry| entry.sequence()).collect::<Vec<_>>(),
+        first_page
+            .items
+            .iter()
+            .map(|entry| entry.sequence())
+            .collect::<Vec<_>>(),
         vec![1, 2]
     );
 

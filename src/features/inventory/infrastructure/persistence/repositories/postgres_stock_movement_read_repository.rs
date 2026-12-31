@@ -5,7 +5,7 @@ use diesel::{
     sql_query,
     sql_types::{BigInt, Bool, Nullable, Text, Timestamptz, Uuid as SqlUuid},
 };
-use diesel_async::{AsyncConnection, RunQueryDsl};
+use diesel_async::RunQueryDsl;
 use uuid::Uuid;
 
 use crate::{
@@ -82,9 +82,7 @@ fn pool_error(
     StockMovementReadRepositoryError::Storage(Box::new(error))
 }
 
-fn map_movement(
-    row: MovementRow,
-) -> Result<StockMovement, StockMovementReadRepositoryError> {
+fn map_movement(row: MovementRow) -> Result<StockMovement, StockMovementReadRepositoryError> {
     let movement_type = StockMovementType::parse(&row.movement_type).ok_or_else(|| {
         StockMovementReadRepositoryError::InvalidStoredData("Unknown movement type".into())
     })?;
@@ -133,9 +131,7 @@ enum ReadTransactionError {
     Repository(#[from] StockMovementReadRepositoryError),
 }
 
-fn map_transaction_error(
-    error: ReadTransactionError,
-) -> StockMovementReadRepositoryError {
+fn map_transaction_error(error: ReadTransactionError) -> StockMovementReadRepositoryError {
     match error {
         ReadTransactionError::Diesel(error) => {
             tracing::error!("Inventory movement history query failed: {error}");
@@ -170,13 +166,12 @@ impl StockMovementReadRepository for PostgresStockMovementReadRepository {
                     return Err(StockMovementReadRepositoryError::InventoryItemNotFound.into());
                 }
 
-                let warehouse_exists = sql_query(
-                    "SELECT EXISTS(SELECT 1 FROM warehouses WHERE id = $1) AS found",
-                )
-                .bind::<SqlUuid, _>(filter.warehouse_id.value())
-                .get_result::<ExistsRow>(conn)
-                .await?
-                .found;
+                let warehouse_exists =
+                    sql_query("SELECT EXISTS(SELECT 1 FROM warehouses WHERE id = $1) AS found")
+                        .bind::<SqlUuid, _>(filter.warehouse_id.value())
+                        .get_result::<ExistsRow>(conn)
+                        .await?
+                        .found;
                 if !warehouse_exists {
                     return Err(StockMovementReadRepositoryError::WarehouseNotFound.into());
                 }

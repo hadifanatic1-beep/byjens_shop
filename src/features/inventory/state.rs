@@ -1,8 +1,7 @@
 use std::sync::Arc;
 
 use crate::features::inventory::application::{
-    ListStockMovementHistory,
-    ports::StockMovementReadRepository,
+    ListStockMovementHistory, ports::StockMovementReadRepository,
 };
 
 #[derive(Clone)]

@@ -2,10 +2,7 @@ use chrono::{DateTime, Utc};
 use serde::Serialize;
 use uuid::Uuid;
 
-use crate::{
-    features::inventory::domain::StockMovement,
-    shared::pagination::PaginatedResult,
-};
+use crate::{features::inventory::domain::StockMovement, shared::pagination::PaginatedResult};
 
 #[derive(Debug, Serialize)]
 pub struct StockMovementHistoryItemResponse {
@@ -35,7 +32,9 @@ impl From<StockMovement> for StockMovementHistoryItemResponse {
             quantity_delta: movement.quantity_delta(),
             quantity_before: movement.quantity_before(),
             quantity_after: movement.quantity_after(),
-            reason_code: movement.reason_code().map(|value| value.as_str().to_owned()),
+            reason_code: movement
+                .reason_code()
+                .map(|value| value.as_str().to_owned()),
             idempotency_key: movement.idempotency_key(),
             source_type: movement
                 .source()

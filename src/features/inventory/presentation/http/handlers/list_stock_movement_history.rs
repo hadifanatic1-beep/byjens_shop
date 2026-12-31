@@ -6,13 +6,16 @@ use crate::{
         application::ports::StockMovementHistoryFilter,
         domain::{InventoryItemId, MovementSourceType, StockMovementType, WarehouseId},
         presentation::http::{
-            requests::ListStockMovementsQuery,
-            responses::StockMovementHistoryResponse,
+            requests::ListStockMovementsQuery, responses::StockMovementHistoryResponse,
         },
         state::InventoryReaderState,
     },
     shared::{
-        http::{error::ApiError, extractors::{ApiPath, ValidatedQuery}, response::ApiResponse},
+        http::{
+            error::ApiError,
+            extractors::{ApiPath, ValidatedQuery},
+            response::ApiResponse,
+        },
         pagination::Pagination,
     },
 };
