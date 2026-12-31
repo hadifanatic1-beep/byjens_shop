@@ -295,12 +295,6 @@ impl DeliveryAddress {
     pub fn created_at(&self) -> DateTime<Utc> { self.created_at }
     pub fn updated_at(&self) -> DateTime<Utc> { self.updated_at }
 
-    /// Repository-only state transition: setting a default is serialized
-    /// per owner and backed by the partial unique index in PostgreSQL.
-    pub(crate) fn set_default(&mut self, is_default: bool, now: DateTime<Utc>) {
-        self.is_default = is_default;
-        self.updated_at = now;
-    }
 }
 
 fn normalize_optional(value: Option<String>) -> Option<String> {
