@@ -1,5 +1,7 @@
 mod common;
 
+static TEST_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 use std::sync::Arc;
 
 use chrono::Utc;
@@ -44,6 +46,7 @@ async fn count(pool: &DbPool, query: &str, id: Uuid) -> i64 {
 
 #[tokio::test]
 async fn relay_redelivery_after_inventory_commit_is_idempotent() {
+    let _guard = TEST_LOCK.lock().await;
     let pool = common::database::setup()
         .await
         .expect("connect to guarded test database");
@@ -179,6 +182,7 @@ async fn relay_redelivery_after_inventory_commit_is_idempotent() {
 
 #[tokio::test]
 async fn stale_claim_token_cannot_acknowledge_a_reclaimed_event() {
+    let _guard = TEST_LOCK.lock().await;
     let pool = common::database::setup()
         .await
         .expect("connect to guarded test database");
@@ -253,6 +257,7 @@ async fn stale_claim_token_cannot_acknowledge_a_reclaimed_event() {
 
 #[tokio::test]
 async fn reconciliation_restores_a_missing_inventory_tombstone_from_delivered_outbox_fact() {
+    let _guard = TEST_LOCK.lock().await;
     let pool = common::database::setup()
         .await
         .expect("connect to guarded test database");
