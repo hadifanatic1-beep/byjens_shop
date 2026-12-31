@@ -15,3 +15,6 @@ pub use order_item::OrderItem;
 pub use order_status::OrderStatus;
 pub use shipping_address_snapshot::ShippingAddressSnapshot;
 pub use value_objects::{OrderId, OrderItemId, OrderNumber, ProductId, ProductVariantId};
+
+#[cfg(test)]
+mod tests;
