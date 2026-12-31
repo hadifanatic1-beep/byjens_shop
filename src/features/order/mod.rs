@@ -8,6 +8,7 @@ pub use application::{
     ClaimedOrderReservation, OrderInventoryGateway, OrderInventoryGatewayError,
     OrderItemReservationStatus, OrderRepository, OrderRepositoryError,
     OrderReservationAttemptStatus, OrderReservationCompletion, OrderReservationLine,
-    OrderReservationRepository, OrderReservationRepositoryError, ReservedOrderLine,
+    OrderReservationRepository, OrderReservationRepositoryError, OrderReservationWorkflowError,
+    OrderReservationWorkflowOutcome, ProcessOrderReservations, ReservedOrderLine,
 };
 pub use infrastructure::{PostgresOrderRepository, PostgresOrderReservationRepository};
