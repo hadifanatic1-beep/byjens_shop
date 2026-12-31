@@ -59,8 +59,8 @@ async fn dispatch_batch(
               AND available_at <= NOW()
               AND (claimed_until IS NULL OR claimed_until <= NOW())
             ORDER BY available_at, occurred_at, id
-            FOR UPDATE SKIP LOCKED
             LIMIT $1
+            FOR UPDATE SKIP LOCKED
         )
         UPDATE product_sellable_item_outbox AS outbox
         SET claimed_until = NOW() + INTERVAL '30 seconds',
