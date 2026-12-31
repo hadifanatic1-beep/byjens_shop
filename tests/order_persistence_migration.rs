@@ -210,7 +210,6 @@ fn order_snapshots_are_persisted_and_order_items_cascade_with_the_order() {
     );
 }
 
-
 #[tokio::test]
 async fn insert_with_reservation_persists_order_and_intents_atomically() {
     let db = ScratchDatabase::create();
