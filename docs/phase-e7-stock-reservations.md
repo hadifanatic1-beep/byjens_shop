@@ -1,97 +1,45 @@
 # Phase E7 — Stock Reservations
 
-Status: **E7-A architecture and E7-B aggregate/schema baseline**
+Status: **E7-A through E7-D implemented**
 
-## 1. Ownership and boundary
+## Ownership and model
 
-Inventory owns reservations and their quantity accounting. A reservation identifies exactly one `(inventory_item_id, warehouse_id)` pair and stores an opaque external reference as `reference_type` + `reference_id`. There is no foreign key or Rust dependency on Order, Product, or another feature.
-
-E7-A/E7-B do not add HTTP routes, call external services, change Product stock fields, or perform reservation commands in a repository. The next phases add those behaviors behind Inventory-owned application ports.
-
-## 2. Meaning of quantities
+Inventory owns reservation state. A reservation identifies exactly one `(inventory_item_id, warehouse_id)` pair and stores an opaque external reference as `reference_type` + `reference_id`. There is no foreign key or Rust dependency on Order, Product, or another feature.
 
 For one stock-level row:
 
 `available_quantity = on_hand_quantity - reserved_quantity`
 
-- `on_hand_quantity` is physically held stock and is changed only by stock movements.
-- `reserved_quantity` is the amount committed to active reservations and is a projection updated atomically by E7-C.
-- Reserving or releasing stock never inserts an `inventory_stock_movements` row.
-- Fulfillment is the point at which reserved units become an actual outbound movement. E7-D must atomically decrement on-hand and reserved quantities and append the corresponding Issue movement in the same transaction.
+- `on_hand_quantity` changes only through actual stock movements.
+- `reserved_quantity` is updated atomically with reservation header and event writes.
+- Reserving and releasing stock never insert a movement row.
+- Fulfillment atomically decreases on-hand and reserved quantities and inserts one immutable Issue movement.
 
-The existing `inventory_stock_levels.reserved_quantity` column and its `0 <= reserved_quantity <= on_hand_quantity` constraint are reused; E7-B does not duplicate this counter in a second projection.
+## E7-C — Atomic reserve and release
 
-A reservation must reference an existing stock-level row. A missing stock-level row means zero stock and cannot be reserved. E7-C must read/lock the row and fail with insufficient stock; it must not create a zero-balance row as a side effect of a failed reservation.
+`ReserveStock` validates positive quantity, optional future expiry, active InventoryItem and warehouse, and an existing stock-level row. It locks InventoryItem, Warehouse, then StockLevel and verifies available quantity before incrementing reserved quantity.
 
-## 3. Aggregate scope and lifecycle
+The reservation header and initial `reserved` event are inserted in the same transaction as the projection update. The creation idempotency key is stored on the header and initial event. Reusing a key with a different normalized command is a conflict; an identical command replays the existing reservation.
 
-The first implementation intentionally supports one item at one warehouse per reservation. Multi-line reservations require a parent aggregate plus allocations and a deterministic multi-row lock protocol; they are not silently represented as one reservation.
+`ReleaseStock` supports partial or full release. It uses the same stock-scope-first lock order, updates the aggregate accounting, decrements reserved quantity, and appends one event atomically. Release remains allowed for reservations whose item has since been retired or whose warehouse has become inactive, so stock cannot become permanently stranded by lifecycle changes.
 
-The aggregate stores total quantity and three cumulative outcome counters:
+## E7-D — Atomic fulfillment and movement ledger
 
-- `fulfilled_quantity`
-- `released_quantity`
-- `expired_quantity`
+`FulfillStockReservation` supports partial or full fulfillment. It locks InventoryItem, Warehouse, StockLevel, then Reservation. It checks active lifecycle state and the reservation expiry deadline. In one PostgreSQL transaction it:
+1. updates fulfilled accounting and reservation status;
+2. decreases `on_hand_quantity` and `reserved_quantity`;
+3. advances `last_movement_sequence`;
+4. appends one immutable Issue movement with source `stock_reservation` and the reservation UUID;
+5. appends one immutable reservation event.
 
-The invariant is:
+The deferred movement-ledger consistency constraint validates the stock projection and ledger at commit. A failure rolls back all five writes. Direct Issue and negative Adjustment operations already lock the same StockLevel row and cannot reduce on-hand below reserved quantity, so they serialize safely with reserve/release/fulfill.
 
-`0 <= fulfilled + released + expired <= quantity`
+## Idempotency and concurrency
 
-`remaining_quantity = quantity - fulfilled - released - expired`
+Creation keys are unique in reservation headers; command keys are unique in immutable reservation events. The repository checks an existing key before mutation and rechecks after taking the stock-scope locks. A unique-constraint race is resolved after rollback by loading and comparing the winning command. Reusing a key for another reservation, operation, or quantity is rejected.
 
-The status is derived from these values:
+The lock order for stock-changing operations is InventoryItem `FOR SHARE`, Warehouse `FOR SHARE`, StockLevel `FOR UPDATE`, then Reservation `FOR UPDATE`. When a reservation ID is supplied, its immutable stock scope is read first without a lock; the rows are then locked in the global order and the reservation scope is verified again.
 
-| Status | Meaning |
-|---|---|
-| `active` | Some quantity remains unresolved |
-| `fulfilled` | All quantity was fulfilled |
-| `released` | All quantity was released without fulfillment |
-| `expired` | At least some quantity expired and no quantity remains |
-| `closed` | No quantity remains and fulfillment plus release produced a mixed outcome |
+## Scope
 
-Partial fulfillment/release is represented by the counters while status remains `active`; it does not need combinatorial statuses such as `partially_fulfilled_and_partially_released`.
-
-An optional `expires_at` supports reservations that do not expire as well as time-bounded reservations. No background scheduler is introduced in E7-A/E7-B. An expiry worker/use case in a later step must lock the reservation and stock-level row, expire only the remaining quantity, and be idempotent. Fulfill/release commands must reject an already-expired deadline even if the expiry event has not yet been processed.
-
-## 4. Idempotency
-
-Reservation creation has a caller-supplied UUID `idempotency_key`, unique across reservation headers. The same key with the same normalized request must replay the original reservation; the same key with a different item, warehouse, external reference, quantity, or expiry must return an idempotency conflict.
-
-Each subsequent state-changing command has its own idempotency key, stored on its immutable event row. Repeating the same command key must replay its event; reusing it with a different command payload must return a conflict. Unique constraints are the final concurrent-request guard; E7-C must roll back a losing transaction before reading and comparing the winner.
-
-## 5. Persistence model
-
-### `inventory_stock_reservations`
-
-One mutable aggregate row per reservation, with external reference, creation idempotency key, total quantity, fulfilled/released/expired counters, derived terminal status, optional expiry, and timestamps. Its composite FK to `inventory_stock_levels` enforces that the referenced stock scope exists and cannot be deleted while reservation history exists.
-
-Indexes support stock-scope history, external-reference lookup, and active expiry scans. No speculative uniqueness constraint is placed on external references: one order may legitimately create separate reservations (for example, separate fulfillment attempts or warehouses).
-
-### `inventory_stock_reservation_events`
-
-Append-only event history with a per-reservation sequence, event type, positive affected quantity, remaining quantity after the event, idempotency key, and occurrence time. UPDATE, DELETE, and TRUNCATE are rejected by database triggers. Event sequence and idempotency uniqueness are enforced by PostgreSQL.
-
-E7-C must insert the initial `reserved` event in the same transaction as the header and stock-level reserved counter. Each fulfill/release/expire transition must update the header and stock projection and append exactly one event atomically. No operation may rewrite old event rows.
-
-## 6. Concurrency contract for E7-C/E7-D
-
-All reservation commands for a stock scope must serialize on the existing `inventory_stock_levels` row with `FOR UPDATE`. A missing row is an insufficient-stock result; do not insert one. The lock protects the available quantity check and the `reserved_quantity` update.
-
-To prevent races with direct Issue/negative Adjustment commands, E6 movement commands already reject a resulting on-hand quantity below `reserved_quantity`. This invariant must remain true. Fulfillment must use the same stock-level row lock and the same transaction as its Issue movement; it must not call the public Issue use case in a nested transaction.
-
-For operations involving both a reservation and a stock-level row, use one documented global lock order. E7-C should lock the stock-level row first, then the reservation row; expiry and release must follow the same order. If a future command starts from a reservation ID, it must resolve the immutable stock scope, lock the stock-level row, then re-read/lock the reservation and verify the scope is unchanged.
-
-E7-C should use conditional SQL as a final guard, e.g. `reserved_quantity + requested_quantity <= on_hand_quantity`, even after locking. All quantities remain integer `BIGINT` / Rust `i64`; floating-point quantities are not allowed.
-
-## 7. Required E7-C/E7-D behavior
-
-- Create reservation: validate active InventoryItem and warehouse, existing stock row, positive quantity, sufficient available stock, idempotency, then increment reserved and append header + `reserved` event atomically.
-- Partial/full release: decrement reserved by released quantity, increment released counter, append event atomically. It does not change on-hand or the movement ledger.
-- Partial/full fulfillment: decrement both on-hand and reserved by fulfilled quantity, increment fulfilled counter, append the actual Issue movement and reservation event in the same transaction.
-- Expiry: decrement reserved by the remaining quantity, increment expired counter, append an `expired` event atomically.
-- A terminal reservation cannot be fulfilled/released/expired again.
-- A failed operation leaves header, event history, reserved counter, on-hand, and movement ledger unchanged.
-
-## 8. Scope of this delivery
-
-E7-A/E7-B introduce the design baseline, domain aggregate, SQL migration, and Diesel schema declarations only. They intentionally do not add application commands, persistence repositories, HTTP routes, automatic expiry jobs, or fulfillment behavior. Those belong to E7-C through E7-F and must be covered by PostgreSQL concurrency/idempotency tests.
+No HTTP routes or Order coupling are introduced. Application use cases and PostgreSQL persistence are wired as feature-level capabilities for later presentation integration. Automatic expiry processing and reservation history/read APIs remain follow-up work.

@@ -4,4 +4,5 @@ mod repositories;
 pub use repositories::{
     PostgresInventoryRepository, PostgresStockLedgerReconciliationRepository,
     PostgresStockMovementReadRepository, PostgresStockMovementRepository,
+    PostgresStockReservationRepository,
 };

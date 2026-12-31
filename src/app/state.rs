@@ -2,7 +2,7 @@ use crate::{
     features::{
         attribute::state::{AttributeReaderState, AttributeState},
         category::state::CategoryState,
-        inventory::state::InventoryReaderState,
+        inventory::state::{InventoryReaderState, InventoryWriterState},
         product::state::ProductState,
         product_type::state::{ProductTypeReaderState, ProductTypeState},
     },
@@ -18,10 +18,9 @@ pub struct AppFeatureStates {
     pub product_type: ProductTypeState,
     pub product_type_reader: ProductTypeReaderState,
     pub inventory_reader: InventoryReaderState,
+    pub inventory_writer: InventoryWriterState,
 }
 
-/// Implements `FromRef<AppState>` for a feature state by cloning the
-/// corresponding field out of the shared state.
 macro_rules! impl_app_state_extractor {
     ($source:ty => $target:ty, $field:ident) => {
         impl axum::extract::FromRef<$source> for $target {
@@ -41,22 +40,15 @@ pub struct AppState {
     pub product_type: ProductTypeState,
     pub product_type_reader: ProductTypeReaderState,
     pub inventory_reader: InventoryReaderState,
-    /// When set, mutating requests must present this as
-    /// `Authorization: Bearer <key>` (or `x-api-key: <key>`).
+    pub inventory_writer: InventoryWriterState,
     pub admin_api_key: Option<String>,
-    /// Kept for the `/ready` probe. `None` in tests that build the router
-    /// without a database.
     pub db_pool: Option<DbPool>,
     pub request_timeout_secs: u64,
     pub cors_allowed_origins: Vec<String>,
 }
 
-/// Runtime options that are not part of the feature states: auth, the
-/// readiness pool, and HTTP server tuning.
 pub struct AppStateOptions {
     pub admin_api_key: Option<String>,
-    /// Kept for the `/ready` probe. `None` in tests that build the router
-    /// without a database.
     pub db_pool: Option<DbPool>,
     pub request_timeout_secs: u64,
     pub cors_allowed_origins: Vec<String>,
@@ -72,6 +64,7 @@ impl AppState {
             product_type: features.product_type,
             product_type_reader: features.product_type_reader,
             inventory_reader: features.inventory_reader,
+            inventory_writer: features.inventory_writer,
             admin_api_key: options.admin_api_key,
             db_pool: options.db_pool,
             request_timeout_secs: options.request_timeout_secs,
@@ -87,3 +80,4 @@ impl_app_state_extractor!(AppState => ProductState, product);
 impl_app_state_extractor!(AppState => ProductTypeState, product_type);
 impl_app_state_extractor!(AppState => ProductTypeReaderState, product_type_reader);
 impl_app_state_extractor!(AppState => InventoryReaderState, inventory_reader);
+impl_app_state_extractor!(AppState => InventoryWriterState, inventory_writer);

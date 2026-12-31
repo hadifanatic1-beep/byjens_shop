@@ -28,9 +28,14 @@ use crate::{
             state::CategoryState,
         },
         inventory::{
-            application::ports::{InventoryRepository, StockMovementReadRepository},
-            infrastructure::{PostgresInventoryRepository, PostgresStockMovementReadRepository},
-            state::InventoryReaderState,
+            application::ports::{
+                InventoryRepository, StockMovementReadRepository, StockReservationRepository,
+            },
+            infrastructure::{
+                PostgresInventoryRepository, PostgresStockMovementReadRepository,
+                PostgresStockReservationRepository,
+            },
+            state::{InventoryReaderState, InventoryWriterState},
         },
         product::{
             application::ports::{
@@ -62,9 +67,6 @@ use crate::{
     shared::database::{DbPool, DbPoolSettings, create_pool_with_settings},
 };
 
-/// Database migrations embedded in the binary and applied on startup,
-/// so a fresh database (for example behind the Docker image) is
-/// brought up to date without a separate migration step.
 const MIGRATIONS: EmbeddedMigrations = embed_migrations!("migrations");
 
 pub async fn run() -> Result<()> {
@@ -74,9 +76,6 @@ pub async fn run() -> Result<()> {
     let config = Config::load()?;
 
     if config.admin_api_key.is_none() {
-        // Only reachable with APP_ENV=development plus the explicit
-        // ALLOW_UNAUTHENTICATED_WRITES=true opt-in; Config::load
-        // fails closed in every other case.
         tracing::warn!(
             "Unauthenticated local development mode explicitly enabled \
              (ALLOW_UNAUTHENTICATED_WRITES=true): mutating endpoints are open. \
@@ -110,10 +109,7 @@ pub async fn run() -> Result<()> {
         .await
         .with_context(|| format!("Failed to bind TCP listener on {}", config.server_address))?;
 
-    tracing::info!(
-        address = %config.server_address,
-        "HTTP server started successfully"
-    );
+    tracing::info!(address = %config.server_address, "HTTP server started successfully");
 
     serve(listener, app)
         .with_graceful_shutdown(shutdown_signal())
@@ -126,13 +122,10 @@ pub async fn run() -> Result<()> {
 fn run_migrations(database_url: &str) -> Result<()> {
     let mut connection = PgConnection::establish(database_url)
         .context("Failed to connect to the database to run migrations")?;
-
     connection
         .run_pending_migrations(MIGRATIONS)
         .map_err(|error| anyhow::anyhow!("Failed to run database migrations: {error}"))?;
-
     tracing::info!("Database migrations are up to date");
-
     Ok(())
 }
 
@@ -140,7 +133,6 @@ async fn shutdown_signal() {
     #[cfg(unix)]
     {
         use tokio::signal::unix::{SignalKind, signal};
-
         if let Ok(mut terminate) = signal(SignalKind::terminate()) {
             tokio::select! {
                 _ = tokio::signal::ctrl_c() => {}
@@ -149,57 +141,46 @@ async fn shutdown_signal() {
             return;
         }
     }
-
     let _ = tokio::signal::ctrl_c().await;
 }
 
 fn init_tracing() {
     let filter = EnvFilter::try_from_default_env()
         .unwrap_or_else(|_| EnvFilter::new("info,byjens_shop=debug,tower_http=info"));
-
-    fmt()
-        .with_env_filter(filter)
-        .with_target(true)
-        .compact()
-        .init();
+    fmt().with_env_filter(filter).with_target(true).compact().init();
 }
 
 fn build_app(pool: DbPool, config: &Config) -> Router {
     let readiness_pool = pool.clone();
     let category_repository: Arc<dyn CategoryRepository> =
         Arc::new(PostgresCategoryRepository::new(pool.clone()));
-
     let attribute_repository: Arc<dyn AttributeRepository> =
         Arc::new(PostgresAttributeRepository::new(pool.clone()));
-
     let attribute_read_repository: Arc<dyn AttributeReadRepository> =
         Arc::new(PostgresAttributeReadRepository::new(pool.clone()));
-
     let product_type_repository: Arc<dyn ProductTypeRepository> =
         Arc::new(PostgresProductTypeRepository::new(pool.clone()));
-
     let axis_config_repository: Arc<dyn AxisConfigRepository> =
         Arc::new(PostgresAxisConfigRepository::new(pool.clone()));
-
     let product_type_read_repository: Arc<dyn ProductTypeReadRepository> =
         Arc::new(PostgresProductTypeReadRepository::new(pool.clone()));
-
     let category_filter_repository: Arc<dyn CategoryFilterRepository> =
         Arc::new(PostgresCategoryFilterRepository::new(pool.clone()));
-
     let product_variant_repository: Arc<dyn ProductVariantRepository> =
         Arc::new(PostgresProductVariantRepository::new(pool.clone()));
-
     let product_repository: Arc<dyn ProductRepository> =
         Arc::new(PostgresProductRepository::new(pool.clone()));
 
-    // Product owns the outbox; Inventory owns the consumer transaction
-    // and inbox. The relay is wired only at the application boundary.
+    // Product owns the outbox; Inventory owns the consumer transaction and inbox.
     let inventory_repository: Arc<dyn InventoryRepository> =
         Arc::new(PostgresInventoryRepository::new(pool.clone()));
     let inventory_read_repository: Arc<dyn StockMovementReadRepository> =
         Arc::new(PostgresStockMovementReadRepository::new(pool.clone()));
     let inventory_reader_state = InventoryReaderState::new(inventory_read_repository);
+    let inventory_reservation_repository: Arc<dyn StockReservationRepository> =
+        Arc::new(PostgresStockReservationRepository::new(pool.clone()));
+    let inventory_writer_state = InventoryWriterState::new(inventory_reservation_repository);
+
     let lifecycle_dispatcher: Arc<dyn SellableItemRegistry> = Arc::new(
         InventorySellableItemAdapter::new(Arc::clone(&inventory_repository)),
     );
@@ -212,11 +193,9 @@ fn build_app(pool: DbPool, config: &Config) -> Router {
     let category_product_type_catalog: Arc<dyn CategoryProductTypeCatalog> = Arc::new(
         CategoryProductTypeCatalogAdapter::new(Arc::clone(&product_type_read_repository)),
     );
-
     let category_attribute_catalog: Arc<dyn CategoryAttributeCatalog> = Arc::new(
         CategoryAttributeCatalogAdapter::new(Arc::clone(&attribute_read_repository)),
     );
-
     let category_state = CategoryState::new(
         category_repository,
         category_filter_repository,
@@ -225,7 +204,6 @@ fn build_app(pool: DbPool, config: &Config) -> Router {
     );
     let attribute_state = AttributeState::new(Arc::clone(&attribute_repository));
     let attribute_reader_state = AttributeReaderState::new(Arc::clone(&attribute_read_repository));
-
     let attribute_validator = Arc::new(AttributeValueValidator::new(Arc::clone(
         &attribute_read_repository,
     )));
@@ -233,28 +211,23 @@ fn build_app(pool: DbPool, config: &Config) -> Router {
         attribute_validator,
         Arc::clone(&attribute_read_repository),
     ));
-
     let product_type_catalog: Arc<dyn ProductTypeCatalog> = Arc::new(
         ProductTypeCatalogAdapter::new(Arc::clone(&product_type_read_repository)),
     );
-
     let product_state = ProductState::new(
         product_repository,
         Arc::clone(&product_variant_repository),
         attribute_catalog,
         product_type_catalog,
     );
-
     let product_type_attribute_catalog: Arc<dyn ProductTypeAttributeCatalog> = Arc::new(
         ProductTypeAttributeCatalogAdapter::new(Arc::clone(&attribute_read_repository)),
     );
-
     let product_type_state = ProductTypeState::new(
         product_type_repository,
         product_type_attribute_catalog,
         axis_config_repository,
     );
-
     let product_type_reader_state = ProductTypeReaderState::new(product_type_read_repository);
 
     let state = AppState::new(
@@ -266,6 +239,7 @@ fn build_app(pool: DbPool, config: &Config) -> Router {
             product_type: product_type_state,
             product_type_reader: product_type_reader_state,
             inventory_reader: inventory_reader_state,
+            inventory_writer: inventory_writer_state,
         },
         AppStateOptions {
             admin_api_key: config.admin_api_key.clone(),
