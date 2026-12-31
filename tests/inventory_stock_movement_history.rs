@@ -256,7 +256,22 @@ async fn movement_detail_returns_the_scoped_immutable_ledger_entry() {
         .find_by_id(item, warehouse, created.movement.id())
         .await
         .expect("movement detail");
-    assert_eq!(found, created.movement);
+    assert_eq!(found.id(), created.movement.id());
+    assert_eq!(found.inventory_item_id(), created.movement.inventory_item_id());
+    assert_eq!(found.warehouse_id(), created.movement.warehouse_id());
+    assert_eq!(found.sequence(), created.movement.sequence());
+    assert_eq!(found.movement_type(), created.movement.movement_type());
+    assert_eq!(found.quantity_delta(), created.movement.quantity_delta());
+    assert_eq!(found.quantity_before(), created.movement.quantity_before());
+    assert_eq!(found.quantity_after(), created.movement.quantity_after());
+    assert_eq!(found.reason_code(), created.movement.reason_code());
+    assert_eq!(found.idempotency_key(), created.movement.idempotency_key());
+    assert_eq!(found.source(), created.movement.source());
+    // PostgreSQL TIMESTAMPTZ stores microsecond precision.
+    assert_eq!(
+        found.recorded_at().timestamp_micros(),
+        created.movement.recorded_at().timestamp_micros()
+    );
 
     let missing = reader
         .find_by_id(item, warehouse, StockMovementId::new())
