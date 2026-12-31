@@ -9,7 +9,7 @@ use uuid::Uuid;
 
 use byjens_shop::{
     features::order::{
-        OrderReservationCompletion, PostgresOrderReservationRepository,
+        OrderReservationCompletion, OrderReservationRepository, PostgresOrderReservationRepository,
     },
     shared::database::create_pool,
 };

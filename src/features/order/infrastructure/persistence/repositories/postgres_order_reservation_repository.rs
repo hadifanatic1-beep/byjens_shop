@@ -475,6 +475,7 @@ impl OrderReservationRepository for PostgresOrderReservationRepository {
                        AND line.order_item_id = $2
                        AND line.status IN ('pending', 'reserved')
                        AND (line.reservation_id IS NULL OR line.reservation_id = $5)
+                       AND (line.inventory_item_id IS NULL OR line.inventory_item_id = $4)
                        AND EXISTS (
                            SELECT 1 FROM order_reservation_attempts AS attempt
                            WHERE attempt.order_id = $1
@@ -617,10 +618,10 @@ impl OrderReservationRepository for PostgresOrderReservationRepository {
     ) -> Result<(), OrderReservationRepositoryError> {
         let (terminal_status, attempt_status, line_predicate) = match completion {
             OrderReservationCompletion::Reserved => {
-                ("reserved", "reserving", "status <> 'reserved'")
+                ("reserved", "reserving", "line.status <> 'reserved'")
             }
             OrderReservationCompletion::Compensated => {
-                ("failed", "compensating", "status NOT IN ('released', 'failed')")
+                ("failed", "compensating", "line.status NOT IN ('released', 'failed')")
             }
         };
 
