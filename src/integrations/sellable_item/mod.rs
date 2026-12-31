@@ -11,9 +11,9 @@ mod inventory_sellable_item_adapter;
 use std::error::Error as StdError;
 
 use async_trait::async_trait;
-use thiserror::Error;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
+use thiserror::Error;
 use uuid::Uuid;
 
 pub use inventory_sellable_item_adapter::InventorySellableItemAdapter;
