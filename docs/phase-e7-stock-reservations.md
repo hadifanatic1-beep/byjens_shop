@@ -16,7 +16,7 @@ For one stock-level row:
 
 - `on_hand_quantity` is physically held stock and is changed only by stock movements.
 - `reserved_quantity` is the amount committed to active reservations and is a projection updated atomically by E7-C.
-- Reserving or releasing stock never inserts a `inventory_stock_movements` row.
+- Reserving or releasing stock never inserts an `inventory_stock_movements` row.
 - Fulfillment is the point at which reserved units become an actual outbound movement. E7-D must atomically decrement on-hand and reserved quantities and append the corresponding Issue movement in the same transaction.
 
 The existing `inventory_stock_levels.reserved_quantity` column and its `0 <= reserved_quantity <= on_hand_quantity` constraint are reused; E7-B does not duplicate this counter in a second projection.
