@@ -12,7 +12,7 @@ use uuid::Uuid;
 use crate::{
     features::inventory::{
         application::ports::{
-            MovementOperation, StockMovementDraft, StockMovementRepository,
+            StockMovementDraft, StockMovementRepository,
             StockMovementRepositoryError, StockMovementResult,
         },
         domain::{
