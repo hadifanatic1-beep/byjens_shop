@@ -8,12 +8,11 @@ use tokio::net::TcpListener;
 use tracing_subscriber::{EnvFilter, fmt};
 
 use crate::{
-    app::{AppState, AppStateOptions, config::Config, router::app_router, sellable_item_lifecycle_relay::run_sellable_item_lifecycle_relay},
+    app::{
+        AppState, AppStateOptions, config::Config, router::app_router,
+        sellable_item_lifecycle_relay::run_sellable_item_lifecycle_relay,
+    },
     features::{
-        inventory::{
-            application::ports::InventoryRepository,
-            infrastructure::PostgresInventoryRepository,
-        },
         attribute::{
             application::AttributeValueValidator,
             application::ports::{AttributeReadRepository, AttributeRepository},
@@ -27,6 +26,9 @@ use crate::{
             },
             infrastructure::{PostgresCategoryFilterRepository, PostgresCategoryRepository},
             state::CategoryState,
+        },
+        inventory::{
+            application::ports::InventoryRepository, infrastructure::PostgresInventoryRepository,
         },
         product::{
             application::ports::{
