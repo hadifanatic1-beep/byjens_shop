@@ -18,11 +18,12 @@ use crate::{
 
 /// Rejects requests for which no trusted authentication middleware inserted
 /// an authenticated principal.
-pub async fn require_authenticated(
-    request: axum::extract::Request,
-    next: Next,
-) -> Response {
-    if request.extensions().get::<AuthenticatedPrincipal>().is_none() {
+pub async fn require_authenticated(request: axum::extract::Request, next: Next) -> Response {
+    if request
+        .extensions()
+        .get::<AuthenticatedPrincipal>()
+        .is_none()
+    {
         return unauthorized();
     }
 
@@ -93,7 +94,9 @@ mod tests {
             Uuid::new_v4(),
             Uuid::new_v4(),
             audience,
-            permissions.iter().map(|permission| (*permission).to_owned()),
+            permissions
+                .iter()
+                .map(|permission| (*permission).to_owned()),
         )
     }
 

@@ -44,10 +44,8 @@ pub async fn authenticate_session(
     mut request: Request,
     next: Next,
 ) -> Response {
-    let Some(raw_token) = extract_session_token(
-        request.headers(),
-        state.audience.cookie_name(),
-    ) else {
+    let Some(raw_token) = extract_session_token(request.headers(), state.audience.cookie_name())
+    else {
         return unauthorized();
     };
 
@@ -66,7 +64,9 @@ pub async fn authenticate_session(
         }
     };
 
-    request.extensions_mut().insert::<AuthenticatedPrincipal>(principal);
+    request
+        .extensions_mut()
+        .insert::<AuthenticatedPrincipal>(principal);
     next.run(request).await
 }
 

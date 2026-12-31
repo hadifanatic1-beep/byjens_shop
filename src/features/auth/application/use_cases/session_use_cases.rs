@@ -41,9 +41,7 @@ pub enum SessionUseCaseError {
     Repository(#[from] SessionRepositoryError),
 }
 
-fn normalize_metadata(
-    metadata: SessionMetadata,
-) -> Result<SessionMetadata, SessionUseCaseError> {
+fn normalize_metadata(metadata: SessionMetadata) -> Result<SessionMetadata, SessionUseCaseError> {
     fn normalize(
         value: Option<String>,
         max_chars: usize,
@@ -103,20 +101,16 @@ impl CreateSession {
         now: DateTime<Utc>,
     ) -> Result<IssuedSession, SessionUseCaseError> {
         let metadata = normalize_metadata(input.metadata)?;
-        let absolute_expires_at = now
-            .checked_add_signed(self.absolute_timeout)
-            .ok_or_else(|| {
-                SessionUseCaseError::InvalidInput(
-                    "Absolute session expiry is out of range".to_owned(),
-                )
-            })?;
-        let idle_expires_at = now
-            .checked_add_signed(self.idle_timeout)
-            .ok_or_else(|| {
-                SessionUseCaseError::InvalidInput(
-                    "Idle session expiry is out of range".to_owned(),
-                )
-            })?;
+        let absolute_expires_at =
+            now.checked_add_signed(self.absolute_timeout)
+                .ok_or_else(|| {
+                    SessionUseCaseError::InvalidInput(
+                        "Absolute session expiry is out of range".to_owned(),
+                    )
+                })?;
+        let idle_expires_at = now.checked_add_signed(self.idle_timeout).ok_or_else(|| {
+            SessionUseCaseError::InvalidInput("Idle session expiry is out of range".to_owned())
+        })?;
 
         let token = SessionToken::generate();
         let session_id = Uuid::new_v4();
@@ -201,21 +195,15 @@ mod tests {
 
     #[test]
     fn create_session_rejects_non_positive_or_inverted_timeouts() {
-        let repository = Arc::new(
-            crate::features::auth::application::ports::MockSessionRepository::new(),
+        let repository =
+            Arc::new(crate::features::auth::application::ports::MockSessionRepository::new());
+        assert!(
+            CreateSession::new(repository.clone(), Duration::zero(), Duration::hours(1),).is_err()
         );
-        assert!(CreateSession::new(
-            repository.clone(),
-            Duration::zero(),
-            Duration::hours(1),
-        )
-        .is_err());
-        assert!(CreateSession::new(
-            repository.clone(),
-            Duration::hours(2),
-            Duration::hours(1),
-        )
-        .is_err());
+        assert!(
+            CreateSession::new(repository.clone(), Duration::hours(2), Duration::hours(1),)
+                .is_err()
+        );
         assert!(ValidateSession::new(repository, Duration::seconds(-1)).is_err());
     }
 
