@@ -22,3 +22,6 @@ pub use order_reservation_repository::{
 pub use order_inventory_gateway::MockOrderInventoryGateway;
 #[cfg(test)]
 pub use order_repository::MockOrderRepository;
+
+#[cfg(test)]
+pub use order_reservation_repository::MockOrderReservationRepository;

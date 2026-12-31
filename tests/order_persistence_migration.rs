@@ -1,11 +1,18 @@
 //! PostgreSQL constraints for Order persistence, using a disposable database.
 
-use std::{env, error::Error};
+use std::{env, error::Error, time::Duration};
 
 use diesel::connection::SimpleConnection;
 use diesel::{Connection, PgConnection, prelude::*, sql_query, sql_types};
 use diesel_migrations::{EmbeddedMigrations, MigrationHarness, embed_migrations};
 use uuid::Uuid;
+
+use byjens_shop::{
+    features::order::{
+        OrderReservationCompletion, PostgresOrderReservationRepository,
+    },
+    shared::database::create_pool,
+};
 
 const MIGRATIONS: EmbeddedMigrations = embed_migrations!("migrations");
 
@@ -301,4 +308,161 @@ fn reservation_attempt_claim_is_exclusive_and_recoverable_after_lease_expiry() {
     assert_eq!(reclaimed.claim_token, recovery_token);
     assert_eq!(reclaimed.attempt_count, 2);
     assert_eq!(reclaimed.status, "reserving");
+}
+
+
+fn insert_order_with_item(conn: &mut PgConnection, order_id: Uuid, item_id: Uuid) {
+    sql_query(
+        "INSERT INTO orders (
+            id, number, buyer_user_id, status,
+            buyer_first_name, buyer_last_name, buyer_phone, buyer_email,
+            recipient_name, recipient_phone, shipping_country, shipping_region,
+            shipping_city, shipping_postal_code, shipping_address_line_1,
+            shipping_address_line_2, shipping_latitude_e7, shipping_longitude_e7,
+            currency, subtotal_minor, total_minor, total_quantity,
+            reservation_expires_at, created_at, updated_at
+        ) VALUES (
+            $1, 'ORD-REPO-0001', $2, 'pending_payment',
+            'Ada', 'Lovelace', '+12025550100', NULL,
+            'Ada Lovelace', '+12025550100', 'US', NULL,
+            'Ashburn', NULL, '123 Main Street',
+            NULL, NULL, NULL,
+            'USD', 1000, 1000, 2, NOW() + INTERVAL '15 minutes', NOW(), NOW()
+        )",
+    )
+    .bind::<sql_types::Uuid, _>(order_id)
+    .bind::<sql_types::Uuid, _>(Uuid::new_v4())
+    .execute(conn)
+    .expect("order insert succeeds");
+
+    sql_query(
+        "INSERT INTO order_items (
+            id, order_id, product_id, variant_id, sku_snapshot, title_snapshot,
+            quantity, fulfilled_quantity, unit_price_minor, line_total_minor
+        ) VALUES ($1, $2, $3, NULL, 'SKU-REPO-1', 'Repository test item', 2, 0, 500, 1000)",
+    )
+    .bind::<sql_types::Uuid, _>(item_id)
+    .bind::<sql_types::Uuid, _>(order_id)
+    .bind::<sql_types::Uuid, _>(Uuid::new_v4())
+    .execute(conn)
+    .expect("order item insert succeeds");
+}
+
+#[tokio::test]
+async fn reservation_repository_keeps_idempotency_keys_stable_and_persists_compensation() {
+    let db = ScratchDatabase::create();
+    let order_id = Uuid::new_v4();
+    let item_id = Uuid::new_v4();
+
+    let mut conn = db.connect();
+    insert_order_with_item(&mut conn, order_id, item_id);
+    drop(conn);
+
+    let pool = create_pool(&db.url).expect("database pool is created");
+    let repository = PostgresOrderReservationRepository::new(pool.clone());
+
+    repository
+        .initialize(order_id, "MAIN")
+        .await
+        .expect("reservation workflow initializes");
+    let first_claim = repository
+        .claim_next(Duration::from_secs(30))
+        .await
+        .expect("claim query succeeds")
+        .expect("initialized attempt is claimable");
+
+    assert_eq!(first_claim.order_id, order_id);
+    assert_eq!(first_claim.lines.len(), 1);
+    let stable_reserve_key = first_claim.lines[0].idempotency_key;
+    let stable_release_key = first_claim.lines[0].release_idempotency_key;
+
+    repository
+        .initialize(order_id, "MAIN")
+        .await
+        .expect("initialization is idempotent");
+    repository
+        .release_claim(order_id, first_claim.claim_token, "simulated transient failure")
+        .await
+        .expect("worker can release its claim");
+
+    let retry_claim = repository
+        .claim_next(Duration::from_secs(30))
+        .await
+        .expect("retry claim query succeeds")
+        .expect("released attempt is claimable again");
+
+    assert_eq!(retry_claim.lines[0].idempotency_key, stable_reserve_key);
+    assert_eq!(
+        retry_claim.lines[0].release_idempotency_key,
+        stable_release_key
+    );
+
+    let inventory_item_id = Uuid::new_v4();
+    let reservation_id = Uuid::new_v4();
+    repository
+        .record_reserved(
+            order_id,
+            retry_claim.claim_token,
+            item_id,
+            inventory_item_id,
+            reservation_id,
+        )
+        .await
+        .expect("successful reserve result is persisted");
+    repository
+        .begin_compensation(order_id, retry_claim.claim_token)
+        .await
+        .expect("attempt enters compensation");
+    repository
+        .mark_release_pending(order_id, retry_claim.claim_token, item_id)
+        .await
+        .expect("release intent is persisted before the gateway call");
+    repository
+        .record_released(order_id, retry_claim.claim_token, item_id)
+        .await
+        .expect("successful release result is persisted");
+    repository
+        .complete(
+            order_id,
+            retry_claim.claim_token,
+            OrderReservationCompletion::Compensated,
+        )
+        .await
+        .expect("fully compensated attempt reaches its terminal state");
+
+    assert!(
+        repository
+            .claim_next(Duration::from_secs(30))
+            .await
+            .expect("terminal attempts are excluded from recovery")
+            .is_none()
+    );
+}
+
+#[tokio::test]
+async fn reservation_repository_rejects_reinitialization_with_a_different_warehouse() {
+    let db = ScratchDatabase::create();
+    let order_id = Uuid::new_v4();
+    let item_id = Uuid::new_v4();
+
+    let mut conn = db.connect();
+    insert_order_with_item(&mut conn, order_id, item_id);
+    drop(conn);
+
+    let pool = create_pool(&db.url).expect("database pool is created");
+    let repository = PostgresOrderReservationRepository::new(pool);
+
+    repository
+        .initialize(order_id, "MAIN")
+        .await
+        .expect("first initialization succeeds");
+    let error = repository
+        .initialize(order_id, "SECONDARY")
+        .await
+        .expect_err("warehouse cannot change after attempt initialization");
+
+    assert!(matches!(
+        error,
+        byjens_shop::features::order::OrderReservationRepositoryError::Conflict
+    ));
 }
