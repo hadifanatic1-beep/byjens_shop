@@ -516,8 +516,12 @@ impl StockReservationRepository for PostgresStockReservationRepository {
                 .await?;
                 return Ok(result(existing, level, None, true));
             }
-            if event_by_key(&mut conn, command.idempotency_key).await?.is_some()
-                || movement_by_key(&mut conn, command.idempotency_key).await?.is_some()
+            if event_by_key(&mut conn, command.idempotency_key)
+                .await?
+                .is_some()
+                || movement_by_key(&mut conn, command.idempotency_key)
+                    .await?
+                    .is_some()
             {
                 return Err(StockReservationRepositoryError::IdempotencyConflict);
             }
@@ -634,9 +638,7 @@ impl StockReservationRepository for PostgresStockReservationRepository {
             Ok(value) => Ok(value),
             Err(StockReservationRepositoryError::IdempotencyConflict) => {
                 let mut conn = self.pool.get().await.map_err(pool_error)?;
-                if let Some(winner) =
-                    reservation_by_key(&mut conn, command.idempotency_key).await?
-                {
+                if let Some(winner) = reservation_by_key(&mut conn, command.idempotency_key).await? {
                     if !same_create(&winner, &command) {
                         return Err(StockReservationRepositoryError::IdempotencyConflict);
                     }
@@ -852,8 +854,7 @@ impl PostgresStockReservationRepository {
                         return Err(StockReservationRepositoryError::IdempotencyConflict);
                     }
                     let reservation =
-                        reservation_by_id(&mut conn, command.reservation_id.value(), false)
-                            .await?;
+                        reservation_by_id(&mut conn, command.reservation_id.value(), false).await?;
                     let level = level_by_pair(&mut conn, item_id, warehouse_id, false).await?;
                     Ok(result(reservation, level, movement, true))
                 } else {
