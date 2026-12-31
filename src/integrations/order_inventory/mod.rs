@@ -27,7 +27,7 @@ use crate::{
         },
     },
     integrations::sellable_item::SellableItemReference,
-    schema::sellable_items,
+    schema::{product_variants, sellable_items},
     shared::database::DbPool,
 };
 
@@ -64,6 +64,8 @@ impl InventoryOrderGateway {
 
         let result = if let Some(variant_id) = variant_id {
             sellable_items::table
+                .inner_join(product_variants::table)
+                .filter(product_variants::product_id.eq(product_id))
                 .filter(sellable_items::product_variant_id.eq(variant_id))
                 .select(sellable_items::id)
                 .first::<Uuid>(&mut conn)
