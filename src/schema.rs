@@ -283,6 +283,8 @@ diesel::allow_tables_to_appear_in_same_query!(
     product_type_attributes,
     inventory_items,
     inventory_stock_levels,
+    inventory_lifecycle_inbox,
+    product_sellable_item_outbox,
     warehouses,
     product_type_axis_config_version_axes,
     product_type_axis_config_versions,
