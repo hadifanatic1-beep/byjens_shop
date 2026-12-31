@@ -1,6 +1,43 @@
 // @generated automatically by Diesel CLI.
 
 diesel::table! {
+    delivery_methods (id) {
+        id -> Uuid,
+        #[max_length = 32]
+        code -> Varchar,
+        #[max_length = 120]
+        title -> Varchar,
+        fee_minor -> Int8,
+        #[max_length = 3]
+        currency -> Varchar,
+        min_delivery_days -> Int4,
+        max_delivery_days -> Int4,
+        is_active -> Bool,
+        created_at -> Timestamptz,
+        updated_at -> Timestamptz,
+    }
+}
+
+diesel::table! {
+    delivery_coverage_rules (id) {
+        id -> Uuid,
+        delivery_method_id -> Uuid,
+        #[max_length = 2]
+        country_code -> Varchar,
+        #[max_length = 160]
+        region -> Nullable<Varchar>,
+        #[max_length = 160]
+        city -> Nullable<Varchar>,
+        #[max_length = 32]
+        postal_code_prefix -> Nullable<Varchar>,
+        priority -> Int4,
+        is_active -> Bool,
+        created_at -> Timestamptz,
+        updated_at -> Timestamptz,
+    }
+}
+
+diesel::table! {
     delivery_addresses (id) {
         id -> Uuid,
         owner_user_id -> Uuid,
@@ -438,6 +475,7 @@ diesel::table! {
     }
 }
 
+diesel::joinable!(delivery_coverage_rules -> delivery_methods (delivery_method_id));
 diesel::joinable!(order_items -> orders (order_id));
 diesel::joinable!(order_reservation_attempts -> orders (order_id));
 diesel::joinable!(order_item_reservations -> orders (order_id));
@@ -466,6 +504,8 @@ diesel::joinable!(sellable_items -> products (product_id));
 diesel::joinable!(variant_attribute_options -> product_variants (variant_id));
 
 diesel::allow_tables_to_appear_in_same_query!(
+    delivery_methods,
+    delivery_coverage_rules,
     delivery_addresses,
     attribute_options,
     order_items,
