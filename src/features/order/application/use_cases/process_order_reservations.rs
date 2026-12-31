@@ -471,7 +471,7 @@ mod tests {
         inventory
             .expect_reserve()
             .once()
-            .returning(|_| Err(OrderInventoryGatewayError::WarehouseUnavailable));
+            .returning(|_| Err(OrderInventoryGatewayError::InsufficientStock));
 
         let workflow = ProcessOrderReservations::new(
             Arc::new(repository),
@@ -484,6 +484,76 @@ mod tests {
             .process_next()
             .await
             .expect("definitive failure is compensated");
+
+        assert_eq!(
+            outcome,
+            OrderReservationWorkflowOutcome::Compensated { order_id }
+        );
+    }
+
+    #[tokio::test]
+    async fn expired_attempt_compensates_reserved_lines_without_releasing_expired_inventory() {
+        let order_id = Uuid::new_v4();
+        let claim_token = Uuid::new_v4();
+        let inventory_item_id = Uuid::new_v4();
+        let reservation_id = Uuid::new_v4();
+        let mut reserved = pending_line(Uuid::new_v4());
+        reserved.status = OrderItemReservationStatus::Reserved;
+        reserved.inventory_item_id = Some(inventory_item_id);
+        reserved.reservation_id = Some(reservation_id);
+
+        let mut claimed = claim(
+            order_id,
+            claim_token,
+            vec![reserved, pending_line(Uuid::new_v4())],
+        );
+        claimed.reservation_expires_at = Utc::now() - ChronoDuration::seconds(1);
+
+        let mut repository = MockOrderReservationRepository::new();
+        repository
+            .expect_claim_next()
+            .once()
+            .returning(move |_| Ok(Some(claimed.clone())));
+        repository
+            .expect_record_line_failed()
+            .once()
+            .returning(|_, _, _, _| Ok(()));
+        repository
+            .expect_begin_compensation()
+            .once()
+            .returning(|_, _| Ok(()));
+        repository
+            .expect_renew_claim()
+            .once()
+            .returning(|_, _, _| Ok(Utc::now() + ChronoDuration::seconds(45)));
+        repository
+            .expect_mark_release_pending()
+            .once()
+            .returning(|_, _, _| Ok(()));
+        repository
+            .expect_record_released()
+            .once()
+            .returning(|_, _, _| Ok(()));
+        repository
+            .expect_complete()
+            .once()
+            .returning(|_, _, _| Ok(()));
+
+        let mut inventory = MockOrderInventoryGateway::new();
+        inventory.expect_reserve().never();
+        inventory.expect_release().never();
+
+        let workflow = ProcessOrderReservations::new(
+            Arc::new(repository),
+            Arc::new(inventory),
+            Duration::from_secs(30),
+        )
+        .expect("workflow is configured with a valid lease");
+
+        let outcome = workflow
+            .process_next()
+            .await
+            .expect("expired attempt is compensated");
 
         assert_eq!(
             outcome,
