@@ -257,7 +257,10 @@ async fn movement_detail_returns_the_scoped_immutable_ledger_entry() {
         .await
         .expect("movement detail");
     assert_eq!(found.id(), created.movement.id());
-    assert_eq!(found.inventory_item_id(), created.movement.inventory_item_id());
+    assert_eq!(
+        found.inventory_item_id(),
+        created.movement.inventory_item_id()
+    );
     assert_eq!(found.warehouse_id(), created.movement.warehouse_id());
     assert_eq!(found.sequence(), created.movement.sequence());
     assert_eq!(found.movement_type(), created.movement.movement_type());
