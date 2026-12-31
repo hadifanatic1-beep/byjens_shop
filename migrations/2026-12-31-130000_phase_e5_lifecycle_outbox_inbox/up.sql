@@ -33,7 +33,10 @@ CREATE TABLE product_sellable_item_outbox (
     CONSTRAINT chk_product_sellable_item_outbox_attempts
         CHECK (attempts >= 0),
     CONSTRAINT chk_product_sellable_item_outbox_event_type
-        CHECK (event_type IN ('sellable_item.registered', 'sellable_item.retired')),
+        CHECK (
+            (event_type = 'sellable_item.registered' AND subject_revision = 1)
+            OR (event_type = 'sellable_item.retired' AND subject_revision = 2)
+        ),
     CONSTRAINT chk_product_sellable_item_outbox_claim
         CHECK ((claimed_until IS NULL) = (claim_token IS NULL)),
     CONSTRAINT chk_product_sellable_item_outbox_terminal
