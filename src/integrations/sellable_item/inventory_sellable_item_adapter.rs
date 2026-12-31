@@ -50,6 +50,16 @@ impl SellableItemRegistry for InventorySellableItemAdapter {
         }
     }
 
+    async fn apply_lifecycle_event(
+        &self,
+        event: super::SellableItemLifecycleEvent,
+    ) -> Result<(), SellableItemRegistryError> {
+        self.repository
+            .apply_lifecycle_event(event)
+            .await
+            .map_err(Self::unavailable)
+    }
+
     async fn unregister(
         &self,
         reference: SellableItemReference,
