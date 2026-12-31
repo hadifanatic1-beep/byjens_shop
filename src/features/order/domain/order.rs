@@ -21,6 +21,7 @@ pub struct Order {
     currency: CurrencyCode,
     subtotal_minor: i64,
     total_minor: i64,
+    total_quantity: i64,
     reservation_expires_at: Option<DateTime<Utc>>,
     created_at: DateTime<Utc>,
     updated_at: DateTime<Utc>,
@@ -46,6 +47,7 @@ impl Order {
         }
 
         let mut subtotal = Money::new(0, currency.clone())?;
+        let mut total_quantity = 0_i64;
         for (index, item) in items.iter().enumerate() {
             if item.unit_price().currency() != &currency {
                 return Err(OrderDomainError::CurrencyMismatch);
@@ -57,12 +59,14 @@ impl Order {
                 return Err(OrderDomainError::DuplicateOrderItem);
             }
             subtotal = subtotal.checked_add(item.line_total())?;
+            total_quantity = total_quantity.checked_add(item.quantity())
+                .ok_or(OrderDomainError::MoneyOverflow)?;
         }
 
         Ok(Self {
             id, number, status: OrderStatus::PendingPayment, buyer, shipping_address,
             items, currency, subtotal_minor: subtotal.amount_minor(),
-            total_minor: subtotal.amount_minor(), reservation_expires_at,
+            total_minor: subtotal.amount_minor(), total_quantity, reservation_expires_at,
             created_at: now, updated_at: now,
         })
     }
@@ -82,9 +86,7 @@ impl Order {
     pub fn fulfilled_quantity(&self) -> i64 {
         self.items.iter().map(OrderItem::fulfilled_quantity).sum()
     }
-    pub fn total_quantity(&self) -> i64 {
-        self.items.iter().map(OrderItem::quantity).sum()
-    }
+    pub fn total_quantity(&self) -> i64 { self.total_quantity }
 
     pub fn confirm_payment(&mut self, now: DateTime<Utc>) -> std::result::Result<(), OrderDomainError> {
         self.ensure_timestamp(now)?;
