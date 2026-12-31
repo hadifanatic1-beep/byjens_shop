@@ -23,6 +23,7 @@ use crate::{
     features::{
         attribute::presentation::http::route::attribute_routes,
         category::presentation::http::route::category_routes,
+        inventory::presentation::http::route::inventory_routes,
         product::presentation::http::route::product_routes,
         product_type::presentation::http::route::product_type_routes,
     },
@@ -43,6 +44,7 @@ pub fn app_router(state: AppState) -> Router {
         .nest("/attributes", attribute_routes())
         .nest("/products", product_routes())
         .nest("/product-types", product_type_routes())
+        .nest("/inventory", inventory_routes())
         .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
         .layer(TimeoutLayer::with_status_code(
             StatusCode::REQUEST_TIMEOUT,
@@ -214,6 +216,10 @@ mod tests {
             },
             state::ProductState,
         },
+        inventory::{
+            application::ports::MockStockMovementReadRepository,
+            state::InventoryReaderState,
+        },
         product_type::{
             application::ports::{
                 MockAttributeCatalog as MockProductTypeAttributeCatalog, MockAxisConfigRepository,
@@ -260,6 +266,7 @@ mod tests {
                 Arc::new(MockAxisConfigRepository::new()),
             ),
             ProductTypeReaderState::new(Arc::new(MockProductTypeReadRepository::new())),
+            InventoryReaderState::new(Arc::new(MockStockMovementReadRepository::new())),
             crate::app::AppStateOptions {
                 admin_api_key,
                 db_pool: None,
@@ -444,5 +451,22 @@ mod tests {
                 .is_none(),
             "unconfigured origins must not receive an allow-origin grant"
         );
+    }
+
+    #[tokio::test]
+    async fn inventory_history_requires_source_type_and_source_id_together() {
+        let app = app_router(test_state(None));
+        let item_id = uuid::Uuid::new_v4();
+        let warehouse_id = uuid::Uuid::new_v4();
+        let uri = format!(
+            "/inventory/items/{item_id}/warehouses/{warehouse_id}/movements?source_type=supplier_delivery"
+        );
+
+        let response = app
+            .oneshot(Request::get(uri).body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+
+        assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
     }
 }

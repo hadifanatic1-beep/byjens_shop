@@ -1,4 +1,7 @@
 mod mapping;
 mod models;
 mod repositories;
-pub use repositories::{PostgresInventoryRepository, PostgresStockMovementRepository};
+pub use repositories::{
+    PostgresInventoryRepository, PostgresStockMovementReadRepository,
+    PostgresStockMovementRepository,
+};

@@ -43,6 +43,10 @@ use byjens_shop::{
             infrastructure::{PostgresCategoryFilterRepository, PostgresCategoryRepository},
             state::CategoryState,
         },
+        inventory::{
+            infrastructure::PostgresStockMovementReadRepository,
+            state::InventoryReaderState,
+        },
         product::{
             application::ports::{
                 AttributeCatalog, ProductRepository, ProductTypeCatalog, ProductVariantRepository,

@@ -2,6 +2,7 @@ use crate::{
     features::{
         attribute::state::{AttributeReaderState, AttributeState},
         category::state::CategoryState,
+        inventory::state::InventoryReaderState,
         product::state::ProductState,
         product_type::state::{ProductTypeReaderState, ProductTypeState},
     },
