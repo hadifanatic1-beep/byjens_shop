@@ -2,7 +2,9 @@
 
 use std::{env, error::Error};
 
-use diesel::{Connection, PgConnection, prelude::*, result::Error as DieselError, sql_query, sql_types};
+use diesel::{
+    Connection, PgConnection, prelude::*, result::Error as DieselError, sql_query, sql_types,
+};
 use diesel_migrations::{EmbeddedMigrations, MigrationHarness, embed_migrations};
 use uuid::Uuid;
 
@@ -139,13 +141,7 @@ fn ledger_and_stock_projection_commit_atomically_and_history_is_immutable() {
     let (item_id, warehouse_id) = create_zero_stock(&mut conn);
 
     conn.transaction::<(), DieselError, _>(|conn| {
-        insert_receipt(
-            conn,
-            item_id,
-            warehouse_id,
-            Uuid::new_v4(),
-            Uuid::new_v4(),
-        )?;
+        insert_receipt(conn, item_id, warehouse_id, Uuid::new_v4(), Uuid::new_v4())?;
         sql_query(
             "UPDATE inventory_stock_levels
              SET on_hand_quantity = 5, last_movement_sequence = 1, updated_at = now()
@@ -159,7 +155,10 @@ fn ledger_and_stock_projection_commit_atomically_and_history_is_immutable() {
     .expect("movement and projection commit together");
 
     assert_eq!(
-        count(&mut conn, "SELECT count(*) AS count FROM inventory_stock_movements"),
+        count(
+            &mut conn,
+            "SELECT count(*) AS count FROM inventory_stock_movements"
+        ),
         1
     );
     let level = sql_query(
@@ -180,11 +179,10 @@ fn ledger_and_stock_projection_commit_atomically_and_history_is_immutable() {
     .execute(&mut conn);
     assert!(movement_update.is_err(), "movement updates are rejected");
 
-    let movement_delete = sql_query(
-        "DELETE FROM inventory_stock_movements WHERE inventory_item_id = $1",
-    )
-    .bind::<sql_types::Uuid, _>(item_id)
-    .execute(&mut conn);
+    let movement_delete =
+        sql_query("DELETE FROM inventory_stock_movements WHERE inventory_item_id = $1")
+            .bind::<sql_types::Uuid, _>(item_id)
+            .execute(&mut conn);
     assert!(movement_delete.is_err(), "movement deletes are rejected");
 }
 
@@ -195,18 +193,18 @@ fn movement_without_matching_stock_projection_cannot_commit() {
     let (item_id, warehouse_id) = create_zero_stock(&mut conn);
 
     let result = conn.transaction::<(), DieselError, _>(|conn| {
-        insert_receipt(
-            conn,
-            item_id,
-            warehouse_id,
-            Uuid::new_v4(),
-            Uuid::new_v4(),
-        )?;
+        insert_receipt(conn, item_id, warehouse_id, Uuid::new_v4(), Uuid::new_v4())?;
         Ok(())
     });
-    assert!(result.is_err(), "ledger-only transaction must fail at commit");
+    assert!(
+        result.is_err(),
+        "ledger-only transaction must fail at commit"
+    );
     assert_eq!(
-        count(&mut conn, "SELECT count(*) AS count FROM inventory_stock_movements"),
+        count(
+            &mut conn,
+            "SELECT count(*) AS count FROM inventory_stock_movements"
+        ),
         0
     );
 }
@@ -228,7 +226,10 @@ fn stock_projection_without_matching_movement_cannot_commit() {
         .execute(conn)?;
         Ok(())
     });
-    assert!(result.is_err(), "projection-only transaction must fail at commit");
+    assert!(
+        result.is_err(),
+        "projection-only transaction must fail at commit"
+    );
     let level = sql_query(
         "SELECT last_movement_sequence, on_hand_quantity
          FROM inventory_stock_levels WHERE inventory_item_id = $1 AND warehouse_id = $2",
@@ -287,5 +288,8 @@ fn idempotency_key_and_stock_pair_sequence_are_unique() {
     .bind::<sql_types::Uuid, _>(warehouse_id)
     .bind::<sql_types::Uuid, _>(Uuid::new_v4())
     .execute(&mut conn);
-    assert!(duplicate_sequence.is_err(), "movement sequence is unique per stock pair");
+    assert!(
+        duplicate_sequence.is_err(),
+        "movement sequence is unique per stock pair"
+    );
 }

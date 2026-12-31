@@ -45,7 +45,10 @@ pub struct MovementSource {
 
 impl MovementSource {
     pub fn new(source_type: MovementSourceType, source_id: Uuid) -> Self {
-        Self { source_type, source_id }
+        Self {
+            source_type,
+            source_id,
+        }
     }
 
     pub fn source_type(&self) -> &MovementSourceType {
@@ -178,16 +181,40 @@ impl StockMovement {
         Ok(movement)
     }
 
-    pub fn id(&self) -> StockMovementId { self.id }
-    pub fn inventory_item_id(&self) -> InventoryItemId { self.inventory_item_id }
-    pub fn warehouse_id(&self) -> WarehouseId { self.warehouse_id }
-    pub fn sequence(&self) -> i64 { self.sequence }
-    pub fn movement_type(&self) -> StockMovementType { self.movement_type }
-    pub fn quantity_delta(&self) -> i64 { self.quantity_delta }
-    pub fn quantity_before(&self) -> i64 { self.quantity_before }
-    pub fn quantity_after(&self) -> i64 { self.quantity_after }
-    pub fn reason_code(&self) -> Option<&MovementReasonCode> { self.reason_code.as_ref() }
-    pub fn idempotency_key(&self) -> Uuid { self.idempotency_key }
-    pub fn source(&self) -> Option<&MovementSource> { self.source.as_ref() }
-    pub fn recorded_at(&self) -> DateTime<Utc> { self.recorded_at }
+    pub fn id(&self) -> StockMovementId {
+        self.id
+    }
+    pub fn inventory_item_id(&self) -> InventoryItemId {
+        self.inventory_item_id
+    }
+    pub fn warehouse_id(&self) -> WarehouseId {
+        self.warehouse_id
+    }
+    pub fn sequence(&self) -> i64 {
+        self.sequence
+    }
+    pub fn movement_type(&self) -> StockMovementType {
+        self.movement_type
+    }
+    pub fn quantity_delta(&self) -> i64 {
+        self.quantity_delta
+    }
+    pub fn quantity_before(&self) -> i64 {
+        self.quantity_before
+    }
+    pub fn quantity_after(&self) -> i64 {
+        self.quantity_after
+    }
+    pub fn reason_code(&self) -> Option<&MovementReasonCode> {
+        self.reason_code.as_ref()
+    }
+    pub fn idempotency_key(&self) -> Uuid {
+        self.idempotency_key
+    }
+    pub fn source(&self) -> Option<&MovementSource> {
+        self.source.as_ref()
+    }
+    pub fn recorded_at(&self) -> DateTime<Utc> {
+        self.recorded_at
+    }
 }

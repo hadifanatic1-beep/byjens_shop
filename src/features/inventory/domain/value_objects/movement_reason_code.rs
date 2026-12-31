@@ -2,7 +2,9 @@ use thiserror::Error;
 
 #[derive(Debug, Error, Clone, PartialEq, Eq)]
 pub enum MovementReasonCodeError {
-    #[error("Movement reason code must be a lowercase snake_case identifier of at most 32 characters")]
+    #[error(
+        "Movement reason code must be a lowercase snake_case identifier of at most 32 characters"
+    )]
     InvalidFormat,
 }
 
@@ -26,5 +28,7 @@ impl MovementReasonCode {
         Ok(Self(value))
     }
 
-    pub fn as_str(&self) -> &str { &self.0 }
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
 }

@@ -94,14 +94,7 @@ fn stock_level_starts_with_zero_movement_sequence() {
 #[test]
 fn stock_level_rejects_negative_movement_sequence() {
     assert_eq!(
-        StockLevel::reconstitute(
-            InventoryItemId::new(),
-            WarehouseId::new(),
-            0,
-            0,
-            -1,
-            now(),
-        ),
+        StockLevel::reconstitute(InventoryItemId::new(), WarehouseId::new(), 0, 0, -1, now(),)
         Err(InventoryDomainError::NegativeLastMovementSequence)
     );
 }
@@ -166,11 +159,7 @@ fn issue_movement_requires_negative_delta_and_non_negative_result() {
 
 #[test]
 fn movement_type_sign_and_non_zero_delta_are_enforced() {
-    let args = (
-        InventoryItemId::new(),
-        WarehouseId::new(),
-        Uuid::new_v4(),
-    );
+    let args = (InventoryItemId::new(), WarehouseId::new(), Uuid::new_v4());
     assert_eq!(
         StockMovement::record(
             StockMovementId::new(),
@@ -286,22 +275,25 @@ fn movement_reconstitution_checks_persisted_arithmetic() {
 #[test]
 fn movement_reason_codes_must_be_lowercase_snake_case() {
     assert!(MovementReasonCode::new("cycle_count").is_ok());
-    for invalid in ["", "CycleCount", "cycle-count", "_leading", "trailing_", "two__words"] {
-        assert!(MovementReasonCode::new(invalid).is_err(), "accepted {invalid:?}");
+    for invalid in [
+        "",
+        "CycleCount",
+        "cycle-count",
+        "_leading",
+        "trailing_",
+        "two__words",
+    ] {
+        assert!(
+            MovementReasonCode::new(invalid).is_err(),
+            "accepted {invalid:?}"
+        );
     }
 }
 
 #[test]
 fn stock_level_rejects_non_zero_balance_without_movement_history() {
     assert_eq!(
-        StockLevel::reconstitute(
-            InventoryItemId::new(),
-            WarehouseId::new(),
-            3,
-            0,
-            0,
-            now(),
-        ),
+        StockLevel::reconstitute(InventoryItemId::new(), WarehouseId::new(), 3, 0, 0, now(),)
         Err(InventoryDomainError::StockLevelWithoutMovementHistory)
     );
 }

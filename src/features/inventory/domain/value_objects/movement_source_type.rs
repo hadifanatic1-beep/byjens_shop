@@ -2,7 +2,9 @@ use thiserror::Error;
 
 #[derive(Debug, Error, Clone, PartialEq, Eq)]
 pub enum MovementSourceTypeError {
-    #[error("Movement source type must be a lowercase snake_case identifier of at most 48 characters")]
+    #[error(
+        "Movement source type must be a lowercase snake_case identifier of at most 48 characters"
+    )]
     InvalidFormat,
 }
 
@@ -26,5 +28,7 @@ impl MovementSourceType {
         Ok(Self(value))
     }
 
-    pub fn as_str(&self) -> &str { &self.0 }
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
 }

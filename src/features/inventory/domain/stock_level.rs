@@ -66,11 +66,25 @@ impl StockLevel {
         })
     }
 
-    pub fn inventory_item_id(&self) -> InventoryItemId { self.inventory_item_id }
-    pub fn warehouse_id(&self) -> WarehouseId { self.warehouse_id }
-    pub fn on_hand_quantity(&self) -> i64 { self.on_hand_quantity }
-    pub fn reserved_quantity(&self) -> i64 { self.reserved_quantity }
-    pub fn available_quantity(&self) -> i64 { self.on_hand_quantity - self.reserved_quantity }
-    pub fn last_movement_sequence(&self) -> i64 { self.last_movement_sequence }
-    pub fn updated_at(&self) -> DateTime<Utc> { self.updated_at }
+    pub fn inventory_item_id(&self) -> InventoryItemId {
+        self.inventory_item_id
+    }
+    pub fn warehouse_id(&self) -> WarehouseId {
+        self.warehouse_id
+    }
+    pub fn on_hand_quantity(&self) -> i64 {
+        self.on_hand_quantity
+    }
+    pub fn reserved_quantity(&self) -> i64 {
+        self.reserved_quantity
+    }
+    pub fn available_quantity(&self) -> i64 {
+        self.on_hand_quantity - self.reserved_quantity
+    }
+    pub fn last_movement_sequence(&self) -> i64 {
+        self.last_movement_sequence
+    }
+    pub fn updated_at(&self) -> DateTime<Utc> {
+        self.updated_at
+    }
 }
