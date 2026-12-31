@@ -39,4 +39,4 @@ jobs:
             --base main \
             --head "$branch" \
             --title "$branch → Main" \
-            --body "Automated pull request from `$branch` to `main`."
+            --body "Automated pull request from \`$branch\` to \`main\`."
