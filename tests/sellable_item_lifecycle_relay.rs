@@ -12,8 +12,7 @@ use uuid::Uuid;
 use byjens_shop::{
     app::sellable_item_lifecycle_relay::dispatch_sellable_item_lifecycle_batch,
     features::inventory::{
-        application::ports::InventoryRepository,
-        infrastructure::PostgresInventoryRepository,
+        application::ports::InventoryRepository, infrastructure::PostgresInventoryRepository,
     },
     integrations::sellable_item::{
         InventorySellableItemAdapter, SellableItemLifecycleEvent, SellableItemReference,
