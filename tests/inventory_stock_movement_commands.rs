@@ -209,7 +209,9 @@ async fn concurrent_receipts_get_consecutive_sequences_and_correct_balance() {
         .expect("guarded test database");
     let (item, warehouse) = fixture(&pool).await;
     let repository = repo(&pool);
-    let first = ReceiveStock::new(repository.clone()).execute(ReceiveStockRequest {
+    let first_command = ReceiveStock::new(repository.clone());
+    let second_command = ReceiveStock::new(repository);
+    let first = first_command.execute(ReceiveStockRequest {
         inventory_item_id: item,
         warehouse_id: warehouse,
         quantity: 4,
@@ -217,7 +219,7 @@ async fn concurrent_receipts_get_consecutive_sequences_and_correct_balance() {
         idempotency_key: Uuid::new_v4(),
         source: None,
     });
-    let second = ReceiveStock::new(repository).execute(ReceiveStockRequest {
+    let second = second_command.execute(ReceiveStockRequest {
         inventory_item_id: item,
         warehouse_id: warehouse,
         quantity: 6,
