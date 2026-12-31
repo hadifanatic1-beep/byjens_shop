@@ -62,7 +62,7 @@ pub async fn run_sellable_item_lifecycle_relay(
     loop {
         tokio::select! {
             _ = reconciliation_interval.tick() => {
-                match reconcile_latest_snapshots(&pool, inventory_repository.as_ref()).await {
+                match reconcile_sellable_item_lifecycle_snapshots(&pool, inventory_repository.as_ref()).await {
                     Ok((checked, repaired)) => {
                         tracing::info!(
                             checked,
@@ -181,7 +181,7 @@ pub async fn dispatch_sellable_item_lifecycle_batch(
 /// Replays the latest delivered Product fact only when Inventory is missing
 /// or behind. This repair path deliberately bypasses the inbox: it is a
 /// snapshot reconciliation, not another delivery of the original event.
-async fn reconcile_latest_snapshots(
+pub async fn reconcile_sellable_item_lifecycle_snapshots(
     pool: &DbPool,
     inventory_repository: &dyn InventoryRepository,
 ) -> Result<(usize, usize), Box<dyn std::error::Error + Send + Sync>> {
