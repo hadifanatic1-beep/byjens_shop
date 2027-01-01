@@ -116,13 +116,12 @@ impl OtpChallengeRepository for PostgresOtpChallengeRepository {
 
         let mut conn = self.pool.get().await.map_err(map_pool_error)?;
         let lock_key = format!("{}:{}", challenge.phone_number, challenge.purpose.as_str());
-        conn.transaction::<bool, DieselError, _>(|conn| {
-            Box::pin(async move {
+        conn.transaction::<bool, DieselError, _>(async move |conn| {
                 let lock = sql_query(
                     "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))::text AS lock_result",
                 )
                 .bind::<sql_types::Text, _>(&lock_key)
-                .get_result::<AdvisoryLockRow>(conn)
+                .get_result::<AdvisoryLockRow>(&mut *conn)
                 .await?;
                 let _ = lock.lock_result;
 
@@ -138,7 +137,7 @@ impl OtpChallengeRepository for PostgresOtpChallengeRepository {
                 .bind::<sql_types::Varchar, _>(&challenge.phone_number)
                 .bind::<sql_types::Varchar, _>(challenge.purpose.as_str())
                 .bind::<sql_types::Timestamptz, _>(challenge.created_at)
-                .get_result::<CoolingDownRow>(conn)
+                .get_result::<CoolingDownRow>(&mut *conn)
                 .await?;
 
                 if cooldown.cooling_down {
@@ -155,7 +154,7 @@ impl OtpChallengeRepository for PostgresOtpChallengeRepository {
                 .bind::<sql_types::Varchar, _>(&challenge.phone_number)
                 .bind::<sql_types::Varchar, _>(challenge.purpose.as_str())
                 .bind::<sql_types::Timestamptz, _>(challenge.created_at)
-                .execute(conn)
+                .execute(&mut *conn)
                 .await?;
 
                 sql_query(
@@ -171,12 +170,11 @@ impl OtpChallengeRepository for PostgresOtpChallengeRepository {
                 .bind::<sql_types::Timestamptz, _>(challenge.created_at)
                 .bind::<sql_types::Timestamptz, _>(challenge.expires_at)
                 .bind::<sql_types::Timestamptz, _>(challenge.resend_after)
-                .execute(conn)
+                .execute(&mut *conn)
                 .await?;
 
                 Ok(true)
             })
-        })
         .await
         .map_err(map_database_error)
     }
@@ -220,8 +218,7 @@ impl OtpChallengeRepository for PostgresOtpChallengeRepository {
         let key = *hmac_key;
         let code = code.clone();
 
-        conn.transaction::<OtpVerificationResult, DieselError, _>(|conn| {
-            Box::pin(async move {
+        conn.transaction::<OtpVerificationResult, DieselError, _>(async move |conn| {
                 let challenge = sql_query(
                     "SELECT id, code_hash, expires_at, attempt_count
                      FROM auth_otp_challenges
@@ -234,7 +231,7 @@ impl OtpChallengeRepository for PostgresOtpChallengeRepository {
                 )
                 .bind::<sql_types::Varchar, _>(&phone_number)
                 .bind::<sql_types::Varchar, _>(purpose.as_str())
-                .get_result::<OtpChallengeRow>(conn)
+                .get_result::<OtpChallengeRow>(&mut *conn)
                 .await
                 .optional()?;
 
@@ -246,7 +243,7 @@ impl OtpChallengeRepository for PostgresOtpChallengeRepository {
                     sql_query("UPDATE auth_otp_challenges SET consumed_at = $2 WHERE id = $1")
                         .bind::<sql_types::Uuid, _>(challenge.id)
                         .bind::<sql_types::Timestamptz, _>(now)
-                        .execute(conn)
+                        .execute(&mut *conn)
                         .await?;
                     return Ok(OtpVerificationResult::Expired);
                 }
@@ -255,7 +252,7 @@ impl OtpChallengeRepository for PostgresOtpChallengeRepository {
                     sql_query("UPDATE auth_otp_challenges SET consumed_at = $2 WHERE id = $1")
                         .bind::<sql_types::Uuid, _>(challenge.id)
                         .bind::<sql_types::Timestamptz, _>(now)
-                        .execute(conn)
+                        .execute(&mut *conn)
                         .await?;
                     return Ok(OtpVerificationResult::Locked);
                 }
@@ -272,7 +269,7 @@ impl OtpChallengeRepository for PostgresOtpChallengeRepository {
                     sql_query("UPDATE auth_otp_challenges SET consumed_at = $2 WHERE id = $1")
                         .bind::<sql_types::Uuid, _>(challenge.id)
                         .bind::<sql_types::Timestamptz, _>(now)
-                        .execute(conn)
+                        .execute(&mut *conn)
                         .await?;
                     return Ok(OtpVerificationResult::Verified);
                 }
@@ -288,7 +285,7 @@ impl OtpChallengeRepository for PostgresOtpChallengeRepository {
                 .bind::<sql_types::SmallInt, _>(next_attempt)
                 .bind::<sql_types::SmallInt, _>(max_attempts)
                 .bind::<sql_types::Timestamptz, _>(now)
-                .execute(conn)
+                .execute(&mut *conn)
                 .await?;
 
                 if next_attempt >= max_attempts {
@@ -297,7 +294,6 @@ impl OtpChallengeRepository for PostgresOtpChallengeRepository {
                     Ok(OtpVerificationResult::Invalid)
                 }
             })
-        })
         .await
         .map_err(map_database_error)
     }
