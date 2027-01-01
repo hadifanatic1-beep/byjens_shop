@@ -45,7 +45,9 @@ impl OtpProviderMode {
             Some("fake") if environment == AppEnvironment::Development => Ok(Self::Fake),
             Some("fake") => anyhow::bail!("OTP_PROVIDER=fake is forbidden in production"),
             Some("disabled") => Ok(Self::Disabled),
-            Some(other) => anyhow::bail!("OTP_PROVIDER must be 'fake' or 'disabled', got '{other}'"),
+            Some(other) => {
+                anyhow::bail!("OTP_PROVIDER must be 'fake' or 'disabled', got '{other}'")
+            }
         }
     }
 }
@@ -102,8 +104,7 @@ impl Config {
 
         let environment = AppEnvironment::parse(std::env::var("APP_ENV").ok())?;
 
-        let otp_provider =
-            OtpProviderMode::parse(std::env::var("OTP_PROVIDER").ok(), environment)?;
+        let otp_provider = OtpProviderMode::parse(std::env::var("OTP_PROVIDER").ok(), environment)?;
 
         let allow_unauthenticated_writes = parse_bool_env("ALLOW_UNAUTHENTICATED_WRITES")?;
 
@@ -286,11 +287,8 @@ mod tests {
             OtpProviderMode::parse(Some("fake".to_owned()), AppEnvironment::Production).is_err()
         );
         assert_eq!(
-            OtpProviderMode::parse(
-                Some("disabled".to_owned()),
-                AppEnvironment::Production
-            )
-            .unwrap(),
+            OtpProviderMode::parse(Some("disabled".to_owned()), AppEnvironment::Production)
+                .unwrap(),
             OtpProviderMode::Disabled
         );
     }
