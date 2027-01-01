@@ -10,6 +10,6 @@ pub use ports::{
 pub use use_cases::{
     CompleteOtpLogin, CompleteOtpLoginError, CompleteOtpLoginInput, CreateSession,
     CreateSessionInput, IssuedSession, ListActiveSessions, OtpPolicy, OtpUseCaseError, RequestOtp,
-    RequestOtpInput, SessionMetadata, SessionUseCaseError, ValidateSession, VerifyOtp,
-    VerifyOtpInput,
+    RequestOtpInput, RevokeAllSessions, RevokeOtherSessions, RevokeSession, SessionMetadata,
+    SessionUseCaseError, ValidateSession, VerifyOtp, VerifyOtpInput,
 };
