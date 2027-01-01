@@ -66,6 +66,8 @@ fn valid_challenge(challenge: &NewOtpChallenge) -> bool {
     challenge.phone_number.starts_with('+')
         && challenge.phone_number.len() >= 9
         && challenge.phone_number.len() <= 16
+        && challenge.phone_number.as_bytes().get(1).is_some_and(u8::is_ascii_digit)
+        && challenge.phone_number.as_bytes().get(1).is_some_and(|byte| (b'1'..=b'9').contains(byte))
         && challenge.phone_number[1..].bytes().all(|byte| byte.is_ascii_digit())
         && challenge.created_at < challenge.expires_at
         && challenge.created_at <= challenge.resend_after
