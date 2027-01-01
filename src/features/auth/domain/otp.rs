@@ -99,7 +99,7 @@ impl OtpCode {
         let actual = self.digest(key, challenge_id, phone_number, purpose);
         let mut difference = 0_u8;
         for (left, right) in actual.iter().zip(expected.iter()) {
-            difference |= left ^ right;
+            difference |= *left ^ *right;
         }
         difference == 0
     }
