@@ -70,14 +70,20 @@ async fn request_otp(
         )
         .await
     {
-        Ok(()) => (
-            StatusCode::ACCEPTED,
-            Json(serde_json::json!({
-                "code": "OTP_REQUEST_ACCEPTED",
-                "detail": "If this phone number is eligible, a one-time code will be sent."
-            })),
-        )
-            .into_response(),
+        Ok(()) => {
+            let mut response = (
+                StatusCode::ACCEPTED,
+                Json(serde_json::json!({
+                    "code": "OTP_REQUEST_ACCEPTED",
+                    "detail": "If this phone number is eligible, a one-time code will be sent."
+                })),
+            )
+                .into_response();
+            response
+                .headers_mut()
+                .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+            response
+        }
         Err(OtpUseCaseError::InvalidInput(_)) => ApiError::bad_request(
             "INVALID_OTP_REQUEST",
             "The phone number or OTP request is invalid",
