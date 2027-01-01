@@ -25,7 +25,6 @@ use byjens_shop::features::product::state::ProductState;
 use byjens_shop::{
     app::{AppFeatureStates, AppState, AppStateOptions, router::app_router},
     features::{
-        auth::state::AuthState,
         attribute::{
             application::{AttributeValueValidator, ports::AttributeRepository},
             domain::{
@@ -35,6 +34,7 @@ use byjens_shop::{
             infrastructure::{PostgresAttributeReadRepository, PostgresAttributeRepository},
             state::{AttributeReaderState, AttributeState},
         },
+        auth::state::AuthState,
         category::{
             application::ports::{
                 AttributeCatalog as CategoryAttributeCatalog, CategoryFilterRepository,
