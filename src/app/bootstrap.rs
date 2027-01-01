@@ -22,8 +22,17 @@ use crate::{
             state::{AttributeReaderState, AttributeState},
         },
         auth::{
-            application::ports::{OtpCodeGenerator, OtpDelivery, UserRepository},
-            infrastructure::{FakeOtpProvider, PostgresUserRepository},
+            application::{
+                CompleteOtpLogin, CreateSession, OtpPolicy, RequestOtp, VerifyOtp,
+                ports::{
+                    OtpChallengeRepository, OtpCodeGenerator, OtpDelivery, SessionRepository,
+                    UserRepository,
+                },
+            },
+            infrastructure::{
+                FakeOtpProvider, PostgresOtpChallengeRepository, PostgresSessionRepository,
+                PostgresUserRepository,
+            },
             state::AuthState,
         },
         category::{
