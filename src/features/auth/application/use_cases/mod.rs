@@ -7,6 +7,6 @@ pub use otp_use_cases::{
     OtpPolicy, OtpUseCaseError, RequestOtp, RequestOtpInput, VerifyOtp, VerifyOtpInput,
 };
 pub use session_use_cases::{
-    CreateSession, CreateSessionInput, IssuedSession, SessionMetadata, SessionUseCaseError,
-    ValidateSession,
+    CreateSession, CreateSessionInput, IssuedSession, RevokeAllSessions, RevokeOtherSessions,
+    RevokeSession, SessionMetadata, SessionUseCaseError, ValidateSession,
 };
