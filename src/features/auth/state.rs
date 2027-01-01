@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use crate::features::auth::application::{
-    CompleteOtpLogin, RevokeAllSessions, RevokeOtherSessions, RevokeSession, RequestOtp,
+    CompleteOtpLogin, ListActiveSessions, RevokeAllSessions, RevokeOtherSessions, RevokeSession, RequestOtp,
     ValidateSession,
     ports::{OtpCodeGenerator, OtpDelivery, UserRepository},
 };
@@ -20,6 +20,7 @@ pub struct AuthState {
     request_otp: Option<Arc<RequestOtp>>,
     complete_otp_login: Option<Arc<CompleteOtpLogin>>,
     validate_session: Option<Arc<ValidateSession>>,
+    list_active_sessions: Option<Arc<ListActiveSessions>>,
     revoke_session: Option<Arc<RevokeSession>>,
     revoke_all_sessions: Option<Arc<RevokeAllSessions>>,
     revoke_other_sessions: Option<Arc<RevokeOtherSessions>>,
@@ -37,6 +38,7 @@ impl AuthState {
             request_otp: None,
             complete_otp_login: None,
             validate_session: None,
+            list_active_sessions: None,
             revoke_session: None,
             revoke_all_sessions: None,
             revoke_other_sessions: None,
@@ -90,11 +92,13 @@ impl AuthState {
     pub fn with_session_use_cases(
         mut self,
         validate_session: Arc<ValidateSession>,
+        list_active_sessions: Arc<ListActiveSessions>,
         revoke_session: Arc<RevokeSession>,
         revoke_all_sessions: Arc<RevokeAllSessions>,
         revoke_other_sessions: Arc<RevokeOtherSessions>,
     ) -> Self {
         self.validate_session = Some(validate_session);
+        self.list_active_sessions = Some(list_active_sessions);
         self.revoke_session = Some(revoke_session);
         self.revoke_all_sessions = Some(revoke_all_sessions);
         self.revoke_other_sessions = Some(revoke_other_sessions);
@@ -103,6 +107,10 @@ impl AuthState {
 
     pub fn validate_session(&self) -> Option<Arc<ValidateSession>> {
         self.validate_session.as_ref().map(Arc::clone)
+    }
+
+    pub fn list_active_sessions(&self) -> Option<Arc<ListActiveSessions>> {
+        self.list_active_sessions.as_ref().map(Arc::clone)
     }
 
     pub fn revoke_session(&self) -> Option<Arc<RevokeSession>> {
