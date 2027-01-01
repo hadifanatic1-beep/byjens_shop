@@ -96,8 +96,7 @@ impl OtpCode {
             return false;
         }
 
-        let mut mac = HmacSha256::new_from_slice(key)
-            .expect("HMAC accepts keys of every length");
+        let mut mac = HmacSha256::new_from_slice(key).expect("HMAC accepts keys of every length");
         mac.update(b"byjens-shop:auth:otp:v1:");
         mac.update(challenge_id.as_bytes());
         mac.update(phone_number.as_bytes());
@@ -142,11 +141,13 @@ mod tests {
             &digest
         ));
         assert!(!code.digest_matches(
-            &key, Uuid::new_v4(), "+989121234567", OtpPurpose::CustomerLogin, &digest
+            &key,
+            Uuid::new_v4(),
+            "+989121234567",
+            OtpPurpose::CustomerLogin,
+            &digest
         ));
-        assert!(!code.digest_matches(
-            &key, id, "+989121234567", OtpPurpose::AdminLogin, &digest
-        ));
+        assert!(!code.digest_matches(&key, id, "+989121234567", OtpPurpose::AdminLogin, &digest));
         assert!(!code.digest_matches(
             &key, id, "+989121234568", OtpPurpose::CustomerLogin, &digest
         ));
