@@ -22,9 +22,9 @@ use crate::{
     app::AppState,
     features::{
         attribute::presentation::http::route::attribute_routes,
+        auth::presentation::http::auth_routes,
         category::presentation::http::route::category_routes,
         inventory::presentation::http::route::inventory_routes,
-        auth::presentation::http::auth_routes,
         product::presentation::http::route::product_routes,
         product_type::presentation::http::route::product_type_routes,
     },
