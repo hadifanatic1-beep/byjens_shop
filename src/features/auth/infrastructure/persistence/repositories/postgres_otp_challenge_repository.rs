@@ -137,63 +137,63 @@ impl OtpChallengeRepository for PostgresOtpChallengeRepository {
         let lock_key = format!("{}:{}", challenge.phone_number, challenge.purpose.as_str());
         conn.transaction::<bool, DieselError, _>(async move |conn| {
             let lock = sql_query(
-                    "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))::text AS lock_result",
-                )
-                .bind::<sql_types::Text, _>(&lock_key)
-                .get_result::<AdvisoryLockRow>(&mut *conn)
-                .await?;
-                let _ = lock.lock_result;
+                "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))::text AS lock_result",
+            )
+            .bind::<sql_types::Text, _>(&lock_key)
+            .get_result::<AdvisoryLockRow>(&mut *conn)
+            .await?;
+            let _ = lock.lock_result;
 
-                let cooldown = sql_query(
-                    "SELECT EXISTS (
-                        SELECT 1 FROM auth_otp_challenges
-                        WHERE phone_number = $1
-                          AND purpose = $2
-                          AND consumed_at IS NULL
-                          AND resend_after > $3
-                    ) AS cooling_down",
-                )
-                .bind::<sql_types::Varchar, _>(&challenge.phone_number)
-                .bind::<sql_types::Varchar, _>(challenge.purpose.as_str())
-                .bind::<sql_types::Timestamptz, _>(challenge.created_at)
-                .get_result::<CoolingDownRow>(&mut *conn)
-                .await?;
+            let cooldown = sql_query(
+                "SELECT EXISTS (
+                    SELECT 1 FROM auth_otp_challenges
+                    WHERE phone_number = $1
+                      AND purpose = $2
+                      AND consumed_at IS NULL
+                      AND resend_after > $3
+                ) AS cooling_down",
+            )
+            .bind::<sql_types::Varchar, _>(&challenge.phone_number)
+            .bind::<sql_types::Varchar, _>(challenge.purpose.as_str())
+            .bind::<sql_types::Timestamptz, _>(challenge.created_at)
+            .get_result::<CoolingDownRow>(&mut *conn)
+            .await?;
 
-                if cooldown.cooling_down {
-                    return Ok(false);
-                }
+            if cooldown.cooling_down {
+                return Ok(false);
+            }
 
-                sql_query(
-                    "UPDATE auth_otp_challenges
-                     SET consumed_at = $3
-                     WHERE phone_number = $1
-                       AND purpose = $2
-                       AND consumed_at IS NULL",
-                )
-                .bind::<sql_types::Varchar, _>(&challenge.phone_number)
-                .bind::<sql_types::Varchar, _>(challenge.purpose.as_str())
-                .bind::<sql_types::Timestamptz, _>(challenge.created_at)
-                .execute(&mut *conn)
-                .await?;
+            sql_query(
+                "UPDATE auth_otp_challenges
+                 SET consumed_at = $3
+                 WHERE phone_number = $1
+                   AND purpose = $2
+                   AND consumed_at IS NULL",
+            )
+            .bind::<sql_types::Varchar, _>(&challenge.phone_number)
+            .bind::<sql_types::Varchar, _>(challenge.purpose.as_str())
+            .bind::<sql_types::Timestamptz, _>(challenge.created_at)
+            .execute(&mut *conn)
+            .await?;
 
-                sql_query(
-                    "INSERT INTO auth_otp_challenges (
-                        id, phone_number, purpose, code_hash,
-                        created_at, expires_at, resend_after, attempt_count
-                     ) VALUES ($1, $2, $3, $4, $5, $6, $7, 0)",
-                )
-                .bind::<sql_types::Uuid, _>(challenge.id)
-                .bind::<sql_types::Varchar, _>(&challenge.phone_number)
-                .bind::<sql_types::Varchar, _>(challenge.purpose.as_str())
-                .bind::<sql_types::Binary, _>(challenge.code_hash.to_vec())
-                .bind::<sql_types::Timestamptz, _>(challenge.created_at)
-                .bind::<sql_types::Timestamptz, _>(challenge.expires_at)
-                .bind::<sql_types::Timestamptz, _>(challenge.resend_after)
-                .execute(&mut *conn)
-                .await?;
+            sql_query(
+                "INSERT INTO auth_otp_challenges (
+                    id, phone_number, purpose, code_hash,
+                    created_at, expires_at, resend_after, attempt_count
+                 ) VALUES ($1, $2, $3, $4, $5, $6, $7, 0)",
+            )
+            .bind::<sql_types::Uuid, _>(challenge.id)
+            .bind::<sql_types::Varchar, _>(&challenge.phone_number)
+            .bind::<sql_types::Varchar, _>(challenge.purpose.as_str())
+            .bind::<sql_types::Binary, _>(challenge.code_hash.to_vec())
+            .bind::<sql_types::Timestamptz, _>(challenge.created_at)
+            .bind::<sql_types::Timestamptz, _>(challenge.expires_at)
+            .bind::<sql_types::Timestamptz, _>(challenge.resend_after)
+            .execute(&mut *conn)
+            .await?;
 
-                Ok(true)
-            })
+            Ok(true)
+        })
         .await
         .map_err(map_database_error)
     }
@@ -239,80 +239,80 @@ impl OtpChallengeRepository for PostgresOtpChallengeRepository {
 
         conn.transaction::<OtpVerificationResult, DieselError, _>(async move |conn| {
             let challenge = sql_query(
-                    "SELECT id, code_hash, expires_at, attempt_count
-                     FROM auth_otp_challenges
-                     WHERE phone_number = $1
-                       AND purpose = $2
-                       AND consumed_at IS NULL
-                     ORDER BY created_at DESC
-                     LIMIT 1
-                     FOR UPDATE",
-                )
-                .bind::<sql_types::Varchar, _>(&phone_number)
-                .bind::<sql_types::Varchar, _>(purpose.as_str())
-                .get_result::<OtpChallengeRow>(&mut *conn)
-                .await
-                .optional()?;
+                "SELECT id, code_hash, expires_at, attempt_count
+                 FROM auth_otp_challenges
+                 WHERE phone_number = $1
+                   AND purpose = $2
+                   AND consumed_at IS NULL
+                 ORDER BY created_at DESC
+                 LIMIT 1
+                 FOR UPDATE",
+            )
+            .bind::<sql_types::Varchar, _>(&phone_number)
+            .bind::<sql_types::Varchar, _>(purpose.as_str())
+            .get_result::<OtpChallengeRow>(&mut *conn)
+            .await
+            .optional()?;
 
-                let Some(challenge) = challenge else {
-                    return Ok(OtpVerificationResult::NotFound);
-                };
+            let Some(challenge) = challenge else {
+                return Ok(OtpVerificationResult::NotFound);
+            };
 
-                if now >= challenge.expires_at {
-                    sql_query("UPDATE auth_otp_challenges SET consumed_at = $2 WHERE id = $1")
-                        .bind::<sql_types::Uuid, _>(challenge.id)
-                        .bind::<sql_types::Timestamptz, _>(now)
-                        .execute(&mut *conn)
-                        .await?;
-                    return Ok(OtpVerificationResult::Expired);
-                }
+            if now >= challenge.expires_at {
+                sql_query("UPDATE auth_otp_challenges SET consumed_at = $2 WHERE id = $1")
+                    .bind::<sql_types::Uuid, _>(challenge.id)
+                    .bind::<sql_types::Timestamptz, _>(now)
+                    .execute(&mut *conn)
+                    .await?;
+                return Ok(OtpVerificationResult::Expired);
+            }
 
-                if challenge.attempt_count >= max_attempts {
-                    sql_query("UPDATE auth_otp_challenges SET consumed_at = $2 WHERE id = $1")
-                        .bind::<sql_types::Uuid, _>(challenge.id)
-                        .bind::<sql_types::Timestamptz, _>(now)
-                        .execute(&mut *conn)
-                        .await?;
-                    return Ok(OtpVerificationResult::Locked);
-                }
+            if challenge.attempt_count >= max_attempts {
+                sql_query("UPDATE auth_otp_challenges SET consumed_at = $2 WHERE id = $1")
+                    .bind::<sql_types::Uuid, _>(challenge.id)
+                    .bind::<sql_types::Timestamptz, _>(now)
+                    .execute(&mut *conn)
+                    .await?;
+                return Ok(OtpVerificationResult::Locked);
+            }
 
-                let matches = code.digest_matches(
-                    &key,
-                    challenge.id,
-                    &phone_number,
-                    purpose,
-                    &challenge.code_hash,
-                );
+            let matches = code.digest_matches(
+                &key,
+                challenge.id,
+                &phone_number,
+                purpose,
+                &challenge.code_hash,
+            );
 
-                if matches {
-                    sql_query("UPDATE auth_otp_challenges SET consumed_at = $2 WHERE id = $1")
-                        .bind::<sql_types::Uuid, _>(challenge.id)
-                        .bind::<sql_types::Timestamptz, _>(now)
-                        .execute(&mut *conn)
-                        .await?;
-                    return Ok(OtpVerificationResult::Verified);
-                }
+            if matches {
+                sql_query("UPDATE auth_otp_challenges SET consumed_at = $2 WHERE id = $1")
+                    .bind::<sql_types::Uuid, _>(challenge.id)
+                    .bind::<sql_types::Timestamptz, _>(now)
+                    .execute(&mut *conn)
+                    .await?;
+                return Ok(OtpVerificationResult::Verified);
+            }
 
-                let next_attempt = challenge.attempt_count + 1;
-                sql_query(
-                    "UPDATE auth_otp_challenges
-                     SET attempt_count = $2,
-                         consumed_at = CASE WHEN $2 >= $3 THEN $4 ELSE consumed_at END
-                     WHERE id = $1",
-                )
-                .bind::<sql_types::Uuid, _>(challenge.id)
-                .bind::<sql_types::SmallInt, _>(next_attempt)
-                .bind::<sql_types::SmallInt, _>(max_attempts)
-                .bind::<sql_types::Timestamptz, _>(now)
-                .execute(&mut *conn)
-                .await?;
+            let next_attempt = challenge.attempt_count + 1;
+            sql_query(
+                "UPDATE auth_otp_challenges
+                 SET attempt_count = $2,
+                     consumed_at = CASE WHEN $2 >= $3 THEN $4 ELSE consumed_at END
+                 WHERE id = $1",
+            )
+            .bind::<sql_types::Uuid, _>(challenge.id)
+            .bind::<sql_types::SmallInt, _>(next_attempt)
+            .bind::<sql_types::SmallInt, _>(max_attempts)
+            .bind::<sql_types::Timestamptz, _>(now)
+            .execute(&mut *conn)
+            .await?;
 
-                if next_attempt >= max_attempts {
-                    Ok(OtpVerificationResult::Locked)
-                } else {
-                    Ok(OtpVerificationResult::Invalid)
-                }
-            })
+            if next_attempt >= max_attempts {
+                Ok(OtpVerificationResult::Locked)
+            } else {
+                Ok(OtpVerificationResult::Invalid)
+            }
+        })
         .await
         .map_err(map_database_error)
     }
