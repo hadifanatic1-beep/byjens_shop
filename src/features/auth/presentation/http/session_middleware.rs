@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use axum::{
     extract::{Request, State},
-    http::{HeaderMap, header::COOKIE},
+    http::{HeaderMap, StatusCode, header::COOKIE},
     middleware::Next,
     response::{IntoResponse, Response},
 };
@@ -24,14 +24,14 @@ use crate::{
 
 #[derive(Clone)]
 pub struct SessionAuthenticationState {
-    validator: Arc<ValidateSession>,
+    validator: Option<Arc<ValidateSession>>,
     audience: Option<SessionAudience>,
 }
 
 impl SessionAuthenticationState {
     pub fn new(validator: Arc<ValidateSession>, audience: SessionAudience) -> Self {
         Self {
-            validator,
+            validator: Some(validator),
             audience: Some(audience),
         }
     }
