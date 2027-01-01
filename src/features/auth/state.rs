@@ -2,7 +2,10 @@
 
 use std::sync::Arc;
 
-use crate::features::auth::application::{\n    CompleteOtpLogin, RequestOtp,\n    ports::{OtpCodeGenerator, OtpDelivery, UserRepository},\n};
+use crate::features::auth::application::{
+    CompleteOtpLogin, RequestOtp,
+    ports::{OtpCodeGenerator, OtpDelivery, UserRepository},
+};
 
 #[derive(Clone, Default)]
 pub struct AuthState {
@@ -12,7 +15,9 @@ pub struct AuthState {
     /// exact code delivered by that provider.
     otp_code_generator: Option<Arc<dyn OtpCodeGenerator>>,
     /// Auth-owned identity persistence used by verified customer/staff login.
-    user_repository: Option<Arc<dyn UserRepository>>,\n    request_otp: Option<Arc<RequestOtp>>,\n    complete_otp_login: Option<Arc<CompleteOtpLogin>>,
+    user_repository: Option<Arc<dyn UserRepository>>,
+    request_otp: Option<Arc<RequestOtp>>,
+    complete_otp_login: Option<Arc<CompleteOtpLogin>>,
 }
 
 impl AuthState {
@@ -23,7 +28,9 @@ impl AuthState {
         Self {
             otp_delivery: Some(otp_delivery),
             otp_code_generator: Some(otp_code_generator),
-            user_repository: None,\n            request_otp: None,\n            complete_otp_login: None,
+            user_repository: None,
+            request_otp: None,
+            complete_otp_login: None,
         }
     }
 
