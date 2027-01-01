@@ -3,7 +3,8 @@
 use std::sync::Arc;
 
 use crate::features::auth::application::{
-    CompleteOtpLogin, RequestOtp,
+    CompleteOtpLogin, RevokeAllSessions, RevokeOtherSessions, RevokeSession, RequestOtp,
+    ValidateSession,
     ports::{OtpCodeGenerator, OtpDelivery, UserRepository},
 };
 
@@ -18,6 +19,10 @@ pub struct AuthState {
     user_repository: Option<Arc<dyn UserRepository>>,
     request_otp: Option<Arc<RequestOtp>>,
     complete_otp_login: Option<Arc<CompleteOtpLogin>>,
+    validate_session: Option<Arc<ValidateSession>>,
+    revoke_session: Option<Arc<RevokeSession>>,
+    revoke_all_sessions: Option<Arc<RevokeAllSessions>>,
+    revoke_other_sessions: Option<Arc<RevokeOtherSessions>>,
 }
 
 impl AuthState {
@@ -31,6 +36,10 @@ impl AuthState {
             user_repository: None,
             request_otp: None,
             complete_otp_login: None,
+            validate_session: None,
+            revoke_session: None,
+            revoke_all_sessions: None,
+            revoke_other_sessions: None,
         }
     }
 
@@ -73,6 +82,39 @@ impl AuthState {
             Arc::clone(self.otp_delivery.as_ref()?),
             Arc::clone(self.otp_code_generator.as_ref()?),
         ))
+    }
+
+    /// Attaches server-side session validation and lifecycle use cases.
+    /// This is independent of OTP delivery so existing sessions remain
+    /// verifiable even when a new OTP provider is disabled.
+    pub fn with_session_use_cases(
+        mut self,
+        validate_session: Arc<ValidateSession>,
+        revoke_session: Arc<RevokeSession>,
+        revoke_all_sessions: Arc<RevokeAllSessions>,
+        revoke_other_sessions: Arc<RevokeOtherSessions>,
+    ) -> Self {
+        self.validate_session = Some(validate_session);
+        self.revoke_session = Some(revoke_session);
+        self.revoke_all_sessions = Some(revoke_all_sessions);
+        self.revoke_other_sessions = Some(revoke_other_sessions);
+        self
+    }
+
+    pub fn validate_session(&self) -> Option<Arc<ValidateSession>> {
+        self.validate_session.as_ref().map(Arc::clone)
+    }
+
+    pub fn revoke_session(&self) -> Option<Arc<RevokeSession>> {
+        self.revoke_session.as_ref().map(Arc::clone)
+    }
+
+    pub fn revoke_all_sessions(&self) -> Option<Arc<RevokeAllSessions>> {
+        self.revoke_all_sessions.as_ref().map(Arc::clone)
+    }
+
+    pub fn revoke_other_sessions(&self) -> Option<Arc<RevokeOtherSessions>> {
+        self.revoke_other_sessions.as_ref().map(Arc::clone)
     }
 
     pub fn otp_enabled(&self) -> bool {
