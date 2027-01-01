@@ -66,9 +66,19 @@ fn valid_challenge(challenge: &NewOtpChallenge) -> bool {
     challenge.phone_number.starts_with('+')
         && challenge.phone_number.len() >= 9
         && challenge.phone_number.len() <= 16
-        && challenge.phone_number.as_bytes().get(1).is_some_and(u8::is_ascii_digit)
-        && challenge.phone_number.as_bytes().get(1).is_some_and(|byte| (b'1'..=b'9').contains(byte))
-        && challenge.phone_number[1..].bytes().all(|byte| byte.is_ascii_digit())
+        && challenge
+            .phone_number
+            .as_bytes()
+            .get(1)
+            .is_some_and(u8::is_ascii_digit)
+        && challenge
+            .phone_number
+            .as_bytes()
+            .get(1)
+            .is_some_and(|byte| (b'1'..=b'9').contains(byte))
+        && challenge.phone_number[1..]
+            .bytes()
+            .all(|byte| byte.is_ascii_digit())
         && challenge.created_at < challenge.expires_at
         && challenge.created_at <= challenge.resend_after
 }
@@ -107,7 +117,10 @@ impl OtpChallengeRepository for PostgresOtpChallengeRepository {
         Ok(eligible.cooling_down)
     }
 
-    async fn create(&self, challenge: NewOtpChallenge) -> Result<bool, OtpChallengeRepositoryError> {
+    async fn create(
+        &self,
+        challenge: NewOtpChallenge,
+    ) -> Result<bool, OtpChallengeRepositoryError> {
         if !valid_challenge(&challenge) {
             return Err(OtpChallengeRepositoryError::InvalidData(
                 "OTP challenge violates phone or timestamp invariants".to_owned(),
@@ -117,7 +130,7 @@ impl OtpChallengeRepository for PostgresOtpChallengeRepository {
         let mut conn = self.pool.get().await.map_err(map_pool_error)?;
         let lock_key = format!("{}:{}", challenge.phone_number, challenge.purpose.as_str());
         conn.transaction::<bool, DieselError, _>(async move |conn| {
-                let lock = sql_query(
+            let lock = sql_query(
                     "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))::text AS lock_result",
                 )
                 .bind::<sql_types::Text, _>(&lock_key)
@@ -219,7 +232,7 @@ impl OtpChallengeRepository for PostgresOtpChallengeRepository {
         let code = code.clone();
 
         conn.transaction::<OtpVerificationResult, DieselError, _>(async move |conn| {
-                let challenge = sql_query(
+            let challenge = sql_query(
                     "SELECT id, code_hash, expires_at, attempt_count
                      FROM auth_otp_challenges
                      WHERE phone_number = $1
