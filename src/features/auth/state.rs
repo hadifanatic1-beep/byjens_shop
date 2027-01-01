@@ -7,10 +7,10 @@ use crate::features::auth::application::ports::{OtpCodeGenerator, OtpDelivery};
 #[derive(Clone, Default)]
 pub struct AuthState {
     /// Absent when OTP delivery is deliberately disabled for this runtime.
-    pub otp_delivery: Option<Arc<dyn OtpDelivery>>,
+    otp_delivery: Option<Arc<dyn OtpDelivery>>,
     /// Paired with the delivery adapter so the challenge digest matches the
     /// exact code delivered by that provider.
-    pub otp_code_generator: Option<Arc<dyn OtpCodeGenerator>>,
+    otp_code_generator: Option<Arc<dyn OtpCodeGenerator>>,
 }
 
 impl AuthState {
@@ -28,7 +28,16 @@ impl AuthState {
         Self::default()
     }
 
+    pub fn otp_components(
+        &self,
+    ) -> Option<(Arc<dyn OtpDelivery>, Arc<dyn OtpCodeGenerator>)> {
+        Some((
+            Arc::clone(self.otp_delivery.as_ref()?),
+            Arc::clone(self.otp_code_generator.as_ref()?),
+        ))
+    }
+
     pub fn otp_enabled(&self) -> bool {
-        self.otp_delivery.is_some() && self.otp_code_generator.is_some()
+        self.otp_components().is_some()
     }
 }
