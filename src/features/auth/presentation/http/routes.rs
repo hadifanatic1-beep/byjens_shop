@@ -73,7 +73,7 @@ async fn current_session(Extension(principal): Extension<AuthenticatedPrincipal>
     let mut permissions: Vec<&str> = principal.permissions().collect();
     permissions.sort_unstable();
 
-    (
+    let mut response = (
         StatusCode::OK,
         Json(serde_json::json!({
             "code": "AUTHENTICATED",
@@ -83,7 +83,11 @@ async fn current_session(Extension(principal): Extension<AuthenticatedPrincipal>
             "permissions": permissions,
         })),
     )
-        .into_response()
+        .into_response();
+    response
+        .headers_mut()
+        .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    response
 }
 
 async fn list_sessions(
@@ -259,8 +263,8 @@ async fn require_valid_origin(
     next: Next,
 ) -> Response {
     if matches!(
-        *request.method(),
-        axum::http::Method::GET | axum::http::Method::HEAD | axum::http::Method::OPTIONS
+        request.method(),
+        &axum::http::Method::GET | &axum::http::Method::HEAD | &axum::http::Method::OPTIONS
     ) {
         return next.run(request).await;
     }
