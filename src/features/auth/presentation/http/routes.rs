@@ -321,59 +321,6 @@ fn origin_is_allowed(origin: &str, host: Option<&str>, allowed_origins: &[String
     (is_secure || is_local_http) && authority.as_str().eq_ignore_ascii_case(host)
 }
 
-#[cfg(test)]
-mod origin_tests {
-    use super::*;
-
-    #[test]
-    fn accepts_https_same_origin() {
-        assert!(origin_is_allowed(
-            "https://shop.example.com",
-            Some("shop.example.com"),
-            &[],
-        ));
-    }
-
-    #[test]
-    fn accepts_explicitly_allowlisted_cross_origin() {
-        let allowed = vec!["https://admin.example.com".to_owned()];
-        assert!(origin_is_allowed(
-            "https://admin.example.com",
-            Some("api.example.com"),
-            &allowed,
-        ));
-    }
-
-    #[test]
-    fn rejects_sibling_subdomain_and_non_loopback_http_origins() {
-        assert!(!origin_is_allowed(
-            "https://evil.example.com",
-            Some("shop.example.com"),
-            &[],
-        ));
-        assert!(!origin_is_allowed(
-            "http://shop.example.com",
-            Some("shop.example.com"),
-            &[],
-        ));
-    }
-
-    #[test]
-    fn allows_local_http_development() {
-        assert!(origin_is_allowed(
-            "http://localhost:3000",
-            Some("localhost:3000"),
-            &[],
-        ));
-    }
-
-    #[test]
-    fn rejects_missing_host_and_malformed_origins() {
-        assert!(!origin_is_allowed("https://shop.example.com", None, &[]));
-        assert!(!origin_is_allowed("null", Some("shop.example.com"), &[]));
-    }
-}
-
 #[derive(Debug, Clone, Copy, Deserialize)]
 #[serde(rename_all = "snake_case")]
 enum OtpPurposeInput {
@@ -556,4 +503,57 @@ fn otp_request_accepted() -> Response {
         .headers_mut()
         .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
     response
+}
+
+#[cfg(test)]
+mod origin_tests {
+    use super::*;
+
+    #[test]
+    fn accepts_https_same_origin() {
+        assert!(origin_is_allowed(
+            "https://shop.example.com",
+            Some("shop.example.com"),
+            &[],
+        ));
+    }
+
+    #[test]
+    fn accepts_explicitly_allowlisted_cross_origin() {
+        let allowed = vec!["https://admin.example.com".to_owned()];
+        assert!(origin_is_allowed(
+            "https://admin.example.com",
+            Some("api.example.com"),
+            &allowed,
+        ));
+    }
+
+    #[test]
+    fn rejects_sibling_subdomain_and_non_loopback_http_origins() {
+        assert!(!origin_is_allowed(
+            "https://evil.example.com",
+            Some("shop.example.com"),
+            &[],
+        ));
+        assert!(!origin_is_allowed(
+            "http://shop.example.com",
+            Some("shop.example.com"),
+            &[],
+        ));
+    }
+
+    #[test]
+    fn allows_local_http_development() {
+        assert!(origin_is_allowed(
+            "http://localhost:3000",
+            Some("localhost:3000"),
+            &[],
+        ));
+    }
+
+    #[test]
+    fn rejects_missing_host_and_malformed_origins() {
+        assert!(!origin_is_allowed("https://shop.example.com", None, &[]));
+        assert!(!origin_is_allowed("null", Some("shop.example.com"), &[]));
+    }
 }
