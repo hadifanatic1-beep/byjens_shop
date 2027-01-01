@@ -188,10 +188,10 @@ fn parse_otp_hmac_key(value: Option<String>, required: bool) -> Result<Option<[u
     }
 
     let mut key = [0_u8; 32];
-    for (index, chunk) in value.as_bytes().chunks_exact(2).enumerate() {
+    for (index, chunk) in value.as_bytes().as_chunks::<2>().0.iter().enumerate() {
         let pair = std::str::from_utf8(chunk).expect("hexadecimal ASCII is valid UTF-8");
-        key[index] = u8::from_str_radix(pair, 16)
-            .expect("validated hexadecimal byte pair must parse");
+        key[index] =
+            u8::from_str_radix(pair, 16).expect("validated hexadecimal byte pair must parse");
     }
 
     Ok(Some(key))
