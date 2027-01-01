@@ -234,12 +234,8 @@ mod tests {
         let key = [42_u8; 32];
         let expected_key = key;
         let mut repository = MockOtpChallengeRepository::new();
-        repository
-            .expect_is_eligible()
-            .returning(|_, _| Ok(true));
-        repository
-            .expect_create()
-            .returning(move |challenge| {
+        repository.expect_is_eligible().returning(|_, _| Ok(true));
+        repository.expect_create().returning(move |challenge| {
                 let code = OtpCode::parse("000000").expect("fixed fake code is valid");
                 let expected = code.digest(
                     &expected_key,
