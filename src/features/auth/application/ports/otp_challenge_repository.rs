@@ -47,7 +47,8 @@ pub trait OtpChallengeRepository: Send + Sync {
 
     /// Atomically enforce the resend cooldown, consume older challenges, and
     /// insert the new challenge. Returns false while the phone is cooling down.
-    async fn create(&self, challenge: NewOtpChallenge) -> Result<bool, OtpChallengeRepositoryError>;
+    async fn create(&self, challenge: NewOtpChallenge)
+    -> Result<bool, OtpChallengeRepositoryError>;
 
     /// Consume a challenge when delivery fails, so an undelivered code cannot be used.
     async fn consume(
