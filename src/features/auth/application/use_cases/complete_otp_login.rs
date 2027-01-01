@@ -5,9 +5,9 @@ use thiserror::Error;
 
 use crate::features::auth::{
     application::{
-        CreateSession, CreateSessionInput, IssuedSession, OtpUseCaseError,
-        OtpVerificationResult, SessionMetadata, SessionUseCaseError, UserRepository,
-        UserRepositoryError, VerifyOtp, VerifyOtpInput,
+        CreateSession, CreateSessionInput, IssuedSession, OtpUseCaseError, OtpVerificationResult,
+        SessionMetadata, SessionUseCaseError, UserRepository, UserRepositoryError, VerifyOtp,
+        VerifyOtpInput,
     },
     domain::{OtpPurpose, SessionAudience},
 };
@@ -209,11 +209,8 @@ mod tests {
             .expect_find_active_staff_by_phone()
             .returning(|_, _| Ok(None));
 
-        let login = CompleteOtpLogin::new(
-            verified_otp(),
-            Arc::new(users),
-            unused_session_creator(),
-        );
+        let login =
+            CompleteOtpLogin::new(verified_otp(), Arc::new(users), unused_session_creator());
 
         let error = login
             .execute(
