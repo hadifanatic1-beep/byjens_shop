@@ -28,9 +28,7 @@ impl AuthState {
         Self::default()
     }
 
-    pub fn otp_components(
-        &self,
-    ) -> Option<(Arc<dyn OtpDelivery>, Arc<dyn OtpCodeGenerator>)> {
+    pub fn otp_components(&self) -> Option<(Arc<dyn OtpDelivery>, Arc<dyn OtpCodeGenerator>)> {
         Some((
             Arc::clone(self.otp_delivery.as_ref()?),
             Arc::clone(self.otp_code_generator.as_ref()?),
