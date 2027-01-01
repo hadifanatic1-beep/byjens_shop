@@ -5,7 +5,9 @@ use thiserror::Error;
 use uuid::Uuid;
 
 use crate::features::auth::{
-    application::ports::{ActiveSessionSummary, NewSession, SessionRepository, SessionRepositoryError},
+    application::ports::{
+        ActiveSessionSummary, NewSession, SessionRepository, SessionRepositoryError,
+    },
     domain::{AuthenticatedPrincipal, SessionAudience, SessionToken},
 };
 
