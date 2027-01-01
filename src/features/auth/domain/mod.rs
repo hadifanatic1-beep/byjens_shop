@@ -1,5 +1,8 @@
 //! Framework-independent authentication and authorization primitives.
 
+mod otp;
+pub use otp::{OtpCode, OtpPurpose};
+
 use std::collections::HashSet;
 
 use chrono::{DateTime, Utc};
