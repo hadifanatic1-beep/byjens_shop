@@ -118,12 +118,13 @@ impl OtpChallengeRepository for PostgresOtpChallengeRepository {
         let lock_key = format!("{}:{}", challenge.phone_number, challenge.purpose.as_str());
         conn.transaction::<bool, DieselError, _>(|conn| {
             Box::pin(async move {
-                let _lock = sql_query(
+                let lock = sql_query(
                     "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))::text AS lock_result",
                 )
                 .bind::<sql_types::Text, _>(&lock_key)
                 .get_result::<AdvisoryLockRow>(conn)
                 .await?;
+                let _ = lock.lock_result;
 
                 let cooldown = sql_query(
                     "SELECT EXISTS (
