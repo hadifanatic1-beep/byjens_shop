@@ -152,6 +152,7 @@ impl Config {
         Ok(Self {
             database_url,
             otp_provider,
+            otp_hmac_key,
             server_address,
             environment,
             admin_api_key,
