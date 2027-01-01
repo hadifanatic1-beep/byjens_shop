@@ -114,7 +114,7 @@ async fn verify_otp(
         user_agent: headers
             .get(USER_AGENT)
             .and_then(|value| value.to_str().ok())
-            .map(ToOwned::to_owned),
+            .map(|value| value.chars().take(512).collect()),
         // Do not trust X-Forwarded-For without an explicit trusted-proxy policy.
         ip_address: None,
     };
