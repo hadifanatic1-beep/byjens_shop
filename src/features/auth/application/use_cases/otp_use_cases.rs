@@ -224,6 +224,65 @@ mod tests {
         assert!(!validate_phone_number("+12abc67890"));
     }
 
+    #[tokio::test]
+    async fn request_otp_persists_the_digest_for_the_generated_fake_code() {
+        use crate::features::auth::{
+            application::ports::{MockOtpChallengeRepository, MockOtpDelivery},
+            infrastructure::FakeOtpProvider,
+        };
+
+        let key = [42_u8; 32];
+        let expected_key = key;
+        let mut repository = MockOtpChallengeRepository::new();
+        repository
+            .expect_is_eligible()
+            .returning(|_, _| Ok(true));
+        repository
+            .expect_create()
+            .returning(move |challenge| {
+                let code = OtpCode::parse("000000").expect("fixed fake code is valid");
+                let expected = code.digest(
+                    &expected_key,
+                    challenge.id,
+                    &challenge.phone_number,
+                    challenge.purpose,
+                );
+                assert_eq!(challenge.code_hash, expected);
+                Ok(true)
+            });
+
+        let mut delivery = MockOtpDelivery::new();
+        delivery
+            .expect_send()
+            .withf(|_, _, code| code.expose() == "000000")
+            .returning(|_, _, _| Ok(()));
+
+        let provider = Arc::new(FakeOtpProvider::new());
+        let requester = RequestOtp::new(
+            Arc::new(repository),
+            Arc::new(delivery),
+            provider,
+            key,
+            OtpPolicy {
+                code_ttl: Duration::minutes(5),
+                resend_cooldown: Duration::seconds(30),
+                max_attempts: 5,
+            },
+        )
+        .expect("valid OTP policy");
+
+        requester
+            .execute(
+                RequestOtpInput {
+                    phone_number: "+14155550123".to_owned(),
+                    purpose: OtpPurpose::CustomerLogin,
+                },
+                Utc::now(),
+            )
+            .await
+            .expect("fake OTP request succeeds");
+    }
+
     #[test]
     fn otp_policy_rejects_unsafe_limits() {
         assert!(
