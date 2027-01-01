@@ -2,12 +2,13 @@ pub mod ports;
 pub mod use_cases;
 
 pub use ports::{
-    ActiveSession, NewOtpChallenge, NewSession, OtpChallengeRepository,
+    ActiveSession, AuthUser, NewOtpChallenge, NewSession, OtpChallengeRepository,
     OtpChallengeRepositoryError, OtpCodeGenerator, OtpDelivery, OtpDeliveryError,
-    OtpVerificationResult, SessionRepository, SessionRepositoryError,
+    OtpVerificationResult, SessionRepository, SessionRepositoryError, UserRepository,
+    UserRepositoryError,
 };
 pub use use_cases::{
-    CreateSession, CreateSessionInput, IssuedSession, OtpPolicy, OtpUseCaseError, RequestOtp,
-    RequestOtpInput, SessionMetadata, SessionUseCaseError, ValidateSession, VerifyOtp,
-    VerifyOtpInput,
+    CompleteOtpLogin, CompleteOtpLoginError, CompleteOtpLoginInput, CreateSession,
+    CreateSessionInput, IssuedSession, OtpPolicy, OtpUseCaseError, RequestOtp, RequestOtpInput,
+    SessionMetadata, SessionUseCaseError, ValidateSession, VerifyOtp, VerifyOtpInput,
 };
