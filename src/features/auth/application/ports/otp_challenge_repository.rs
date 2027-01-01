@@ -37,9 +37,24 @@ pub enum OtpChallengeRepositoryError {
 #[cfg_attr(test, mockall::automock)]
 #[async_trait]
 pub trait OtpChallengeRepository: Send + Sync {
+    /// Customer login may create accounts; admin login is restricted to
+    /// pre-provisioned active staff accounts.
+    async fn is_eligible(
+        &self,
+        phone_number: &str,
+        purpose: OtpPurpose,
+    ) -> Result<bool, OtpChallengeRepositoryError>;
+
     /// Atomically enforce the resend cooldown, consume older challenges, and
     /// insert the new challenge. Returns false while the phone is cooling down.
     async fn create(&self, challenge: NewOtpChallenge) -> Result<bool, OtpChallengeRepositoryError>;
+
+    /// Consume a challenge when delivery fails, so an undelivered code cannot be used.
+    async fn consume(
+        &self,
+        challenge_id: Uuid,
+        now: DateTime<Utc>,
+    ) -> Result<(), OtpChallengeRepositoryError>;
 
     /// Verify and consume under a row lock. The adapter must compare digests
     /// without early exit and atomically count failed attempts.
