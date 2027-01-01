@@ -83,7 +83,7 @@ impl CompleteOtpLogin {
             ),
             OtpPurpose::AdminLogin => (
                 self.users
-                    .find_active_staff_by_phone(&input.phone_number)
+                    .find_active_staff_by_phone(&input.phone_number, now)
                     .await?,
                 SessionAudience::Admin,
             ),
@@ -207,7 +207,7 @@ mod tests {
         let mut users = MockUserRepository::new();
         users
             .expect_find_active_staff_by_phone()
-            .returning(|_| Ok(None));
+            .returning(|_, _| Ok(None));
 
         let login = CompleteOtpLogin::new(
             verified_otp(),
