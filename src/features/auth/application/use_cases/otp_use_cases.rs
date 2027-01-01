@@ -7,7 +7,7 @@ use uuid::Uuid;
 use crate::features::auth::{
     application::ports::{
         NewOtpChallenge, OtpChallengeRepository, OtpChallengeRepositoryError,
-        OtpDelivery, OtpDeliveryError, OtpVerificationResult,
+        OtpCodeGenerator, OtpDelivery, OtpDeliveryError, OtpVerificationResult,
     },
     domain::{OtpCode, OtpPurpose},
 };
@@ -72,6 +72,7 @@ fn validate_policy(policy: OtpPolicy) -> Result<(), OtpUseCaseError> {
 pub struct RequestOtp {
     repository: Arc<dyn OtpChallengeRepository>,
     delivery: Arc<dyn OtpDelivery>,
+    code_generator: Arc<dyn OtpCodeGenerator>,
     hmac_key: [u8; 32],
     policy: OtpPolicy,
 }
@@ -80,6 +81,7 @@ impl RequestOtp {
     pub fn new(
         repository: Arc<dyn OtpChallengeRepository>,
         delivery: Arc<dyn OtpDelivery>,
+        code_generator: Arc<dyn OtpCodeGenerator>,
         hmac_key: [u8; 32],
         policy: OtpPolicy,
     ) -> Result<Self, OtpUseCaseError> {
@@ -87,6 +89,7 @@ impl RequestOtp {
         Ok(Self {
             repository,
             delivery,
+            code_generator,
             hmac_key,
             policy,
         })
@@ -119,7 +122,7 @@ impl RequestOtp {
             .checked_add_signed(self.policy.resend_cooldown)
             .ok_or_else(|| OtpUseCaseError::InvalidInput("OTP cooldown is out of range".to_owned()))?;
         let id = Uuid::new_v4();
-        let code = OtpCode::generate();
+        let code = self.code_generator.generate();
         let code_hash = code.digest(
             &self.hmac_key,
             id,
