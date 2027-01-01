@@ -101,7 +101,9 @@ Integration tests expect a migrated `byjens_shop_test` database (see
 (`.github/workflows/ci.yml`) runs `cargo fmt --check`, `cargo clippy -D warnings`,
 a RustSec dependency audit (`cargo audit`, also runnable locally via
 `cargo install cargo-audit --locked && cargo audit`), and the full test
-suite against a Postgres service on every push/PR. `tests/http_integration.rs`
+suite against a Postgres service on pull requests targeting `main` or
+`development`. Feature-branch pushes do not run CI separately; each new
+commit is validated by the pull request checks. `tests/http_integration.rs`
 drives the real router over HTTP (auth gating, hardening error codes,
 nested variant option details).
 
