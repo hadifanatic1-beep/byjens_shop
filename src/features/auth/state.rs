@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use crate::features::auth::application::ports::{OtpCodeGenerator, OtpDelivery};
+use crate::features::auth::application::ports::{OtpCodeGenerator, OtpDelivery, UserRepository};
 
 #[derive(Clone, Default)]
 pub struct AuthState {
@@ -11,6 +11,8 @@ pub struct AuthState {
     /// Paired with the delivery adapter so the challenge digest matches the
     /// exact code delivered by that provider.
     otp_code_generator: Option<Arc<dyn OtpCodeGenerator>>,
+    /// Auth-owned identity persistence used by verified customer/staff login.
+    user_repository: Option<Arc<dyn UserRepository>>,
 }
 
 impl AuthState {
@@ -21,11 +23,23 @@ impl AuthState {
         Self {
             otp_delivery: Some(otp_delivery),
             otp_code_generator: Some(otp_code_generator),
+            user_repository: None,
         }
     }
 
     pub fn disabled() -> Self {
         Self::default()
+    }
+
+    /// Attaches the Auth identity repository independently of OTP delivery
+    /// mode, so production can keep OTP disabled without losing persistence DI.
+    pub fn with_user_repository(mut self, repository: Arc<dyn UserRepository>) -> Self {
+        self.user_repository = Some(repository);
+        self
+    }
+
+    pub fn user_repository(&self) -> Option<Arc<dyn UserRepository>> {
+        self.user_repository.as_ref().map(Arc::clone)
     }
 
     pub fn otp_components(&self) -> Option<(Arc<dyn OtpDelivery>, Arc<dyn OtpCodeGenerator>)> {
