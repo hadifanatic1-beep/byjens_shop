@@ -23,7 +23,7 @@ use crate::{
         },
         auth::{
             application::{
-                CompleteOtpLogin, CreateSession, OtpPolicy, RequestOtp, RevokeAllSessions,
+                CompleteOtpLogin, CreateSession, ListActiveSessions, OtpPolicy, RequestOtp, RevokeAllSessions,
                 RevokeOtherSessions, RevokeSession, ValidateSession, VerifyOtp,
                 ports::{
                     OtpChallengeRepository, OtpCodeGenerator, OtpDelivery, SessionRepository,
@@ -246,6 +246,8 @@ fn build_app(
         )
         .expect("the built-in session idle timeout is valid"),
     );
+    let list_active_sessions =
+        Arc::new(ListActiveSessions::new(Arc::clone(&auth_session_repository)));
     let revoke_session = Arc::new(RevokeSession::new(Arc::clone(&auth_session_repository)));
     let revoke_all_sessions =
         Arc::new(RevokeAllSessions::new(Arc::clone(&auth_session_repository)));
@@ -307,6 +309,7 @@ fn build_app(
     }
     .with_session_use_cases(
         validate_session,
+        list_active_sessions,
         revoke_session,
         revoke_all_sessions,
         revoke_other_sessions,
