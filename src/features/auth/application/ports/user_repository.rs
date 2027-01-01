@@ -38,5 +38,6 @@ pub trait UserRepository: Send + Sync {
     async fn find_active_staff_by_phone(
         &self,
         phone_number: &str,
+        verified_at: DateTime<Utc>,
     ) -> Result<Option<AuthUser>, UserRepositoryError>;
 }
