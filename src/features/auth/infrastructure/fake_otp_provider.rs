@@ -2,11 +2,9 @@
 
 use async_trait::async_trait;
 
-use crate::{
-    features::auth::{
-        application::ports::{OtpCodeGenerator, OtpDelivery, OtpDeliveryError},
-        domain::{OtpCode, OtpPurpose},
-    },
+use crate::features::auth::{
+    application::ports::{OtpCodeGenerator, OtpDelivery, OtpDeliveryError},
+    domain::{OtpCode, OtpPurpose},
 };
 
 const DEVELOPMENT_OTP: &str = "000000";
