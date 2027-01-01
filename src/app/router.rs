@@ -25,8 +25,8 @@ use crate::{
         category::presentation::http::route::category_routes,
         inventory::presentation::http::route::inventory_routes,
         product::presentation::http::route::product_routes,
-        product_type::presentation::http::route::product_type_routes,
         auth::presentation::http::auth_routes,
+        product_type::presentation::http::route::product_type_routes,
     },
     shared::http::error::ApiError,
 };
@@ -336,7 +336,6 @@ mod tests {
 
     #[tokio::test]
     async fn otp_verify_issues_a_secure_customer_session_cookie() {
-        use chrono::Duration;
         use crate::features::auth::{
             application::{
                 CompleteOtpLogin, CreateSession, OtpPolicy, RequestOtp, VerifyOtp,
@@ -348,6 +347,7 @@ mod tests {
             domain::SessionAudience,
             infrastructure::FakeOtpProvider,
         };
+        use chrono::Duration;
 
         let provider = Arc::new(FakeOtpProvider::new());
         let delivery: Arc<dyn OtpDelivery> = provider.clone();
