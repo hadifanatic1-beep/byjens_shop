@@ -309,6 +309,20 @@ mod tests {
     }
 
     #[test]
+    fn otp_hmac_key_requires_exactly_32_bytes_when_otp_is_enabled() {
+        assert!(parse_otp_hmac_key(None, true).is_err());
+        assert!(parse_otp_hmac_key(Some("00".repeat(31)), true).is_err());
+        assert!(parse_otp_hmac_key(Some("zz".repeat(32)), true).is_err());
+
+        let key = parse_otp_hmac_key(Some("ab".repeat(32)), true)
+            .expect("valid key")
+            .expect("key required");
+        assert_eq!(key, [0xab; 32]);
+        assert_eq!(parse_otp_hmac_key(None, false).unwrap(), None);
+        assert!(parse_otp_hmac_key(Some("bad".to_owned()), false).is_err());
+    }
+
+    #[test]
     fn fake_otp_provider_is_development_only() {
         assert_eq!(
             OtpProviderMode::parse(None, AppEnvironment::Development).unwrap(),
