@@ -51,6 +51,7 @@ pub fn auth_routes(
         .route("/me", get(current_session))
         .route("/logout", post(logout))
         .route("/logout-all", post(logout_all))
+        .route("/sessions", get(list_sessions))
         .route("/sessions/revoke-others", post(revoke_other_sessions))
         .merge(admin_routes)
         .route_layer(middleware::from_fn(require_authenticated))
@@ -84,6 +85,57 @@ async fn current_session(Extension(principal): Extension<AuthenticatedPrincipal>
         })),
     )
         .into_response()
+}
+
+async fn list_sessions(
+    State(state): State<AppState>,
+    Extension(principal): Extension<AuthenticatedPrincipal>,
+) -> Response {
+    let Some(list_sessions) = state.auth.list_active_sessions() else {
+        return session_unavailable();
+    };
+
+    let sessions = match list_sessions
+        .execute(principal.user_id, principal.audience, Utc::now())
+        .await
+    {
+        Ok(sessions) => sessions,
+        Err(error) => {
+            tracing::error!(error = %error, "Failed to list active Auth sessions");
+            return ApiError::internal_server_error().into_response();
+        }
+    };
+
+    let items: Vec<_> = sessions
+        .into_iter()
+        .map(|session| {
+            serde_json::json!({
+                "id": session.id,
+                "audience": session.audience.as_str(),
+                "device_name": session.device_name,
+                "user_agent": session.user_agent,
+                "ip_address": session.ip_address.map(|address| address.to_string()),
+                "created_at": session.created_at,
+                "last_seen_at": session.last_seen_at,
+                "idle_expires_at": session.idle_expires_at,
+                "absolute_expires_at": session.absolute_expires_at,
+                "is_current": session.id == principal.session_id,
+            })
+        })
+        .collect();
+
+    let mut response = (
+        StatusCode::OK,
+        Json(serde_json::json!({
+            "code": "ACTIVE_SESSIONS_RETRIEVED",
+            "items": items,
+        })),
+    )
+        .into_response();
+    response
+        .headers_mut()
+        .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    response
 }
 
 async fn logout(
@@ -273,6 +325,61 @@ fn origin_is_allowed(origin: &str, host: Option<&str>, allowed_origins: &[String
 
     (is_secure || is_local_http) && authority.as_str().eq_ignore_ascii_case(host)
 }
+
+
+#[cfg(test)]
+mod origin_tests {
+    use super::*;
+
+    #[test]
+    fn accepts_https_same_origin() {
+        assert!(origin_is_allowed(
+            "https://shop.example.com",
+            Some("shop.example.com"),
+            &[],
+        ));
+    }
+
+    #[test]
+    fn accepts_explicitly_allowlisted_cross_origin() {
+        let allowed = vec!["https://admin.example.com".to_owned()];
+        assert!(origin_is_allowed(
+            "https://admin.example.com",
+            Some("api.example.com"),
+            &allowed,
+        ));
+    }
+
+    #[test]
+    fn rejects_sibling_subdomain_and_non_loopback_http_origins() {
+        assert!(!origin_is_allowed(
+            "https://evil.example.com",
+            Some("shop.example.com"),
+            &[],
+        ));
+        assert!(!origin_is_allowed(
+            "http://shop.example.com",
+            Some("shop.example.com"),
+            &[],
+        ));
+    }
+
+    #[test]
+    fn allows_local_http_development() {
+        assert!(origin_is_allowed(
+            "http://localhost:3000",
+            Some("localhost:3000"),
+            &[],
+        ));
+    }
+
+    #[test]
+    fn rejects_missing_host_and_malformed_origins() {
+        assert!(!origin_is_allowed("https://shop.example.com", None, &[]));
+        assert!(!origin_is_allowed("null", Some("shop.example.com"), &[]));
+    }
+}
+
 
 
 
