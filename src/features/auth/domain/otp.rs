@@ -1,6 +1,6 @@
 //! OTP primitives. Codes are short-lived credentials and are never persisted in plaintext.
 
-use hmac::{Hmac, Mac};
+use hmac::{Hmac, KeyInit, Mac};
 use sha2::Sha256;
 use uuid::Uuid;
 
@@ -96,12 +96,17 @@ impl OtpCode {
         if expected.len() != 32 {
             return false;
         }
-        let actual = self.digest(key, challenge_id, phone_number, purpose);
-        let mut difference = 0_u8;
-        for (left, right) in actual.iter().zip(expected.iter()) {
-            difference |= *left ^ *right;
-        }
-        difference == 0
+
+        let mut mac = HmacSha256::new_from_slice(key)
+            .expect("HMAC accepts keys of every length");
+        mac.update(b"byjens-shop:auth:otp:v1:");
+        mac.update(challenge_id.as_bytes());
+        mac.update(phone_number.as_bytes());
+        mac.update(b":");
+        mac.update(purpose.as_str().as_bytes());
+        mac.update(b":");
+        mac.update(self.0.as_bytes());
+        mac.verify_slice(expected).is_ok()
     }
 }
 
