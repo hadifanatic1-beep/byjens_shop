@@ -15,16 +15,15 @@ use serde::Deserialize;
 use crate::{
     app::AppState,
     features::auth::{
-        domain::{AuthenticatedPrincipal, SessionAudience},
-        presentation::http::{
-            guards::{require_authenticated, require_audience, require_permission},
-            session_middleware::{SessionAuthenticationState, authenticate_session},
-        },
         application::{
             CompleteOtpLoginError, CompleteOtpLoginInput, OtpUseCaseError, RequestOtpInput,
             SessionMetadata,
         },
-        domain::OtpPurpose,
+        domain::{AuthenticatedPrincipal, OtpPurpose, SessionAudience},
+        presentation::http::{
+            guards::{require_audience, require_authenticated, require_permission},
+            session_middleware::{SessionAuthenticationState, authenticate_session},
+        },
     },
     shared::http::error::ApiError,
 };
@@ -176,11 +175,7 @@ async fn logout_all(
         }
     };
 
-    session_revoked_response_with_count(
-        principal.audience,
-        "ALL_SESSIONS_REVOKED",
-        revoked_count,
-    )
+    session_revoked_response_with_count(principal.audience, "ALL_SESSIONS_REVOKED", revoked_count)
 }
 
 async fn revoke_other_sessions(
@@ -207,11 +202,7 @@ async fn revoke_other_sessions(
         }
     };
 
-    session_revoked_response_with_count(
-        principal.audience,
-        "OTHER_SESSIONS_REVOKED",
-        revoked_count,
-    )
+    session_revoked_response_with_count(principal.audience, "OTHER_SESSIONS_REVOKED", revoked_count)
 }
 
 fn session_unavailable() -> Response {
@@ -325,7 +316,6 @@ fn origin_is_allowed(origin: &str, host: Option<&str>, allowed_origins: &[String
 
     (is_secure || is_local_http) && authority.as_str().eq_ignore_ascii_case(host)
 }
-
 
 #[cfg(test)]
 mod origin_tests {
