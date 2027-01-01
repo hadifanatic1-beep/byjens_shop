@@ -23,7 +23,7 @@ pub fn auth_routes() -> Router<AppState> {
         .route("/otp/verify", post(verify_otp))
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Copy, Deserialize)]
 #[serde(rename_all = "snake_case")]
 enum OtpPurposeInput {
     CustomerLogin,
