@@ -41,6 +41,20 @@ pub struct ActiveSession {
     pub permissions: Vec<String>,
 }
 
+/// Public, non-secret metadata for an active session owned by the caller.
+#[derive(Debug, Clone)]
+pub struct ActiveSessionSummary {
+    pub id: Uuid,
+    pub audience: SessionAudience,
+    pub device_name: Option<String>,
+    pub user_agent: Option<String>,
+    pub ip_address: Option<IpAddr>,
+    pub created_at: DateTime<Utc>,
+    pub last_seen_at: DateTime<Utc>,
+    pub idle_expires_at: DateTime<Utc>,
+    pub absolute_expires_at: DateTime<Utc>,
+}
+
 #[derive(Debug, Error)]
 pub enum SessionRepositoryError {
     #[error("Stored session data is invalid: {0}")]
@@ -67,6 +81,14 @@ pub trait SessionRepository: Send + Sync {
         now: DateTime<Utc>,
         idle_timeout: Duration,
     ) -> Result<Option<ActiveSession>, SessionRepositoryError>;
+
+    /// List the caller's active sessions for one audience, newest activity first.
+    async fn list_active_for_user(
+        &self,
+        user_id: Uuid,
+        audience: SessionAudience,
+        now: DateTime<Utc>,
+    ) -> Result<Vec<ActiveSessionSummary>, SessionRepositoryError>;
 
     /// Revoke one session only if it belongs to the supplied user.
     async fn revoke_session(
