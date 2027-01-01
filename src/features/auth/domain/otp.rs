@@ -149,7 +149,11 @@ mod tests {
         ));
         assert!(!code.digest_matches(&key, id, "+989121234567", OtpPurpose::AdminLogin, &digest));
         assert!(!code.digest_matches(
-            &key, id, "+989121234568", OtpPurpose::CustomerLogin, &digest
+            &key,
+            id,
+            "+989121234568",
+            OtpPurpose::CustomerLogin,
+            &digest
         ));
     }
 
