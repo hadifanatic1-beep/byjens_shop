@@ -5,4 +5,6 @@ pub mod secure_otp_code_generator;
 pub use fake_otp_provider::FakeOtpProvider;
 pub use secure_otp_code_generator::SecureOtpCodeGenerator;
 
-pub use persistence::{PostgresOtpChallengeRepository, PostgresSessionRepository};
+pub use persistence::{
+    PostgresOtpChallengeRepository, PostgresSessionRepository, PostgresUserRepository,
+};
