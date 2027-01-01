@@ -75,7 +75,17 @@ mod tests {
         let fixed = OtpCode::parse("000000").expect("valid fixed code");
         let other = OtpCode::parse("123456").expect("valid test code");
 
-        assert!(provider.send("+14155550123", OtpPurpose::CustomerLogin, &fixed).await.is_ok());
-        assert!(provider.send("+14155550123", OtpPurpose::CustomerLogin, &other).await.is_err());
+        assert!(
+            provider
+                .send("+14155550123", OtpPurpose::CustomerLogin, &fixed)
+                .await
+                .is_ok()
+        );
+        assert!(
+            provider
+                .send("+14155550123", OtpPurpose::CustomerLogin, &other)
+                .await
+                .is_err()
+        );
     }
 }
