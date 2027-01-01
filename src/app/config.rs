@@ -54,7 +54,10 @@ impl OtpProviderMode {
 
 pub struct Config {
     pub database_url: String,
-    pub otp_provider: OtpProviderMode,\n    /// 256-bit HMAC key used to hash short-lived OTP challenges.\n    /// Required whenever OTP delivery is enabled.\n    pub otp_hmac_key: Option<[u8; 32]>,
+    pub otp_provider: OtpProviderMode,
+    /// 256-bit HMAC key used to hash short-lived OTP challenges.
+    /// Required whenever OTP delivery is enabled.
+    pub otp_hmac_key: Option<[u8; 32]>,
     pub server_address: SocketAddr,
     pub environment: AppEnvironment,
     /// Bearer token required for mutating requests. `None` is only
@@ -104,7 +107,11 @@ impl Config {
 
         let environment = AppEnvironment::parse(std::env::var("APP_ENV").ok())?;
 
-        let otp_provider = OtpProviderMode::parse(std::env::var("OTP_PROVIDER").ok(), environment)?;\n        let otp_hmac_key = parse_otp_hmac_key(\n            std::env::var("OTP_HMAC_KEY").ok(),\n            otp_provider == OtpProviderMode::Fake,\n        )?;
+        let otp_provider = OtpProviderMode::parse(std::env::var("OTP_PROVIDER").ok(), environment)?;
+        let otp_hmac_key = parse_otp_hmac_key(
+            std::env::var("OTP_HMAC_KEY").ok(),
+            otp_provider == OtpProviderMode::Fake,
+        )?;
 
         let allow_unauthenticated_writes = parse_bool_env("ALLOW_UNAUTHENTICATED_WRITES")?;
 
