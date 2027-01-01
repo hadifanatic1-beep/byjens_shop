@@ -25,7 +25,8 @@ use crate::{
         category::presentation::http::route::category_routes,
         inventory::presentation::http::route::inventory_routes,
         product::presentation::http::route::product_routes,
-        product_type::presentation::http::route::product_type_routes,\n        auth::presentation::http::auth_routes,
+        product_type::presentation::http::route::product_type_routes,
+        auth::presentation::http::auth_routes,
     },
     shared::http::error::ApiError,
 };
@@ -39,7 +40,8 @@ pub fn app_router(state: AppState) -> Router {
 
     let mut router = Router::new()
         .route("/health", get(health))
-        .route("/ready", get(ready))\n        .nest("/auth", auth_routes())
+        .route("/ready", get(ready))
+        .nest("/auth", auth_routes())
         .nest("/categories", category_routes())
         .nest("/attributes", attribute_routes())
         .nest("/products", product_routes())
