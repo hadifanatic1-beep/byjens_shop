@@ -49,6 +49,25 @@ impl AuthState {
         self.user_repository.as_ref().map(Arc::clone)
     }
 
+    /// Attaches the application use cases exposed by the public OTP HTTP API.
+    pub fn with_otp_use_cases(
+        mut self,
+        request_otp: Arc<RequestOtp>,
+        complete_otp_login: Arc<CompleteOtpLogin>,
+    ) -> Self {
+        self.request_otp = Some(request_otp);
+        self.complete_otp_login = Some(complete_otp_login);
+        self
+    }
+
+    pub fn request_otp(&self) -> Option<Arc<RequestOtp>> {
+        self.request_otp.as_ref().map(Arc::clone)
+    }
+
+    pub fn complete_otp_login(&self) -> Option<Arc<CompleteOtpLogin>> {
+        self.complete_otp_login.as_ref().map(Arc::clone)
+    }
+
     pub fn otp_components(&self) -> Option<(Arc<dyn OtpDelivery>, Arc<dyn OtpCodeGenerator>)> {
         Some((
             Arc::clone(self.otp_delivery.as_ref()?),
