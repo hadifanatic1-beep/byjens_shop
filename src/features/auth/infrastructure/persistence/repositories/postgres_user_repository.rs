@@ -5,9 +5,7 @@ use diesel_async::{AsyncConnection, RunQueryDsl};
 use uuid::Uuid;
 
 use crate::{
-    features::auth::application::ports::{
-        AuthUser, UserRepository, UserRepositoryError,
-    },
+    features::auth::application::ports::{AuthUser, UserRepository, UserRepositoryError},
     shared::database::DbPool,
 };
 
