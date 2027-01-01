@@ -22,8 +22,8 @@ use crate::{
             state::{AttributeReaderState, AttributeState},
         },
         auth::{
-            application::ports::{OtpCodeGenerator, OtpDelivery},
-            infrastructure::FakeOtpProvider,
+            application::ports::{OtpCodeGenerator, OtpDelivery, UserRepository},
+            infrastructure::{FakeOtpProvider, PostgresUserRepository},
             state::AuthState,
         },
         category::{
@@ -223,6 +223,8 @@ fn build_app(
     Arc<ExpirePendingOrders>,
 ) {
     let readiness_pool = pool.clone();
+    let auth_user_repository: Arc<dyn UserRepository> =
+        Arc::new(PostgresUserRepository::new(pool.clone()));
     let auth_state = match config.otp_provider {
         OtpProviderMode::Fake => {
             let provider = Arc::new(FakeOtpProvider::new());
@@ -230,10 +232,11 @@ fn build_app(
             let code_generator: Arc<dyn OtpCodeGenerator> = provider;
             tracing::warn!("Development-only fixed OTP provider enabled; use code 000000");
             AuthState::new(delivery, code_generator)
+                .with_user_repository(Arc::clone(&auth_user_repository))
         }
         OtpProviderMode::Disabled => {
             tracing::info!("OTP delivery is disabled");
-            AuthState::disabled()
+            AuthState::disabled().with_user_repository(auth_user_repository)
         }
     };
     let delivery_address_repository: Arc<dyn DeliveryAddressRepository> =
