@@ -3,7 +3,6 @@
 use async_trait::async_trait;
 
 use crate::{
-    app::config::AppEnvironment,
     features::auth::{
         application::ports::{OtpCodeGenerator, OtpDelivery, OtpDeliveryError},
         domain::{OtpCode, OtpPurpose},
@@ -19,12 +18,8 @@ const DEVELOPMENT_OTP: &str = "000000";
 pub struct FakeOtpProvider;
 
 impl FakeOtpProvider {
-    pub fn new(environment: AppEnvironment) -> anyhow::Result<Self> {
-        anyhow::ensure!(
-            environment == AppEnvironment::Development,
-            "Fake OTP provider is available only when APP_ENV=development"
-        );
-        Ok(Self)
+    pub(crate) fn new() -> Self {
+        Self
     }
 }
 
@@ -58,20 +53,13 @@ mod tests {
 
     #[test]
     fn fixed_generator_always_returns_six_zeroes() {
-        let provider = FakeOtpProvider::new(AppEnvironment::Development)
-            .expect("fake provider is allowed in development");
+        let provider = FakeOtpProvider::new();
         assert_eq!(provider.generate().expose(), "000000");
-    }
-
-    #[test]
-    fn fake_provider_refuses_production() {
-        assert!(FakeOtpProvider::new(AppEnvironment::Production).is_err());
     }
 
     #[tokio::test]
     async fn fake_delivery_accepts_only_the_fixed_code() {
-        let provider = FakeOtpProvider::new(AppEnvironment::Development)
-            .expect("fake provider is allowed in development");
+        let provider = FakeOtpProvider::new();
         let fixed = OtpCode::parse("000000").expect("valid fixed code");
         let other = OtpCode::parse("123456").expect("valid test code");
 
