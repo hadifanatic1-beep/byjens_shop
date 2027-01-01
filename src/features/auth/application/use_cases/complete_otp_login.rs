@@ -143,6 +143,19 @@ mod tests {
         )
     }
 
+    fn unused_session_creator() -> Arc<CreateSession> {
+        let mut repository = MockSessionRepository::new();
+        repository.expect_create().times(0).returning(|_| Ok(()));
+        Arc::new(
+            CreateSession::new(
+                Arc::new(repository),
+                Duration::minutes(30),
+                Duration::days(30),
+            )
+            .unwrap(),
+        )
+    }
+
     fn user() -> crate::features::auth::application::AuthUser {
         crate::features::auth::application::AuthUser {
             id: Uuid::new_v4(),
@@ -184,7 +197,6 @@ mod tests {
 
         assert_ne!(issued.session_id, Uuid::nil());
         assert_eq!(issued.token.expose().len(), 64);
-        assert_eq!(issued.token.expose().len(), 64);
     }
 
     #[tokio::test]
@@ -197,7 +209,7 @@ mod tests {
         let login = CompleteOtpLogin::new(
             verified_otp(),
             Arc::new(users),
-            session_creator(Uuid::new_v4(), SessionAudience::Admin),
+            unused_session_creator(),
         );
 
         let error = login
