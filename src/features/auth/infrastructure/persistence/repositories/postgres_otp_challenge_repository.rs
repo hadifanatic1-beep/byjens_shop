@@ -22,6 +22,12 @@ struct CoolingDownRow {
 }
 
 #[derive(Debug, QueryableByName)]
+struct EligibilityRow {
+    #[diesel(sql_type = sql_types::Bool)]
+    eligible: bool,
+}
+
+#[derive(Debug, QueryableByName)]
 struct AdvisoryLockRow {
     #[diesel(sql_type = sql_types::Text)]
     lock_result: String,
@@ -107,14 +113,14 @@ impl OtpChallengeRepository for PostgresOtpChallengeRepository {
                     'support_operator', 'catalog_manager', 'order_manager',
                     'admin', 'super_admin'
                   )
-            ) AS cooling_down",
+            ) AS eligible",
         )
         .bind::<sql_types::Varchar, _>(phone_number)
-        .get_result::<CoolingDownRow>(&mut conn)
+        .get_result::<EligibilityRow>(&mut conn)
         .await
         .map_err(map_database_error)?;
 
-        Ok(eligible.cooling_down)
+        Ok(eligible.eligible)
     }
 
     async fn create(
