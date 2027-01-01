@@ -53,3 +53,18 @@ impl AuthState {
         self.otp_components().is_some()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::features::auth::application::ports::MockUserRepository;
+
+    #[test]
+    fn disabled_otp_state_still_exposes_auth_user_repository() {
+        let repository: Arc<dyn UserRepository> = Arc::new(MockUserRepository::new());
+        let state = AuthState::disabled().with_user_repository(Arc::clone(&repository));
+
+        assert!(state.user_repository().is_some());
+        assert!(!state.otp_enabled());
+    }
+}
