@@ -125,9 +125,14 @@ mod tests {
         Arc::new(VerifyOtp::new(Arc::new(repository), [7_u8; 32], 5).unwrap())
     }
 
-    fn session_creator() -> Arc<CreateSession> {
+    fn session_creator(expected_user_id: Uuid, expected_audience: SessionAudience) -> Arc<CreateSession> {
         let mut repository = MockSessionRepository::new();
-        repository.expect_create().returning(|_| Ok(()));
+        repository
+            .expect_create()
+            .withf(move |session| {
+                session.user_id == expected_user_id && session.audience == expected_audience
+            })
+            .returning(|_| Ok(()));
         Arc::new(
             CreateSession::new(
                 Arc::new(repository),
@@ -161,7 +166,7 @@ mod tests {
         let login = CompleteOtpLogin::new(
             verified_otp(),
             Arc::new(users),
-            session_creator(),
+            session_creator(expected_id, SessionAudience::Customer),
         );
 
         let issued = login
@@ -179,7 +184,7 @@ mod tests {
 
         assert_ne!(issued.session_id, Uuid::nil());
         assert_eq!(issued.token.expose().len(), 64);
-        assert_eq!(expected_id, expected_id);
+        assert_eq!(issued.token.expose().len(), 64);
     }
 
     #[tokio::test]
@@ -192,7 +197,7 @@ mod tests {
         let login = CompleteOtpLogin::new(
             verified_otp(),
             Arc::new(users),
-            session_creator(),
+            session_creator(Uuid::new_v4(), SessionAudience::Admin),
         );
 
         let error = login
