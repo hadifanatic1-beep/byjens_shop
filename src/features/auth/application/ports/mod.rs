@@ -1,14 +1,18 @@
 mod otp_challenge_repository;
+mod otp_delivery;
 mod session_repository;
 
 pub use otp_challenge_repository::{
     NewOtpChallenge, OtpChallengeRepository, OtpChallengeRepositoryError, OtpVerificationResult,
 };
+pub use otp_delivery::{OtpDelivery, OtpDeliveryError};
 pub use session_repository::{
     ActiveSession, NewSession, SessionRepository, SessionRepositoryError,
 };
 
 #[cfg(test)]
 pub use otp_challenge_repository::MockOtpChallengeRepository;
+#[cfg(test)]
+pub use otp_delivery::MockOtpDelivery;
 #[cfg(test)]
 pub use session_repository::MockSessionRepository;
