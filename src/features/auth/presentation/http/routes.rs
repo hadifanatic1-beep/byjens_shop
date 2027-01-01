@@ -370,9 +370,6 @@ mod origin_tests {
     }
 }
 
-
-
-
 #[derive(Debug, Clone, Copy, Deserialize)]
 #[serde(rename_all = "snake_case")]
 enum OtpPurposeInput {
