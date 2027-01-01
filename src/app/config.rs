@@ -29,8 +29,30 @@ impl AppEnvironment {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OtpProviderMode {
+    Fake,
+    Disabled,
+}
+
+impl OtpProviderMode {
+    fn parse(value: Option<String>, environment: AppEnvironment) -> Result<Self> {
+        match value.as_deref().map(str::trim) {
+            None | Some("") => Ok(match environment {
+                AppEnvironment::Development => Self::Fake,
+                AppEnvironment::Production => Self::Disabled,
+            }),
+            Some("fake") if environment == AppEnvironment::Development => Ok(Self::Fake),
+            Some("fake") => anyhow::bail!("OTP_PROVIDER=fake is forbidden in production"),
+            Some("disabled") => Ok(Self::Disabled),
+            Some(other) => anyhow::bail!("OTP_PROVIDER must be 'fake' or 'disabled', got '{other}'"),
+        }
+    }
+}
+
 pub struct Config {
     pub database_url: String,
+    pub otp_provider: OtpProviderMode,
     pub server_address: SocketAddr,
     pub environment: AppEnvironment,
     /// Bearer token required for mutating requests. `None` is only
@@ -80,6 +102,8 @@ impl Config {
 
         let environment = AppEnvironment::parse(std::env::var("APP_ENV").ok())?;
 
+        let otp_provider = OtpProviderMode::parse(std::env::var("OTP_PROVIDER").ok(), environment)?;
+
         let allow_unauthenticated_writes = parse_bool_env("ALLOW_UNAUTHENTICATED_WRITES")?;
 
         let admin_api_key = validate_admin_api_key(
@@ -118,6 +142,7 @@ impl Config {
 
         Ok(Self {
             database_url,
+            otp_provider,
             server_address,
             environment,
             admin_api_key,
@@ -244,6 +269,23 @@ mod tests {
         let key = validate_admin_api_key(AppEnvironment::Development, false, Some("k".to_owned()))
             .expect("configured key must be accepted");
         assert_eq!(key.as_deref(), Some("k"));
+    }
+
+    #[test]
+    fn fake_otp_provider_is_development_only() {
+        assert_eq!(
+            OtpProviderMode::parse(None, AppEnvironment::Development).unwrap(),
+            OtpProviderMode::Fake
+        );
+        assert_eq!(
+            OtpProviderMode::parse(None, AppEnvironment::Production).unwrap(),
+            OtpProviderMode::Disabled
+        );
+        assert!(OtpProviderMode::parse(Some("fake".to_owned()), AppEnvironment::Production).is_err());
+        assert_eq!(
+            OtpProviderMode::parse(Some("disabled".to_owned()), AppEnvironment::Production).unwrap(),
+            OtpProviderMode::Disabled
+        );
     }
 
     #[test]
