@@ -70,31 +70,18 @@ async fn request_otp(
         )
         .await
     {
-        Ok(()) => {
-            let mut response = (
-                StatusCode::ACCEPTED,
-                Json(serde_json::json!({
-                    "code": "OTP_REQUEST_ACCEPTED",
-                    "detail": "If this phone number is eligible, a one-time code will be sent."
-                })),
-            )
-                .into_response();
-            response
-                .headers_mut()
-                .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
-            response
-        }
+        Ok(()) => otp_request_accepted(),
         Err(OtpUseCaseError::InvalidInput(_)) => ApiError::bad_request(
             "INVALID_OTP_REQUEST",
             "The phone number or OTP request is invalid",
         )
         .into_response(),
-        Err(OtpUseCaseError::Delivery(_)) => ApiError::new(
-            StatusCode::SERVICE_UNAVAILABLE,
-            "OTP_DELIVERY_UNAVAILABLE",
-            "OTP delivery is temporarily unavailable",
-        )
-        .into_response(),
+        Err(OtpUseCaseError::Delivery(error)) => {
+            // Do not let a delivery failure reveal whether the requested
+            // phone number is eligible for the selected audience.
+            tracing::warn!(error = %error, "OTP delivery failed");
+            otp_request_accepted()
+        }
         Err(OtpUseCaseError::Repository(_)) => ApiError::internal_server_error().into_response(),
     }
 }
@@ -204,4 +191,20 @@ fn otp_unavailable() -> Response {
         "OTP authentication is not enabled on this server",
     )
     .into_response()
+}
+
+
+fn otp_request_accepted() -> Response {
+    let mut response = (
+        StatusCode::ACCEPTED,
+        Json(serde_json::json!({
+            "code": "OTP_REQUEST_ACCEPTED",
+            "detail": "If this phone number is eligible, a one-time code will be sent."
+        })),
+    )
+        .into_response();
+    response
+        .headers_mut()
+        .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    response
 }
