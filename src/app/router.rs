@@ -484,6 +484,14 @@ mod tests {
             .unwrap();
 
         assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(
+            response
+                .headers()
+                .get("access-control-allow-credentials")
+                .and_then(|value| value.to_str().ok()),
+            Some("true"),
+            "credentialed session cookies must be allowed for configured origins"
+        );
 
         let allow_headers = response
             .headers()
