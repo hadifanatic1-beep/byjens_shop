@@ -36,8 +36,14 @@ impl SessionAudience {
 }
 
 /// Raw credential: deliver it in a secure cookie and persist only its hash.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct SessionToken(String);
+
+impl std::fmt::Debug for SessionToken {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("SessionToken([REDACTED])")
+    }
+}
 
 impl SessionToken {
     /// Two UUID v4 values provide 244 bits of entropy after version/variant
@@ -186,6 +192,12 @@ mod tests {
         let token = SessionToken::generate();
         assert_ne!(token.expose().as_bytes(), token.token_hash().as_slice());
         assert_eq!(token.token_hash().len(), 32);
+    }
+
+    #[test]
+    fn debug_output_never_contains_the_raw_session_token() {
+        let token = SessionToken::generate();
+        assert!(!format!("{token:?}").contains(token.expose()));
     }
 
     #[test]
