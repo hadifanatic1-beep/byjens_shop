@@ -6,8 +6,8 @@ use uuid::Uuid;
 
 use crate::features::auth::{
     application::ports::{
-        NewOtpChallenge, OtpChallengeRepository, OtpChallengeRepositoryError,
-        OtpCodeGenerator, OtpDelivery, OtpDeliveryError, OtpVerificationResult,
+        NewOtpChallenge, OtpChallengeRepository, OtpChallengeRepositoryError, OtpCodeGenerator,
+        OtpDelivery, OtpDeliveryError, OtpVerificationResult,
     },
     domain::{OtpCode, OtpPurpose},
 };
@@ -60,8 +60,7 @@ fn validate_policy(policy: OtpPolicy) -> Result<(), OtpUseCaseError> {
         || !(1..=10).contains(&policy.max_attempts)
     {
         return Err(OtpUseCaseError::InvalidInput(
-            "OTP TTL, resend cooldown, or maximum attempts is outside the allowed range"
-                .to_owned(),
+            "OTP TTL, resend cooldown, or maximum attempts is outside the allowed range".to_owned(),
         ));
     }
     Ok(())
@@ -117,18 +116,17 @@ impl RequestOtp {
 
         let expires_at = now
             .checked_add_signed(self.policy.code_ttl)
-            .ok_or_else(|| OtpUseCaseError::InvalidInput("OTP expiry is out of range".to_owned()))?;
+            .ok_or_else(|| {
+                OtpUseCaseError::InvalidInput("OTP expiry is out of range".to_owned())
+            })?;
         let resend_after = now
             .checked_add_signed(self.policy.resend_cooldown)
-            .ok_or_else(|| OtpUseCaseError::InvalidInput("OTP cooldown is out of range".to_owned()))?;
+            .ok_or_else(|| {
+                OtpUseCaseError::InvalidInput("OTP cooldown is out of range".to_owned())
+            })?;
         let id = Uuid::new_v4();
         let code = self.code_generator.generate();
-        let code_hash = code.digest(
-            &self.hmac_key,
-            id,
-            &input.phone_number,
-            input.purpose,
-        );
+        let code_hash = code.digest(&self.hmac_key, id, &input.phone_number, input.purpose);
 
         let created = self
             .repository
@@ -228,20 +226,29 @@ mod tests {
 
     #[test]
     fn otp_policy_rejects_unsafe_limits() {
-        assert!(validate_policy(OtpPolicy {
-            code_ttl: Duration::minutes(5),
-            resend_cooldown: Duration::seconds(30),
-            max_attempts: 5,
-        }).is_ok());
-        assert!(validate_policy(OtpPolicy {
-            code_ttl: Duration::minutes(16),
-            resend_cooldown: Duration::seconds(30),
-            max_attempts: 5,
-        }).is_err());
-        assert!(validate_policy(OtpPolicy {
-            code_ttl: Duration::minutes(5),
-            resend_cooldown: Duration::seconds(30),
-            max_attempts: 11,
-        }).is_err());
+        assert!(
+            validate_policy(OtpPolicy {
+                code_ttl: Duration::minutes(5),
+                resend_cooldown: Duration::seconds(30),
+                max_attempts: 5,
+            })
+            .is_ok()
+        );
+        assert!(
+            validate_policy(OtpPolicy {
+                code_ttl: Duration::minutes(16),
+                resend_cooldown: Duration::seconds(30),
+                max_attempts: 5,
+            })
+            .is_err()
+        );
+        assert!(
+            validate_policy(OtpPolicy {
+                code_ttl: Duration::minutes(5),
+                resend_cooldown: Duration::seconds(30),
+                max_attempts: 11,
+            })
+            .is_err()
+        );
     }
 }
