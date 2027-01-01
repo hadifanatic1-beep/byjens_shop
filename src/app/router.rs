@@ -138,10 +138,11 @@ async fn require_admin_for_writes(
     request: Request,
     next: Next,
 ) -> Response {
-    let is_public_auth_endpoint = matches!(
-        request.uri().path(),
-        "/auth/otp/request" | "/auth/otp/verify"
-    );
+    let is_public_auth_endpoint = request.method() == Method::POST
+        && matches!(
+            request.uri().path(),
+            "/auth/otp/request" | "/auth/otp/verify"
+        );
     if is_public_auth_endpoint {
         return next.run(request).await;
     }
