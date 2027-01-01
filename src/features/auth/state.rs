@@ -3,8 +3,8 @@
 use std::sync::Arc;
 
 use crate::features::auth::application::{
-    CompleteOtpLogin, ListActiveSessions, RevokeAllSessions, RevokeOtherSessions, RevokeSession, RequestOtp,
-    ValidateSession,
+    CompleteOtpLogin, ListActiveSessions, RequestOtp, RevokeAllSessions, RevokeOtherSessions,
+    RevokeSession, ValidateSession,
     ports::{OtpCodeGenerator, OtpDelivery, UserRepository},
 };
 
