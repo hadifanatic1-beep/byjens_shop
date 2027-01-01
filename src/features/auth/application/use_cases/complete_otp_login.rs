@@ -5,11 +5,11 @@ use thiserror::Error;
 
 use crate::features::auth::{
     application::{
-        CreateSession, CreateSessionInput, IssuedSession, OtpUseCaseError, SessionMetadata,
-        SessionUseCaseError, UserRepository, UserRepositoryError, VerifyOtp, VerifyOtpInput,
+        CreateSession, CreateSessionInput, IssuedSession, OtpUseCaseError,
+        OtpVerificationResult, SessionMetadata, SessionUseCaseError, UserRepository,
+        UserRepositoryError, VerifyOtp, VerifyOtpInput,
     },
     domain::{OtpPurpose, SessionAudience},
-    application::ports::OtpVerificationResult,
 };
 
 #[derive(Debug, Clone)]
@@ -125,7 +125,10 @@ mod tests {
         Arc::new(VerifyOtp::new(Arc::new(repository), [7_u8; 32], 5).unwrap())
     }
 
-    fn session_creator(expected_user_id: Uuid, expected_audience: SessionAudience) -> Arc<CreateSession> {
+    fn session_creator(
+        expected_user_id: Uuid,
+        expected_audience: SessionAudience,
+    ) -> Arc<CreateSession> {
         let mut repository = MockSessionRepository::new();
         repository
             .expect_create()
