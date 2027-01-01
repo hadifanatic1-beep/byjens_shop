@@ -55,16 +55,15 @@ pub async fn authenticate_session(
 ) -> Response {
     let (raw_token, audience) = match state.audience {
         Some(audience) => {
-            let Some(token) = extract_session_token(request.headers(), audience.cookie_name()) else {
+            let Some(token) = extract_session_token(request.headers(), audience.cookie_name())
+            else {
                 return unauthorized();
             };
             (token, audience)
         }
         None => {
-            let customer = extract_session_token(
-                request.headers(),
-                SessionAudience::Customer.cookie_name(),
-            );
+            let customer =
+                extract_session_token(request.headers(), SessionAudience::Customer.cookie_name());
             let admin =
                 extract_session_token(request.headers(), SessionAudience::Admin.cookie_name());
             match (customer, admin) {
