@@ -197,12 +197,12 @@ mod tests {
 
     use super::*;
     use crate::features::{
-        auth::state::AuthState,
         attribute::{
             application::MockAttributeRepository,
             infrastructure::PostgresAttributeReadRepository,
             state::{AttributeReaderState, AttributeState},
         },
+        auth::state::AuthState,
         category::{
             application::{
                 MockAttributeCatalog as MockCategoryAttributeCatalog, MockCategoryFilterRepository,
