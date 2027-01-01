@@ -1,3 +1,3 @@
 mod repositories;
 
-pub use repositories::PostgresSessionRepository;
+pub use repositories::{PostgresOtpChallengeRepository, PostgresSessionRepository};
