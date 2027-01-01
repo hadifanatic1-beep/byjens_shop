@@ -23,8 +23,8 @@ use crate::{
         },
         auth::{
             application::{
-                CompleteOtpLogin, CreateSession, ListActiveSessions, OtpPolicy, RequestOtp, RevokeAllSessions,
-                RevokeOtherSessions, RevokeSession, ValidateSession, VerifyOtp,
+                CompleteOtpLogin, CreateSession, ListActiveSessions, OtpPolicy, RequestOtp,
+                RevokeAllSessions, RevokeOtherSessions, RevokeSession, ValidateSession, VerifyOtp,
                 ports::{
                     OtpChallengeRepository, OtpCodeGenerator, OtpDelivery, SessionRepository,
                     UserRepository,
@@ -246,13 +246,15 @@ fn build_app(
         )
         .expect("the built-in session idle timeout is valid"),
     );
-    let list_active_sessions =
-        Arc::new(ListActiveSessions::new(Arc::clone(&auth_session_repository)));
+    let list_active_sessions = Arc::new(ListActiveSessions::new(Arc::clone(
+        &auth_session_repository,
+    )));
     let revoke_session = Arc::new(RevokeSession::new(Arc::clone(&auth_session_repository)));
     let revoke_all_sessions =
         Arc::new(RevokeAllSessions::new(Arc::clone(&auth_session_repository)));
-    let revoke_other_sessions =
-        Arc::new(RevokeOtherSessions::new(Arc::clone(&auth_session_repository)));
+    let revoke_other_sessions = Arc::new(RevokeOtherSessions::new(Arc::clone(
+        &auth_session_repository,
+    )));
     let auth_state = match config.otp_provider {
         OtpProviderMode::Fake => {
             let provider = Arc::new(FakeOtpProvider::new());
