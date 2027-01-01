@@ -1,7 +1,9 @@
 mod otp_challenge_repository;
+mod otp_code_generator;
 mod otp_delivery;
 mod session_repository;
 
+pub use otp_code_generator::OtpCodeGenerator;
 pub use otp_challenge_repository::{
     NewOtpChallenge, OtpChallengeRepository, OtpChallengeRepositoryError, OtpVerificationResult,
 };
