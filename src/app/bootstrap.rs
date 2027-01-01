@@ -23,7 +23,8 @@ use crate::{
         },
         auth::{
             application::{
-                CompleteOtpLogin, CreateSession, OtpPolicy, RequestOtp, VerifyOtp,
+                CompleteOtpLogin, CreateSession, ListActiveSessions, OtpPolicy, RequestOtp,
+                RevokeAllSessions, RevokeOtherSessions, RevokeSession, ValidateSession, VerifyOtp,
                 ports::{
                     OtpChallengeRepository, OtpCodeGenerator, OtpDelivery, SessionRepository,
                     UserRepository,
@@ -238,6 +239,22 @@ fn build_app(
         Arc::new(PostgresOtpChallengeRepository::new(pool.clone()));
     let auth_session_repository: Arc<dyn SessionRepository> =
         Arc::new(PostgresSessionRepository::new(pool.clone()));
+    let validate_session = Arc::new(
+        ValidateSession::new(
+            Arc::clone(&auth_session_repository),
+            chrono::Duration::minutes(30),
+        )
+        .expect("the built-in session idle timeout is valid"),
+    );
+    let list_active_sessions = Arc::new(ListActiveSessions::new(Arc::clone(
+        &auth_session_repository,
+    )));
+    let revoke_session = Arc::new(RevokeSession::new(Arc::clone(&auth_session_repository)));
+    let revoke_all_sessions =
+        Arc::new(RevokeAllSessions::new(Arc::clone(&auth_session_repository)));
+    let revoke_other_sessions = Arc::new(RevokeOtherSessions::new(Arc::clone(
+        &auth_session_repository,
+    )));
     let auth_state = match config.otp_provider {
         OtpProviderMode::Fake => {
             let provider = Arc::new(FakeOtpProvider::new());
@@ -291,7 +308,14 @@ fn build_app(
             tracing::info!("OTP delivery is disabled");
             AuthState::disabled().with_user_repository(auth_user_repository)
         }
-    };
+    }
+    .with_session_use_cases(
+        validate_session,
+        list_active_sessions,
+        revoke_session,
+        revoke_all_sessions,
+        revoke_other_sessions,
+    );
     let delivery_address_repository: Arc<dyn DeliveryAddressRepository> =
         Arc::new(PostgresDeliveryAddressRepository::new(pool.clone()));
     let delivery_catalog_repository: Arc<dyn DeliveryCatalogRepository> =

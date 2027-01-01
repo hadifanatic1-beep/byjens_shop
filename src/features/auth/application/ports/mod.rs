@@ -10,7 +10,7 @@ pub use otp_challenge_repository::{
 pub use otp_code_generator::OtpCodeGenerator;
 pub use otp_delivery::{OtpDelivery, OtpDeliveryError};
 pub use session_repository::{
-    ActiveSession, NewSession, SessionRepository, SessionRepositoryError,
+    ActiveSession, ActiveSessionSummary, NewSession, SessionRepository, SessionRepositoryError,
 };
 pub use user_repository::{AuthUser, UserRepository, UserRepositoryError};
 

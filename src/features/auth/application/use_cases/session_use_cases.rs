@@ -5,7 +5,9 @@ use thiserror::Error;
 use uuid::Uuid;
 
 use crate::features::auth::{
-    application::ports::{NewSession, SessionRepository, SessionRepositoryError},
+    application::ports::{
+        ActiveSessionSummary, NewSession, SessionRepository, SessionRepositoryError,
+    },
     domain::{AuthenticatedPrincipal, SessionAudience, SessionToken},
 };
 
@@ -186,6 +188,95 @@ impl ValidateSession {
             session.audience,
             session.permissions,
         )))
+    }
+}
+
+pub struct ListActiveSessions {
+    repository: Arc<dyn SessionRepository>,
+}
+
+impl ListActiveSessions {
+    pub fn new(repository: Arc<dyn SessionRepository>) -> Self {
+        Self { repository }
+    }
+
+    pub async fn execute(
+        &self,
+        user_id: Uuid,
+        audience: SessionAudience,
+        now: DateTime<Utc>,
+    ) -> Result<Vec<ActiveSessionSummary>, SessionUseCaseError> {
+        self.repository
+            .list_active_for_user(user_id, audience, now)
+            .await
+            .map_err(Into::into)
+    }
+}
+
+pub struct RevokeSession {
+    repository: Arc<dyn SessionRepository>,
+}
+
+impl RevokeSession {
+    pub fn new(repository: Arc<dyn SessionRepository>) -> Self {
+        Self { repository }
+    }
+
+    pub async fn execute(
+        &self,
+        session_id: Uuid,
+        user_id: Uuid,
+        now: DateTime<Utc>,
+    ) -> Result<bool, SessionUseCaseError> {
+        self.repository
+            .revoke_session(session_id, user_id, now)
+            .await
+            .map_err(Into::into)
+    }
+}
+
+pub struct RevokeAllSessions {
+    repository: Arc<dyn SessionRepository>,
+}
+
+impl RevokeAllSessions {
+    pub fn new(repository: Arc<dyn SessionRepository>) -> Self {
+        Self { repository }
+    }
+
+    pub async fn execute(
+        &self,
+        user_id: Uuid,
+        audience: SessionAudience,
+        now: DateTime<Utc>,
+    ) -> Result<u64, SessionUseCaseError> {
+        self.repository
+            .revoke_all(user_id, audience, now)
+            .await
+            .map_err(Into::into)
+    }
+}
+
+pub struct RevokeOtherSessions {
+    repository: Arc<dyn SessionRepository>,
+}
+
+impl RevokeOtherSessions {
+    pub fn new(repository: Arc<dyn SessionRepository>) -> Self {
+        Self { repository }
+    }
+
+    pub async fn execute(
+        &self,
+        user_id: Uuid,
+        audience: SessionAudience,
+        except_session_id: Uuid,
+        now: DateTime<Utc>,
+    ) -> Result<u64, SessionUseCaseError> {
+        self.repository
+            .revoke_others(user_id, audience, except_session_id, now)
+            .await
+            .map_err(Into::into)
     }
 }
 

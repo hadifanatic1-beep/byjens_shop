@@ -22,7 +22,7 @@ use crate::{
     app::AppState,
     features::{
         attribute::presentation::http::route::attribute_routes,
-        auth::presentation::http::auth_routes,
+        auth::presentation::http::{auth_routes, session_middleware::SessionAuthenticationState},
         category::presentation::http::route::category_routes,
         inventory::presentation::http::route::inventory_routes,
         product::presentation::http::route::product_routes,
@@ -41,7 +41,13 @@ pub fn app_router(state: AppState) -> Router {
     let mut router = Router::new()
         .route("/health", get(health))
         .route("/ready", get(ready))
-        .nest("/auth", auth_routes())
+        .nest(
+            "/auth",
+            auth_routes(
+                SessionAuthenticationState::any_audience(state.auth.validate_session()),
+                state.cors_allowed_origins.clone(),
+            ),
+        )
         .nest("/categories", category_routes())
         .nest("/attributes", attribute_routes())
         .nest("/products", product_routes())
@@ -141,7 +147,11 @@ async fn require_admin_for_writes(
     let is_public_auth_endpoint = request.method() == Method::POST
         && matches!(
             request.uri().path(),
-            "/auth/otp/request" | "/auth/otp/verify"
+            "/auth/otp/request"
+                | "/auth/otp/verify"
+                | "/auth/logout"
+                | "/auth/logout-all"
+                | "/auth/sessions/revoke-others"
         );
     if is_public_auth_endpoint {
         return next.run(request).await;
@@ -499,6 +509,56 @@ mod tests {
             .unwrap();
 
         assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+    }
+
+    #[tokio::test]
+    async fn auth_me_rejects_requests_without_a_session_cookie() {
+        let app = app_router(test_state(Some("legacy-admin-key".to_owned())));
+
+        let response = app
+            .oneshot(Request::get("/auth/me").body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    }
+
+    #[tokio::test]
+    async fn logout_bypasses_legacy_api_key_but_requires_a_valid_origin_and_session() {
+        let app = app_router(test_state(Some("legacy-admin-key".to_owned())));
+
+        let response = app
+            .oneshot(
+                Request::post("/auth/logout")
+                    .header("host", "shop.example.com")
+                    .header("origin", "https://shop.example.com")
+                    .header("cookie", "__Host-customer_session=invalid")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+
+        // The request passed the legacy API-key gate and reached session
+        // validation, which reports unavailable in this disabled test state.
+        assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+    }
+
+    #[tokio::test]
+    async fn logout_rejects_missing_origin_before_session_validation() {
+        let app = app_router(test_state(Some("legacy-admin-key".to_owned())));
+
+        let response = app
+            .oneshot(
+                Request::post("/auth/logout")
+                    .header("cookie", "__Host-customer_session=invalid")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+
+        assert_eq!(response.status(), StatusCode::FORBIDDEN);
     }
 
     #[tokio::test]

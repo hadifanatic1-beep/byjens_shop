@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use axum::{
     extract::{Request, State},
-    http::{HeaderMap, header::COOKIE},
+    http::{HeaderMap, StatusCode, header::COOKIE},
     middleware::Next,
     response::{IntoResponse, Response},
 };
@@ -24,15 +24,24 @@ use crate::{
 
 #[derive(Clone)]
 pub struct SessionAuthenticationState {
-    validator: Arc<ValidateSession>,
-    audience: SessionAudience,
+    validator: Option<Arc<ValidateSession>>,
+    audience: Option<SessionAudience>,
 }
 
 impl SessionAuthenticationState {
     pub fn new(validator: Arc<ValidateSession>, audience: SessionAudience) -> Self {
         Self {
+            validator: Some(validator),
+            audience: Some(audience),
+        }
+    }
+
+    /// Accepts exactly one of the two audience-specific session cookies.
+    /// Supplying both cookies is ambiguous and therefore unauthenticated.
+    pub fn any_audience(validator: Option<Arc<ValidateSession>>) -> Self {
+        Self {
             validator,
-            audience,
+            audience: None,
         }
     }
 }
@@ -44,16 +53,38 @@ pub async fn authenticate_session(
     mut request: Request,
     next: Next,
 ) -> Response {
-    let Some(raw_token) = extract_session_token(request.headers(), state.audience.cookie_name())
-    else {
-        return unauthorized();
+    let (raw_token, audience) = match state.audience {
+        Some(audience) => {
+            let Some(token) = extract_session_token(request.headers(), audience.cookie_name())
+            else {
+                return unauthorized();
+            };
+            (token, audience)
+        }
+        None => {
+            let customer =
+                extract_session_token(request.headers(), SessionAudience::Customer.cookie_name());
+            let admin =
+                extract_session_token(request.headers(), SessionAudience::Admin.cookie_name());
+            match (customer, admin) {
+                (Some(token), None) => (token, SessionAudience::Customer),
+                (None, Some(token)) => (token, SessionAudience::Admin),
+                // No credential or credentials for both audiences.
+                _ => return unauthorized(),
+            }
+        }
     };
 
-    let principal = match state
-        .validator
-        .execute(&raw_token, state.audience, Utc::now())
-        .await
-    {
+    let Some(validator) = state.validator.as_ref() else {
+        return ApiError::new(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "AUTH_SESSION_UNAVAILABLE",
+            "Session authentication is not configured",
+        )
+        .into_response();
+    };
+
+    let principal = match validator.execute(&raw_token, audience, Utc::now()).await {
         Ok(Some(principal)) => principal,
         Ok(None) => return unauthorized(),
         Err(error) => {
