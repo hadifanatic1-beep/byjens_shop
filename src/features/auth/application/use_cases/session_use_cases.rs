@@ -5,7 +5,7 @@ use thiserror::Error;
 use uuid::Uuid;
 
 use crate::features::auth::{
-    application::ports::{NewSession, SessionRepository, SessionRepositoryError},
+    application::ports::{ActiveSessionSummary, NewSession, SessionRepository, SessionRepositoryError},
     domain::{AuthenticatedPrincipal, SessionAudience, SessionToken},
 };
 
@@ -186,6 +186,28 @@ impl ValidateSession {
             session.audience,
             session.permissions,
         )))
+    }
+}
+
+pub struct ListActiveSessions {
+    repository: Arc<dyn SessionRepository>,
+}
+
+impl ListActiveSessions {
+    pub fn new(repository: Arc<dyn SessionRepository>) -> Self {
+        Self { repository }
+    }
+
+    pub async fn execute(
+        &self,
+        user_id: Uuid,
+        audience: SessionAudience,
+        now: DateTime<Utc>,
+    ) -> Result<Vec<ActiveSessionSummary>, SessionUseCaseError> {
+        self.repository
+            .list_active_for_user(user_id, audience, now)
+            .await
+            .map_err(Into::into)
     }
 }
 
