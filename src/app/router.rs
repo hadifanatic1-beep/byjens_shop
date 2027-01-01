@@ -339,14 +339,13 @@ mod tests {
         use chrono::Duration;
         use crate::features::auth::{
             application::{
-                CompleteOtpLogin, CreateSession, OtpPolicy, RequestOtp, SessionMetadata,
-                VerifyOtp,
+                CompleteOtpLogin, CreateSession, OtpPolicy, RequestOtp, VerifyOtp,
                 ports::{
                     MockOtpChallengeRepository, MockSessionRepository, MockUserRepository,
                     OtpCodeGenerator, OtpDelivery, OtpVerificationResult, UserRepository,
                 },
             },
-            domain::{OtpPurpose, SessionAudience},
+            domain::SessionAudience,
             infrastructure::FakeOtpProvider,
         };
 
