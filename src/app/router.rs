@@ -68,6 +68,7 @@ pub fn app_router(state: AppState) -> Router {
             router = router.layer(
                 CorsLayer::new()
                     .allow_origin(AllowOrigin::list(origins))
+                    .allow_credentials(true)
                     .allow_methods([
                         Method::GET,
                         Method::POST,
@@ -137,6 +138,14 @@ async fn require_admin_for_writes(
     request: Request,
     next: Next,
 ) -> Response {
+    let is_public_auth_endpoint = matches!(
+        request.uri().path(),
+        "/auth/otp/request" | "/auth/otp/verify"
+    );
+    if is_public_auth_endpoint {
+        return next.run(request).await;
+    }
+
     let is_write = matches!(
         request.method(),
         &Method::POST | &Method::PUT | &Method::PATCH | &Method::DELETE
