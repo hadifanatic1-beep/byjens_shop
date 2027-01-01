@@ -197,6 +197,7 @@ mod tests {
 
     use super::*;
     use crate::features::{
+        auth::state::AuthState,
         attribute::{
             application::MockAttributeRepository,
             infrastructure::PostgresAttributeReadRepository,
@@ -254,6 +255,7 @@ mod tests {
 
         AppState::new(
             crate::app::AppFeatureStates {
+                auth: AuthState::disabled(),
                 delivery: DeliveryState::new(
                     Arc::new(MockDeliveryAddressRepository::new()),
                     Arc::new(MockDeliveryCatalogRepository::new()),
