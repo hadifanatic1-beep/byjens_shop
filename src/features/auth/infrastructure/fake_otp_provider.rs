@@ -13,8 +13,9 @@ const DEVELOPMENT_OTP: &str = "000000";
 
 /// Fake provider for local development and automated tests only.
 ///
-/// The constructor refuses production mode, and the matching code generator
-/// ensures the persisted challenge digest is also created for 000000.
+/// Application bootstrap must construct this adapter only when
+/// `APP_ENV=development` and `OTP_PROVIDER=fake`. The matching code
+/// generator ensures the persisted challenge digest is also created for 000000.
 pub struct FakeOtpProvider;
 
 impl FakeOtpProvider {
