@@ -1,12 +1,13 @@
 use axum::{
     Json, Router,
-    extract::State,
+    extract::{Extension, Request, State},
     http::{
-        HeaderMap, HeaderValue, StatusCode,
-        header::{CACHE_CONTROL, SET_COOKIE, USER_AGENT},
+        HeaderMap, HeaderValue, StatusCode, Uri,
+        header::{CACHE_CONTROL, HOST, ORIGIN, SET_COOKIE, USER_AGENT},
     },
+    middleware::{self, Next},
     response::{IntoResponse, Response},
-    routing::post,
+    routing::{get, post},
 };
 use chrono::Utc;
 use serde::Deserialize;
@@ -14,6 +15,11 @@ use serde::Deserialize;
 use crate::{
     app::AppState,
     features::auth::{
+        domain::{AuthenticatedPrincipal, SessionAudience},
+        presentation::http::{
+            guards::{require_authenticated, require_audience, require_permission},
+            session_middleware::{SessionAuthenticationState, authenticate_session},
+        },
         application::{
             CompleteOtpLoginError, CompleteOtpLoginInput, OtpUseCaseError, RequestOtpInput,
             SessionMetadata,
@@ -23,11 +29,252 @@ use crate::{
     shared::http::error::ApiError,
 };
 
-pub fn auth_routes() -> Router<AppState> {
+pub fn auth_routes(
+    session_authentication: SessionAuthenticationState,
+    allowed_origins: Vec<String>,
+) -> Router<AppState> {
+    let admin_routes = Router::new()
+        .route("/admin/me", get(current_session))
+        .route(
+            "/admin/access-control",
+            get(current_session).route_layer(middleware::from_fn_with_state(
+                "access_control.manage".to_owned(),
+                require_permission,
+            )),
+        )
+        .route_layer(middleware::from_fn_with_state(
+            SessionAudience::Admin,
+            require_audience,
+        ));
+
+    let session_routes = Router::new()
+        .route("/me", get(current_session))
+        .route("/logout", post(logout))
+        .route("/logout-all", post(logout_all))
+        .route("/sessions/revoke-others", post(revoke_other_sessions))
+        .merge(admin_routes)
+        .route_layer(middleware::from_fn(require_authenticated))
+        .route_layer(middleware::from_fn_with_state(
+            session_authentication,
+            authenticate_session,
+        ))
+        .route_layer(middleware::from_fn_with_state(
+            allowed_origins,
+            require_valid_origin,
+        ));
+
     Router::new()
         .route("/otp/request", post(request_otp))
         .route("/otp/verify", post(verify_otp))
+        .merge(session_routes)
 }
+
+async fn current_session(Extension(principal): Extension<AuthenticatedPrincipal>) -> Response {
+    let mut permissions: Vec<&str> = principal.permissions().collect();
+    permissions.sort_unstable();
+
+    (
+        StatusCode::OK,
+        Json(serde_json::json!({
+            "code": "AUTHENTICATED",
+            "user_id": principal.user_id,
+            "session_id": principal.session_id,
+            "audience": principal.audience.as_str(),
+            "permissions": permissions,
+        })),
+    )
+        .into_response()
+}
+
+async fn logout(
+    State(state): State<AppState>,
+    Extension(principal): Extension<AuthenticatedPrincipal>,
+) -> Response {
+    let Some(revoke) = state.auth.revoke_session() else {
+        return session_unavailable();
+    };
+
+    if let Err(error) = revoke
+        .execute(principal.session_id, principal.user_id, Utc::now())
+        .await
+    {
+        tracing::error!(error = %error, "Failed to revoke Auth session");
+        return ApiError::internal_server_error().into_response();
+    }
+
+    session_revoked_response(principal.audience, "SESSION_REVOKED")
+}
+
+async fn logout_all(
+    State(state): State<AppState>,
+    Extension(principal): Extension<AuthenticatedPrincipal>,
+) -> Response {
+    let Some(revoke_all) = state.auth.revoke_all_sessions() else {
+        return session_unavailable();
+    };
+
+    let revoked_count = match revoke_all
+        .execute(principal.user_id, principal.audience, Utc::now())
+        .await
+    {
+        Ok(count) => count,
+        Err(error) => {
+            tracing::error!(error = %error, "Failed to revoke all Auth sessions");
+            return ApiError::internal_server_error().into_response();
+        }
+    };
+
+    session_revoked_response_with_count(
+        principal.audience,
+        "ALL_SESSIONS_REVOKED",
+        revoked_count,
+    )
+}
+
+async fn revoke_other_sessions(
+    State(state): State<AppState>,
+    Extension(principal): Extension<AuthenticatedPrincipal>,
+) -> Response {
+    let Some(revoke_others) = state.auth.revoke_other_sessions() else {
+        return session_unavailable();
+    };
+
+    let revoked_count = match revoke_others
+        .execute(
+            principal.user_id,
+            principal.audience,
+            principal.session_id,
+            Utc::now(),
+        )
+        .await
+    {
+        Ok(count) => count,
+        Err(error) => {
+            tracing::error!(error = %error, "Failed to revoke other Auth sessions");
+            return ApiError::internal_server_error().into_response();
+        }
+    };
+
+    session_revoked_response_with_count(
+        principal.audience,
+        "OTHER_SESSIONS_REVOKED",
+        revoked_count,
+    )
+}
+
+fn session_unavailable() -> Response {
+    ApiError::new(
+        StatusCode::SERVICE_UNAVAILABLE,
+        "AUTH_SESSION_UNAVAILABLE",
+        "Session management is not configured",
+    )
+    .into_response()
+}
+
+fn session_revoked_response(audience: SessionAudience, code: &'static str) -> Response {
+    session_revoked_response_with_count(audience, code, 1)
+}
+
+fn session_revoked_response_with_count(
+    audience: SessionAudience,
+    code: &'static str,
+    revoked_count: u64,
+) -> Response {
+    let mut response = (
+        StatusCode::OK,
+        Json(serde_json::json!({
+            "code": code,
+            "revoked_count": revoked_count,
+        })),
+    )
+        .into_response();
+    let cookie = format!(
+        "{}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0",
+        audience.cookie_name()
+    );
+    match HeaderValue::from_str(&cookie) {
+        Ok(value) => {
+            response.headers_mut().insert(SET_COOKIE, value);
+            response
+                .headers_mut()
+                .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+            response
+        }
+        Err(error) => {
+            tracing::error!(%error, "Failed to construct Auth logout cookie");
+            ApiError::internal_server_error().into_response()
+        }
+    }
+}
+
+/// Cookie-authenticated state changes must carry a same-origin or explicitly
+/// configured Origin. This blocks sibling-subdomain and cross-site CSRF while
+/// allowing local HTTP development on loopback hosts.
+async fn require_valid_origin(
+    State(allowed_origins): State<Vec<String>>,
+    request: Request,
+    next: Next,
+) -> Response {
+    if matches!(
+        *request.method(),
+        axum::http::Method::GET | axum::http::Method::HEAD | axum::http::Method::OPTIONS
+    ) {
+        return next.run(request).await;
+    }
+
+    let origin = request
+        .headers()
+        .get(ORIGIN)
+        .and_then(|value| value.to_str().ok());
+    let host = request
+        .headers()
+        .get(HOST)
+        .and_then(|value| value.to_str().ok());
+
+    if origin.is_some_and(|origin| origin_is_allowed(origin, host, &allowed_origins)) {
+        next.run(request).await
+    } else {
+        ApiError::new(
+            StatusCode::FORBIDDEN,
+            "CSRF_ORIGIN_REJECTED",
+            "A valid same-origin or allowlisted Origin header is required",
+        )
+        .into_response()
+    }
+}
+
+fn origin_is_allowed(origin: &str, host: Option<&str>, allowed_origins: &[String]) -> bool {
+    if allowed_origins
+        .iter()
+        .any(|allowed| allowed.trim_end_matches('/') == origin)
+    {
+        return true;
+    }
+
+    let Some(host) = host else {
+        return false;
+    };
+    let Ok(uri) = origin.parse::<Uri>() else {
+        return false;
+    };
+    let Some(scheme) = uri.scheme_str() else {
+        return false;
+    };
+    let Some(authority) = uri.authority() else {
+        return false;
+    };
+
+    let is_secure = scheme.eq_ignore_ascii_case("https");
+    let is_local_http = scheme.eq_ignore_ascii_case("http")
+        && matches!(
+            host.split(':').next().unwrap_or_default(),
+            "localhost" | "127.0.0.1" | "[::1]"
+        );
+
+    (is_secure || is_local_http) && authority.as_str().eq_ignore_ascii_case(host)
+}
+
+
 
 #[derive(Debug, Clone, Copy, Deserialize)]
 #[serde(rename_all = "snake_case")]
