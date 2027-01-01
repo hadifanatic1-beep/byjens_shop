@@ -262,8 +262,12 @@ fn build_app(
                 .expect("the built-in OTP policy is valid"),
             );
             let verify_otp = Arc::new(
-                VerifyOtp::new(Arc::clone(&auth_otp_repository), hmac_key, otp_policy.max_attempts)
-                    .expect("the built-in OTP attempt limit is valid"),
+                VerifyOtp::new(
+                    Arc::clone(&auth_otp_repository),
+                    hmac_key,
+                    otp_policy.max_attempts,
+                )
+                .expect("the built-in OTP attempt limit is valid"),
             );
             let create_session = Arc::new(
                 CreateSession::new(
