@@ -22,10 +22,7 @@ use crate::{
     app::AppState,
     features::{
         attribute::presentation::http::route::attribute_routes,
-        auth::presentation::http::{
-            auth_routes,
-            session_middleware::SessionAuthenticationState,
-        },
+        auth::presentation::http::{auth_routes, session_middleware::SessionAuthenticationState},
         category::presentation::http::route::category_routes,
         inventory::presentation::http::route::inventory_routes,
         product::presentation::http::route::product_routes,
