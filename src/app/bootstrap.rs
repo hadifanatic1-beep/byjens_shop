@@ -15,16 +15,16 @@ use crate::{
         sellable_item_lifecycle_relay::run_sellable_item_lifecycle_relay,
     },
     features::{
-        auth::{
-            application::ports::{OtpCodeGenerator, OtpDelivery},
-            infrastructure::FakeOtpProvider,
-            state::AuthState,
-        },
         attribute::{
             application::AttributeValueValidator,
             application::ports::{AttributeReadRepository, AttributeRepository},
             infrastructure::{PostgresAttributeReadRepository, PostgresAttributeRepository},
             state::{AttributeReaderState, AttributeState},
+        },
+        auth::{
+            application::ports::{OtpCodeGenerator, OtpDelivery},
+            infrastructure::FakeOtpProvider,
+            state::AuthState,
         },
         category::{
             application::ports::{
