@@ -75,6 +75,38 @@ fn valid_challenge(challenge: &NewOtpChallenge) -> bool {
 
 #[async_trait]
 impl OtpChallengeRepository for PostgresOtpChallengeRepository {
+    async fn is_eligible(
+        &self,
+        phone_number: &str,
+        purpose: OtpPurpose,
+    ) -> Result<bool, OtpChallengeRepositoryError> {
+        if purpose == OtpPurpose::CustomerLogin {
+            return Ok(true);
+        }
+
+        let mut conn = self.pool.get().await.map_err(map_pool_error)?;
+        let eligible = sql_query(
+            "SELECT EXISTS (
+                SELECT 1
+                FROM auth_users AS u
+                JOIN auth_user_roles AS ur ON ur.user_id = u.id
+                JOIN auth_roles AS r ON r.id = ur.role_id
+                WHERE u.phone_number = $1
+                  AND u.status = 'active'
+                  AND r.code IN (
+                    'support_operator', 'catalog_manager', 'order_manager',
+                    'admin', 'super_admin'
+                  )
+            ) AS cooling_down",
+        )
+        .bind::<sql_types::Varchar, _>(phone_number)
+        .get_result::<CoolingDownRow>(&mut conn)
+        .await
+        .map_err(map_database_error)?;
+
+        Ok(eligible.cooling_down)
+    }
+
     async fn create(&self, challenge: NewOtpChallenge) -> Result<bool, OtpChallengeRepositoryError> {
         if !valid_challenge(&challenge) {
             return Err(OtpChallengeRepositoryError::InvalidData(
@@ -146,6 +178,25 @@ impl OtpChallengeRepository for PostgresOtpChallengeRepository {
         })
         .await
         .map_err(map_database_error)
+    }
+
+    async fn consume(
+        &self,
+        challenge_id: Uuid,
+        now: DateTime<Utc>,
+    ) -> Result<(), OtpChallengeRepositoryError> {
+        let mut conn = self.pool.get().await.map_err(map_pool_error)?;
+        sql_query(
+            "UPDATE auth_otp_challenges
+             SET consumed_at = $2
+             WHERE id = $1 AND consumed_at IS NULL",
+        )
+        .bind::<sql_types::Uuid, _>(challenge_id)
+        .bind::<sql_types::Timestamptz, _>(now)
+        .execute(&mut conn)
+        .await
+        .map_err(map_database_error)?;
+        Ok(())
     }
 
     async fn verify_and_consume(
