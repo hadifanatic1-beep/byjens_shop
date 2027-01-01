@@ -1,7 +1,10 @@
 use axum::{
     Json, Router,
     extract::State,
-    http::{HeaderMap, HeaderValue, StatusCode, header::{CACHE_CONTROL, SET_COOKIE, USER_AGENT}},
+    http::{
+        HeaderMap, HeaderValue, StatusCode,
+        header::{CACHE_CONTROL, SET_COOKIE, USER_AGENT},
+    },
     response::{IntoResponse, Response},
     routing::post,
 };
@@ -11,7 +14,10 @@ use serde::Deserialize;
 use crate::{
     app::AppState,
     features::auth::{
-        application::{CompleteOtpLoginError, CompleteOtpLoginInput, OtpUseCaseError, RequestOtpInput, SessionMetadata},
+        application::{
+            CompleteOtpLoginError, CompleteOtpLoginInput, OtpUseCaseError, RequestOtpInput,
+            SessionMetadata,
+        },
         domain::OtpPurpose,
     },
     shared::http::error::ApiError,
@@ -52,10 +58,7 @@ struct VerifyOtpBody {
     code: String,
 }
 
-async fn request_otp(
-    State(state): State<AppState>,
-    Json(body): Json<RequestOtpBody>,
-) -> Response {
+async fn request_otp(State(state): State<AppState>, Json(body): Json<RequestOtpBody>) -> Response {
     let Some(request_otp) = state.auth.request_otp() else {
         return otp_unavailable();
     };
@@ -174,7 +177,9 @@ async fn verify_otp(
     match HeaderValue::from_str(&cookie) {
         Ok(value) => {
             response.headers_mut().insert(SET_COOKIE, value);
-            response.headers_mut().insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+            response
+                .headers_mut()
+                .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
             response
         }
         Err(error) => {
@@ -192,7 +197,6 @@ fn otp_unavailable() -> Response {
     )
     .into_response()
 }
-
 
 fn otp_request_accepted() -> Response {
     let mut response = (
