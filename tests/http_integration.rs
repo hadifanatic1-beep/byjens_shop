@@ -25,6 +25,7 @@ use byjens_shop::features::product::state::ProductState;
 use byjens_shop::{
     app::{AppFeatureStates, AppState, AppStateOptions, router::app_router},
     features::{
+        auth::state::AuthState,
         attribute::{
             application::{AttributeValueValidator, ports::AttributeRepository},
             domain::{
@@ -174,6 +175,7 @@ fn build_app(pool: DbPool) -> Router {
 
     let state = AppState::new(
         AppFeatureStates {
+            auth: AuthState::disabled(),
             delivery: DeliveryState::new(
                 Arc::new(PostgresDeliveryAddressRepository::new(pool.clone())),
                 Arc::new(PostgresDeliveryCatalogRepository::new(pool.clone())),
