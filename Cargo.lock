@@ -148,6 +148,7 @@ dependencies = [
  "diesel_migrations",
  "dotenvy",
  "garde",
+ "hmac",
  "mockall",
  "regex",
  "serde",
