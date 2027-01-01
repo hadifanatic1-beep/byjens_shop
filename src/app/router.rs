@@ -315,6 +315,46 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn otp_request_is_public_but_reports_disabled_delivery() {
+        let app = app_router(test_state(Some("secret-key".to_owned())));
+
+        let response = app
+            .oneshot(
+                Request::post("/auth/otp/request")
+                    .header("content-type", "application/json")
+                    .body(Body::from(
+                        r#"{ "phone_number": "+14155550123", "purpose": "customer_login" }"#,
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+
+        // A 503 proves the public OTP route bypassed the legacy admin API-key
+        // gate and reached AuthState, where OTP is deliberately disabled.
+        assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+    }
+
+    #[tokio::test]
+    async fn otp_verify_is_public_but_reports_disabled_delivery() {
+        let app = app_router(test_state(Some("secret-key".to_owned())));
+
+        let response = app
+            .oneshot(
+                Request::post("/auth/otp/verify")
+                    .header("content-type", "application/json")
+                    .body(Body::from(
+                        r#"{ "phone_number": "+14155550123", "purpose": "customer_login", "code": "000000" }"#,
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+
+        assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+    }
+
+    #[tokio::test]
     async fn write_without_api_key_is_rejected() {
         let app = app_router(test_state(Some("secret-key".to_owned())));
 
