@@ -93,7 +93,13 @@ impl SessionRepository for PostgresSessionRepository {
                         FROM auth_user_roles AS user_role
                         JOIN auth_roles AS role ON role.id = user_role.role_id
                         WHERE user_role.user_id = u.id
-                          AND role.code <> 'customer'
+                          AND role.code IN (
+                              'support_operator',
+                              'catalog_manager',
+                              'order_manager',
+                              'admin',
+                              'super_admin'
+                          )
                     )
                )",
         )
@@ -159,7 +165,13 @@ impl SessionRepository for PostgresSessionRepository {
                           FROM auth_user_roles AS user_role
                           JOIN auth_roles AS role ON role.id = user_role.role_id
                           WHERE user_role.user_id = u.id
-                            AND role.code <> 'customer'
+                            AND role.code IN (
+                              'support_operator',
+                              'catalog_manager',
+                              'order_manager',
+                              'admin',
+                              'super_admin'
+                          )
                       )
                   )
                 RETURNING s.id, s.user_id, s.audience
