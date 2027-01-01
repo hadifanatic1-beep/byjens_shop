@@ -54,7 +54,7 @@ impl OtpProviderMode {
 
 pub struct Config {
     pub database_url: String,
-    pub otp_provider: OtpProviderMode,
+    pub otp_provider: OtpProviderMode,\n    /// 256-bit HMAC key used to hash short-lived OTP challenges.\n    /// Required whenever OTP delivery is enabled.\n    pub otp_hmac_key: Option<[u8; 32]>,
     pub server_address: SocketAddr,
     pub environment: AppEnvironment,
     /// Bearer token required for mutating requests. `None` is only
@@ -104,7 +104,7 @@ impl Config {
 
         let environment = AppEnvironment::parse(std::env::var("APP_ENV").ok())?;
 
-        let otp_provider = OtpProviderMode::parse(std::env::var("OTP_PROVIDER").ok(), environment)?;
+        let otp_provider = OtpProviderMode::parse(std::env::var("OTP_PROVIDER").ok(), environment)?;\n        let otp_hmac_key = parse_otp_hmac_key(\n            std::env::var("OTP_HMAC_KEY").ok(),\n            otp_provider == OtpProviderMode::Fake,\n        )?;
 
         let allow_unauthenticated_writes = parse_bool_env("ALLOW_UNAUTHENTICATED_WRITES")?;
 
@@ -160,6 +160,33 @@ impl Config {
             cors_allowed_origins,
         })
     }
+}
+
+
+/// Parses a 256-bit OTP HMAC key from exactly 64 hexadecimal characters.
+/// The key is mandatory when an OTP provider is active and is never echoed
+/// in configuration errors.
+fn parse_otp_hmac_key(value: Option<String>, required: bool) -> Result<Option<[u8; 32]>> {
+    let Some(value) = value.filter(|value| !value.trim().is_empty()) else {
+        if required {
+            anyhow::bail!("OTP_HMAC_KEY is required when OTP delivery is enabled");
+        }
+        return Ok(None);
+    };
+
+    let value = value.trim();
+    if value.len() != 64 || !value.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        anyhow::bail!("OTP_HMAC_KEY must be exactly 64 hexadecimal characters (32 bytes)");
+    }
+
+    let mut key = [0_u8; 32];
+    for (index, chunk) in value.as_bytes().chunks_exact(2).enumerate() {
+        let pair = std::str::from_utf8(chunk).expect("hexadecimal ASCII is valid UTF-8");
+        key[index] = u8::from_str_radix(pair, 16)
+            .expect("validated hexadecimal byte pair must parse");
+    }
+
+    Ok(Some(key))
 }
 
 /// Fail-closed admin-key validation. A missing or whitespace-only
