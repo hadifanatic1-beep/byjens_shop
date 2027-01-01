@@ -170,7 +170,6 @@ impl Config {
     }
 }
 
-
 /// Parses a 256-bit OTP HMAC key from exactly 64 hexadecimal characters.
 /// The key is mandatory when an OTP provider is active and is never echoed
 /// in configuration errors.
