@@ -100,6 +100,24 @@ impl UserRepository for PostgresUserRepository {
                 .await?;
             }
 
+            sql_query(
+                "UPDATE auth_users AS u
+                 SET phone_verified_at = COALESCE(u.phone_verified_at, $2),
+                     updated_at = GREATEST(u.updated_at, $2)
+                 WHERE u.phone_number = $1
+                   AND u.status = 'active'
+                   AND EXISTS (
+                       SELECT 1
+                       FROM auth_user_roles AS ur
+                       JOIN auth_roles AS r ON r.id = ur.role_id
+                       WHERE ur.user_id = u.id AND r.code = 'customer'
+                   )",
+            )
+            .bind::<sql_types::Varchar, _>(&phone_number)
+            .bind::<sql_types::Timestamptz, _>(now)
+            .execute(&mut *conn)
+            .await?;
+
             let user = sql_query(
                 "SELECT u.id, u.phone_number, u.phone_verified_at,
                         u.first_name, u.last_name, u.email
@@ -125,30 +143,60 @@ impl UserRepository for PostgresUserRepository {
     async fn find_active_staff_by_phone(
         &self,
         phone_number: &str,
+        verified_at: DateTime<Utc>,
     ) -> Result<Option<AuthUser>, UserRepositoryError> {
         let mut conn = self.pool.get().await.map_err(map_pool_error)?;
-        sql_query(
-            "SELECT u.id, u.phone_number, u.phone_verified_at,
-                    u.first_name, u.last_name, u.email
-             FROM auth_users AS u
-             WHERE u.phone_number = $1
-               AND u.status = 'active'
-               AND EXISTS (
-                   SELECT 1
-                   FROM auth_user_roles AS ur
-                   JOIN auth_roles AS r ON r.id = ur.role_id
-                   WHERE ur.user_id = u.id
-                     AND r.code IN (
-                       'support_operator', 'catalog_manager', 'order_manager',
-                       'admin', 'super_admin'
-                     )
-               )",
-        )
-        .bind::<sql_types::Varchar, _>(phone_number)
-        .get_result::<AuthUserRow>(&mut conn)
+        let phone_number = phone_number.to_owned();
+
+        conn.transaction::<Option<AuthUser>, DieselError, _>(async move |conn| {
+            sql_query(
+                "UPDATE auth_users AS u
+                 SET phone_verified_at = COALESCE(u.phone_verified_at, $2),
+                     updated_at = GREATEST(u.updated_at, $2)
+                 WHERE u.phone_number = $1
+                   AND u.status = 'active'
+                   AND EXISTS (
+                       SELECT 1
+                       FROM auth_user_roles AS ur
+                       JOIN auth_roles AS r ON r.id = ur.role_id
+                       WHERE ur.user_id = u.id
+                         AND r.code IN (
+                           'support_operator', 'catalog_manager', 'order_manager',
+                           'admin', 'super_admin'
+                         )
+                   )",
+            )
+            .bind::<sql_types::Varchar, _>(&phone_number)
+            .bind::<sql_types::Timestamptz, _>(verified_at)
+            .execute(&mut *conn)
+            .await?;
+
+            let user = sql_query(
+                "SELECT u.id, u.phone_number, u.phone_verified_at,
+                        u.first_name, u.last_name, u.email
+                 FROM auth_users AS u
+                 WHERE u.phone_number = $1
+                   AND u.status = 'active'
+                   AND EXISTS (
+                       SELECT 1
+                       FROM auth_user_roles AS ur
+                       JOIN auth_roles AS r ON r.id = ur.role_id
+                       WHERE ur.user_id = u.id
+                         AND r.code IN (
+                           'support_operator', 'catalog_manager', 'order_manager',
+                           'admin', 'super_admin'
+                         )
+                   )
+                 FOR UPDATE OF u",
+            )
+            .bind::<sql_types::Varchar, _>(&phone_number)
+            .get_result::<AuthUserRow>(&mut *conn)
+            .await
+            .optional()?;
+
+            Ok(user.map(Into::into))
+        })
         .await
-        .optional()
-        .map(|user| user.map(Into::into))
         .map_err(map_database_error)
     }
 }
