@@ -1,3 +1,5 @@
+use std::net::IpAddr;
+
 use async_trait::async_trait;
 use chrono::{DateTime, Duration, Utc};
 use diesel::{prelude::*, result::Error as DieselError, sql_query, sql_types};
@@ -7,7 +9,8 @@ use uuid::Uuid;
 use crate::{
     features::auth::{
         application::ports::{
-            ActiveSession, NewSession, SessionRepository, SessionRepositoryError,
+            ActiveSession, ActiveSessionSummary, NewSession, SessionRepository,
+            SessionRepositoryError,
         },
         domain::SessionAudience,
     },
@@ -24,6 +27,28 @@ struct ActiveSessionRow {
     audience: String,
     #[diesel(sql_type = sql_types::Array<sql_types::Text>)]
     permissions: Vec<String>,
+}
+
+#[derive(Debug, QueryableByName)]
+struct ActiveSessionSummaryRow {
+    #[diesel(sql_type = sql_types::Uuid)]
+    id: Uuid,
+    #[diesel(sql_type = sql_types::Text)]
+    audience: String,
+    #[diesel(sql_type = sql_types::Nullable<sql_types::Varchar>)]
+    device_name: Option<String>,
+    #[diesel(sql_type = sql_types::Nullable<sql_types::Varchar>)]
+    user_agent: Option<String>,
+    #[diesel(sql_type = sql_types::Nullable<sql_types::Text>)]
+    ip_address: Option<String>,
+    #[diesel(sql_type = sql_types::Timestamptz)]
+    created_at: DateTime<Utc>,
+    #[diesel(sql_type = sql_types::Timestamptz)]
+    last_seen_at: DateTime<Utc>,
+    #[diesel(sql_type = sql_types::Timestamptz)]
+    idle_expires_at: DateTime<Utc>,
+    #[diesel(sql_type = sql_types::Timestamptz)]
+    absolute_expires_at: DateTime<Utc>,
 }
 
 #[derive(Clone)]
@@ -212,6 +237,67 @@ impl SessionRepository for PostgresSessionRepository {
             })
         })
         .transpose()
+    }
+
+    async fn list_active_for_user(
+        &self,
+        user_id: Uuid,
+        audience: SessionAudience,
+        now: DateTime<Utc>,
+    ) -> Result<Vec<ActiveSessionSummary>, SessionRepositoryError> {
+        let mut conn = self.pool.get().await.map_err(map_pool_error)?;
+        let rows = sql_query(
+            "SELECT
+                id,
+                audience::text AS audience,
+                device_name,
+                user_agent,
+                ip_address::text AS ip_address,
+                created_at,
+                last_seen_at,
+                idle_expires_at,
+                absolute_expires_at
+             FROM auth_sessions
+             WHERE user_id = $1
+               AND audience = $2
+               AND revoked_at IS NULL
+               AND idle_expires_at > $3
+               AND absolute_expires_at > $3
+             ORDER BY last_seen_at DESC, created_at DESC",
+        )
+        .bind::<sql_types::Uuid, _>(user_id)
+        .bind::<sql_types::Varchar, _>(audience.as_str())
+        .bind::<sql_types::Timestamptz, _>(now)
+        .load::<ActiveSessionSummaryRow>(&mut conn)
+        .await
+        .map_err(map_database_error)?;
+
+        rows.into_iter()
+            .map(|row| {
+                let ip_address = row
+                    .ip_address
+                    .map(|value| {
+                        value.parse::<IpAddr>().map_err(|error| {
+                            SessionRepositoryError::InvalidStoredData(format!(
+                                "Invalid stored session IP address: {error}"
+                            ))
+                        })
+                    })
+                    .transpose()?;
+
+                Ok(ActiveSessionSummary {
+                    id: row.id,
+                    audience: map_audience(row.audience)?,
+                    device_name: row.device_name,
+                    user_agent: row.user_agent,
+                    ip_address,
+                    created_at: row.created_at,
+                    last_seen_at: row.last_seen_at,
+                    idle_expires_at: row.idle_expires_at,
+                    absolute_expires_at: row.absolute_expires_at,
+                })
+            })
+            .collect()
     }
 
     async fn revoke_session(
