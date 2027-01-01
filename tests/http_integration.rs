@@ -34,6 +34,7 @@ use byjens_shop::{
             infrastructure::{PostgresAttributeReadRepository, PostgresAttributeRepository},
             state::{AttributeReaderState, AttributeState},
         },
+        auth::state::AuthState,
         category::{
             application::ports::{
                 AttributeCatalog as CategoryAttributeCatalog, CategoryFilterRepository,
@@ -174,6 +175,7 @@ fn build_app(pool: DbPool) -> Router {
 
     let state = AppState::new(
         AppFeatureStates {
+            auth: AuthState::disabled(),
             delivery: DeliveryState::new(
                 Arc::new(PostgresDeliveryAddressRepository::new(pool.clone())),
                 Arc::new(PostgresDeliveryCatalogRepository::new(pool.clone())),

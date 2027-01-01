@@ -29,8 +29,35 @@ impl AppEnvironment {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OtpProviderMode {
+    Fake,
+    Disabled,
+}
+
+impl OtpProviderMode {
+    fn parse(value: Option<String>, environment: AppEnvironment) -> Result<Self> {
+        match value.as_deref().map(str::trim) {
+            None | Some("") => Ok(match environment {
+                AppEnvironment::Development => Self::Fake,
+                AppEnvironment::Production => Self::Disabled,
+            }),
+            Some("fake") if environment == AppEnvironment::Development => Ok(Self::Fake),
+            Some("fake") => anyhow::bail!("OTP_PROVIDER=fake is forbidden in production"),
+            Some("disabled") => Ok(Self::Disabled),
+            Some(other) => {
+                anyhow::bail!("OTP_PROVIDER must be 'fake' or 'disabled', got '{other}'")
+            }
+        }
+    }
+}
+
 pub struct Config {
     pub database_url: String,
+    pub otp_provider: OtpProviderMode,
+    /// 256-bit HMAC key used to hash short-lived OTP challenges.
+    /// Required whenever OTP delivery is enabled.
+    pub otp_hmac_key: Option<[u8; 32]>,
     pub server_address: SocketAddr,
     pub environment: AppEnvironment,
     /// Bearer token required for mutating requests. `None` is only
@@ -80,6 +107,12 @@ impl Config {
 
         let environment = AppEnvironment::parse(std::env::var("APP_ENV").ok())?;
 
+        let otp_provider = OtpProviderMode::parse(std::env::var("OTP_PROVIDER").ok(), environment)?;
+        let otp_hmac_key = parse_otp_hmac_key(
+            std::env::var("OTP_HMAC_KEY").ok(),
+            otp_provider == OtpProviderMode::Fake,
+        )?;
+
         let allow_unauthenticated_writes = parse_bool_env("ALLOW_UNAUTHENTICATED_WRITES")?;
 
         let admin_api_key = validate_admin_api_key(
@@ -118,6 +151,8 @@ impl Config {
 
         Ok(Self {
             database_url,
+            otp_provider,
+            otp_hmac_key,
             server_address,
             environment,
             admin_api_key,
@@ -133,6 +168,32 @@ impl Config {
             cors_allowed_origins,
         })
     }
+}
+
+/// Parses a 256-bit OTP HMAC key from exactly 64 hexadecimal characters.
+/// The key is mandatory when an OTP provider is active and is never echoed
+/// in configuration errors.
+fn parse_otp_hmac_key(value: Option<String>, required: bool) -> Result<Option<[u8; 32]>> {
+    let Some(value) = value.filter(|value| !value.trim().is_empty()) else {
+        if required {
+            anyhow::bail!("OTP_HMAC_KEY is required when OTP delivery is enabled");
+        }
+        return Ok(None);
+    };
+
+    let value = value.trim();
+    if value.len() != 64 || !value.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        anyhow::bail!("OTP_HMAC_KEY must be exactly 64 hexadecimal characters (32 bytes)");
+    }
+
+    let mut key = [0_u8; 32];
+    for (index, chunk) in value.as_bytes().as_chunks::<2>().0.iter().enumerate() {
+        let pair = std::str::from_utf8(chunk).expect("hexadecimal ASCII is valid UTF-8");
+        key[index] =
+            u8::from_str_radix(pair, 16).expect("validated hexadecimal byte pair must parse");
+    }
+
+    Ok(Some(key))
 }
 
 /// Fail-closed admin-key validation. A missing or whitespace-only
@@ -244,6 +305,40 @@ mod tests {
         let key = validate_admin_api_key(AppEnvironment::Development, false, Some("k".to_owned()))
             .expect("configured key must be accepted");
         assert_eq!(key.as_deref(), Some("k"));
+    }
+
+    #[test]
+    fn otp_hmac_key_requires_exactly_32_bytes_when_otp_is_enabled() {
+        assert!(parse_otp_hmac_key(None, true).is_err());
+        assert!(parse_otp_hmac_key(Some("00".repeat(31)), true).is_err());
+        assert!(parse_otp_hmac_key(Some("zz".repeat(32)), true).is_err());
+
+        let key = parse_otp_hmac_key(Some("ab".repeat(32)), true)
+            .expect("valid key")
+            .expect("key required");
+        assert_eq!(key, [0xab; 32]);
+        assert_eq!(parse_otp_hmac_key(None, false).unwrap(), None);
+        assert!(parse_otp_hmac_key(Some("bad".to_owned()), false).is_err());
+    }
+
+    #[test]
+    fn fake_otp_provider_is_development_only() {
+        assert_eq!(
+            OtpProviderMode::parse(None, AppEnvironment::Development).unwrap(),
+            OtpProviderMode::Fake
+        );
+        assert_eq!(
+            OtpProviderMode::parse(None, AppEnvironment::Production).unwrap(),
+            OtpProviderMode::Disabled
+        );
+        assert!(
+            OtpProviderMode::parse(Some("fake".to_owned()), AppEnvironment::Production).is_err()
+        );
+        assert_eq!(
+            OtpProviderMode::parse(Some("disabled".to_owned()), AppEnvironment::Production)
+                .unwrap(),
+            OtpProviderMode::Disabled
+        );
     }
 
     #[test]

@@ -22,6 +22,7 @@ use crate::{
     app::AppState,
     features::{
         attribute::presentation::http::route::attribute_routes,
+        auth::presentation::http::auth_routes,
         category::presentation::http::route::category_routes,
         inventory::presentation::http::route::inventory_routes,
         product::presentation::http::route::product_routes,
@@ -40,6 +41,7 @@ pub fn app_router(state: AppState) -> Router {
     let mut router = Router::new()
         .route("/health", get(health))
         .route("/ready", get(ready))
+        .nest("/auth", auth_routes())
         .nest("/categories", category_routes())
         .nest("/attributes", attribute_routes())
         .nest("/products", product_routes())
@@ -66,6 +68,7 @@ pub fn app_router(state: AppState) -> Router {
             router = router.layer(
                 CorsLayer::new()
                     .allow_origin(AllowOrigin::list(origins))
+                    .allow_credentials(true)
                     .allow_methods([
                         Method::GET,
                         Method::POST,
@@ -135,6 +138,15 @@ async fn require_admin_for_writes(
     request: Request,
     next: Next,
 ) -> Response {
+    let is_public_auth_endpoint = request.method() == Method::POST
+        && matches!(
+            request.uri().path(),
+            "/auth/otp/request" | "/auth/otp/verify"
+        );
+    if is_public_auth_endpoint {
+        return next.run(request).await;
+    }
+
     let is_write = matches!(
         request.method(),
         &Method::POST | &Method::PUT | &Method::PATCH | &Method::DELETE
@@ -202,6 +214,7 @@ mod tests {
             infrastructure::PostgresAttributeReadRepository,
             state::{AttributeReaderState, AttributeState},
         },
+        auth::state::AuthState,
         category::{
             application::{
                 MockAttributeCatalog as MockCategoryAttributeCatalog, MockCategoryFilterRepository,
@@ -244,6 +257,14 @@ mod tests {
         admin_api_key: Option<String>,
         cors_allowed_origins: Vec<String>,
     ) -> AppState {
+        test_state_with_auth_and_cors(AuthState::disabled(), admin_api_key, cors_allowed_origins)
+    }
+
+    fn test_state_with_auth_and_cors(
+        auth: AuthState,
+        admin_api_key: Option<String>,
+        cors_allowed_origins: Vec<String>,
+    ) -> AppState {
         // The read repository is never called by these tests (they only
         // exercise `/health` and the auth short-circuit, which runs before
         // any handler). A pool over an unreachable URL is therefore enough
@@ -254,6 +275,7 @@ mod tests {
 
         AppState::new(
             crate::app::AppFeatureStates {
+                auth,
                 delivery: DeliveryState::new(
                     Arc::new(MockDeliveryAddressRepository::new()),
                     Arc::new(MockDeliveryCatalogRepository::new()),
@@ -310,6 +332,173 @@ mod tests {
             .unwrap();
 
         assert_eq!(response.status(), StatusCode::OK);
+    }
+
+    #[tokio::test]
+    async fn otp_verify_issues_a_secure_customer_session_cookie() {
+        use crate::features::auth::{
+            application::{
+                CompleteOtpLogin, CreateSession, OtpPolicy, RequestOtp, VerifyOtp,
+                ports::{
+                    MockOtpChallengeRepository, MockSessionRepository, MockUserRepository,
+                    OtpCodeGenerator, OtpDelivery, OtpVerificationResult, UserRepository,
+                },
+            },
+            domain::SessionAudience,
+            infrastructure::FakeOtpProvider,
+        };
+        use chrono::Duration;
+
+        let provider = Arc::new(FakeOtpProvider::new());
+        let delivery: Arc<dyn OtpDelivery> = provider.clone();
+        let generator: Arc<dyn OtpCodeGenerator> = provider;
+
+        let mut request_repository = MockOtpChallengeRepository::new();
+        request_repository
+            .expect_is_eligible()
+            .returning(|_, _| Ok(false));
+        let request_otp = Arc::new(
+            RequestOtp::new(
+                Arc::new(request_repository),
+                delivery.clone(),
+                generator.clone(),
+                [42_u8; 32],
+                OtpPolicy {
+                    code_ttl: Duration::minutes(5),
+                    resend_cooldown: Duration::seconds(30),
+                    max_attempts: 5,
+                },
+            )
+            .expect("valid OTP policy"),
+        );
+
+        let mut verify_repository = MockOtpChallengeRepository::new();
+        verify_repository
+            .expect_verify_and_consume()
+            .returning(|_, _, _, _, _, _| Ok(OtpVerificationResult::Verified));
+        let verify_otp = Arc::new(
+            VerifyOtp::new(Arc::new(verify_repository), [42_u8; 32], 5)
+                .expect("valid OTP attempt limit"),
+        );
+
+        let expected_user_id = uuid::Uuid::new_v4();
+        let mut users = MockUserRepository::new();
+        users
+            .expect_find_or_create_customer()
+            .returning(move |phone, now| {
+                Ok(Some(crate::features::auth::application::AuthUser {
+                    id: expected_user_id,
+                    phone_number: phone.to_owned(),
+                    phone_verified_at: Some(now),
+                    first_name: None,
+                    last_name: None,
+                    email: None,
+                }))
+            });
+        let users: Arc<dyn UserRepository> = Arc::new(users);
+
+        let mut sessions = MockSessionRepository::new();
+        sessions
+            .expect_create()
+            .withf(|session| session.audience == SessionAudience::Customer)
+            .returning(|_| Ok(()));
+        let create_session = Arc::new(
+            CreateSession::new(
+                Arc::new(sessions),
+                Duration::minutes(30),
+                Duration::days(30),
+            )
+            .expect("valid session timeouts"),
+        );
+        let login = Arc::new(CompleteOtpLogin::new(
+            verify_otp,
+            Arc::clone(&users),
+            create_session,
+        ));
+
+        let auth = AuthState::new(delivery, generator)
+            .with_user_repository(users)
+            .with_otp_use_cases(request_otp, login);
+        let app = app_router(test_state_with_auth_and_cors(
+            auth,
+            Some("legacy-admin-key".to_owned()),
+            Vec::new(),
+        ));
+
+        let response = app
+            .oneshot(
+                Request::post("/auth/otp/verify")
+                    .header("content-type", "application/json")
+                    .header("user-agent", "test-client")
+                    .body(Body::from(
+                        r#"{ "phone_number": "+14155550123", "purpose": "customer_login", "code": "000000" }"#,
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+
+        assert_eq!(response.status(), StatusCode::OK);
+        let cookie = response
+            .headers()
+            .get("set-cookie")
+            .expect("session cookie is issued")
+            .to_str()
+            .expect("cookie is valid header text");
+        assert!(cookie.starts_with("__Host-customer_session="));
+        assert!(cookie.contains("Path=/"));
+        assert!(cookie.contains("HttpOnly"));
+        assert!(cookie.contains("Secure"));
+        assert!(cookie.contains("SameSite=Lax"));
+        assert!(cookie.contains("Max-Age="));
+        assert!(!cookie.contains("Domain="));
+        assert_eq!(
+            response
+                .headers()
+                .get("cache-control")
+                .and_then(|value| value.to_str().ok()),
+            Some("no-store")
+        );
+    }
+
+    #[tokio::test]
+    async fn otp_request_is_public_but_reports_disabled_delivery() {
+        let app = app_router(test_state(Some("secret-key".to_owned())));
+
+        let response = app
+            .oneshot(
+                Request::post("/auth/otp/request")
+                    .header("content-type", "application/json")
+                    .body(Body::from(
+                        r#"{ "phone_number": "+14155550123", "purpose": "customer_login" }"#,
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+
+        // A 503 proves the public OTP route bypassed the legacy admin API-key
+        // gate and reached AuthState, where OTP is deliberately disabled.
+        assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+    }
+
+    #[tokio::test]
+    async fn otp_verify_is_public_but_reports_disabled_delivery() {
+        let app = app_router(test_state(Some("secret-key".to_owned())));
+
+        let response = app
+            .oneshot(
+                Request::post("/auth/otp/verify")
+                    .header("content-type", "application/json")
+                    .body(Body::from(
+                        r#"{ "phone_number": "+14155550123", "purpose": "customer_login", "code": "000000" }"#,
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+
+        assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
     }
 
     #[tokio::test]
@@ -430,6 +619,14 @@ mod tests {
             .unwrap();
 
         assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(
+            response
+                .headers()
+                .get("access-control-allow-credentials")
+                .and_then(|value| value.to_str().ok()),
+            Some("true"),
+            "credentialed session cookies must be allowed for configured origins"
+        );
 
         let allow_headers = response
             .headers()

@@ -148,10 +148,12 @@ dependencies = [
  "diesel_migrations",
  "dotenvy",
  "garde",
+ "hmac",
  "mockall",
  "regex",
  "serde",
  "serde_json",
+ "sha2",
  "thiserror",
  "tokio",
  "tower",
@@ -346,8 +348,10 @@ dependencies = [
  "chrono",
  "diesel_derives",
  "downcast-rs",
+ "ipnet",
  "itoa",
  "jiff",
+ "libc",
  "pq-sys",
  "serde_json",
  "sqlstate",
@@ -745,6 +749,12 @@ name = "itoa"
 version = "1.0.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
+
+[[package]]
+name = "ipnet"
+version = "2.11.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "469fb0b9cefa57e3ef31275ee7cacb78f2fdca44e4765491884a2b119d4eb130"
 
 [[package]]
 name = "jiff"

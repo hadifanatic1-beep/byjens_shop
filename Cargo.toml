@@ -6,28 +6,21 @@ edition = "2024"
 [dependencies]
 tokio = { version = "1.54.1", features = ["full"] }
 axum = "0.8.9"
-
-diesel = { version = "2.4.1", features = ["postgres", "uuid", "chrono", "serde_json"] }
+diesel = { version = "2.4.1", features = ["postgres", "uuid", "chrono", "serde_json", "ipnet-address"] }
 diesel-async = { version = "0.10.0", features = ["postgres", "deadpool"] }
 diesel_migrations = { version = "2", features = ["postgres"] }
-# Direct dependency (same version diesel-async already resolves):
-# the pool timeout policy needs `Runtime::Tokio1`, which
-# diesel-async's deadpool re-exports do not surface.
 deadpool = { version = "0.13", features = ["rt_tokio_1"] }
-
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = { version = "1.0.157", features = ["preserve_order"] }
-
 uuid = { version = "1.29.3", features = ["v4", "serde"] }
 chrono = { version = "0.4.45", features = ["serde"] }
-
+sha2 = "0.11.1"
+hmac = "0.13.0"
 thiserror = "2.0.21"
 anyhow = "1.0"
-
 tracing = "0.1"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter", "fmt"] }
 tower-http = { version = "0.7.1", features = ["trace", "cors", "timeout"] }
-
 async-trait = "0.1.92"
 dotenvy = "0.15.7"
 garde = { version = "0.23", features = ["derive"] }
@@ -35,5 +28,4 @@ regex = "1.13.2"
 
 [dev-dependencies]
 mockall = "0.15.0"
-# Only used by `Router::oneshot` in HTTP-layer tests (see src/app/router.rs).
 tower = { version = "0.5", features = ["util"] }

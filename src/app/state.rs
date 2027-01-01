@@ -1,6 +1,7 @@
 use crate::{
     features::{
         attribute::state::{AttributeReaderState, AttributeState},
+        auth::state::AuthState,
         category::state::CategoryState,
         delivery::state::DeliveryState,
         inventory::state::{InventoryReaderState, InventoryWriterState},
@@ -13,6 +14,7 @@ use crate::{
 
 /// Feature-specific states composed at the application boundary.
 pub struct AppFeatureStates {
+    pub auth: AuthState,
     pub delivery: DeliveryState,
     pub category: CategoryState,
     pub attribute: AttributeState,
@@ -37,6 +39,7 @@ macro_rules! impl_app_state_extractor {
 
 #[derive(Clone)]
 pub struct AppState {
+    pub auth: AuthState,
     pub delivery: DeliveryState,
     pub category: CategoryState,
     pub attribute: AttributeState,
@@ -63,6 +66,7 @@ pub struct AppStateOptions {
 impl AppState {
     pub fn new(features: AppFeatureStates, options: AppStateOptions) -> Self {
         Self {
+            auth: features.auth,
             delivery: features.delivery,
             category: features.category,
             attribute: features.attribute,
@@ -92,3 +96,4 @@ impl_app_state_extractor!(AppState => InventoryWriterState, inventory_writer);
 impl_app_state_extractor!(AppState => Option<OrderState>, order);
 
 impl_app_state_extractor!(AppState => DeliveryState, delivery);
+impl_app_state_extractor!(AppState => AuthState, auth);

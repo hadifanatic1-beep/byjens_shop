@@ -9,7 +9,9 @@ use tracing_subscriber::{EnvFilter, fmt};
 
 use crate::{
     app::{
-        AppFeatureStates, AppState, AppStateOptions, config::Config, router::app_router,
+        AppFeatureStates, AppState, AppStateOptions,
+        config::{Config, OtpProviderMode},
+        router::app_router,
         sellable_item_lifecycle_relay::run_sellable_item_lifecycle_relay,
     },
     features::{
@@ -18,6 +20,20 @@ use crate::{
             application::ports::{AttributeReadRepository, AttributeRepository},
             infrastructure::{PostgresAttributeReadRepository, PostgresAttributeRepository},
             state::{AttributeReaderState, AttributeState},
+        },
+        auth::{
+            application::{
+                CompleteOtpLogin, CreateSession, OtpPolicy, RequestOtp, VerifyOtp,
+                ports::{
+                    OtpChallengeRepository, OtpCodeGenerator, OtpDelivery, SessionRepository,
+                    UserRepository,
+                },
+            },
+            infrastructure::{
+                FakeOtpProvider, PostgresOtpChallengeRepository, PostgresSessionRepository,
+                PostgresUserRepository,
+            },
+            state::AuthState,
         },
         category::{
             application::ports::{
@@ -216,6 +232,66 @@ fn build_app(
     Arc<ExpirePendingOrders>,
 ) {
     let readiness_pool = pool.clone();
+    let auth_user_repository: Arc<dyn UserRepository> =
+        Arc::new(PostgresUserRepository::new(pool.clone()));
+    let auth_otp_repository: Arc<dyn OtpChallengeRepository> =
+        Arc::new(PostgresOtpChallengeRepository::new(pool.clone()));
+    let auth_session_repository: Arc<dyn SessionRepository> =
+        Arc::new(PostgresSessionRepository::new(pool.clone()));
+    let auth_state = match config.otp_provider {
+        OtpProviderMode::Fake => {
+            let provider = Arc::new(FakeOtpProvider::new());
+            let delivery: Arc<dyn OtpDelivery> = provider.clone();
+            let code_generator: Arc<dyn OtpCodeGenerator> = provider;
+            let hmac_key = config
+                .otp_hmac_key
+                .expect("Config::load requires OTP_HMAC_KEY when OTP is enabled");
+            let otp_policy = OtpPolicy {
+                code_ttl: chrono::Duration::minutes(5),
+                resend_cooldown: chrono::Duration::seconds(30),
+                max_attempts: 5,
+            };
+            let request_otp = Arc::new(
+                RequestOtp::new(
+                    Arc::clone(&auth_otp_repository),
+                    Arc::clone(&delivery),
+                    Arc::clone(&code_generator),
+                    hmac_key,
+                    otp_policy,
+                )
+                .expect("the built-in OTP policy is valid"),
+            );
+            let verify_otp = Arc::new(
+                VerifyOtp::new(
+                    Arc::clone(&auth_otp_repository),
+                    hmac_key,
+                    otp_policy.max_attempts,
+                )
+                .expect("the built-in OTP attempt limit is valid"),
+            );
+            let create_session = Arc::new(
+                CreateSession::new(
+                    Arc::clone(&auth_session_repository),
+                    chrono::Duration::minutes(30),
+                    chrono::Duration::days(30),
+                )
+                .expect("the built-in session timeouts are valid"),
+            );
+            let complete_login = Arc::new(CompleteOtpLogin::new(
+                verify_otp,
+                Arc::clone(&auth_user_repository),
+                create_session,
+            ));
+            tracing::warn!("Development-only fixed OTP provider enabled; use code 000000");
+            AuthState::new(delivery, code_generator)
+                .with_user_repository(Arc::clone(&auth_user_repository))
+                .with_otp_use_cases(request_otp, complete_login)
+        }
+        OtpProviderMode::Disabled => {
+            tracing::info!("OTP delivery is disabled");
+            AuthState::disabled().with_user_repository(auth_user_repository)
+        }
+    };
     let delivery_address_repository: Arc<dyn DeliveryAddressRepository> =
         Arc::new(PostgresDeliveryAddressRepository::new(pool.clone()));
     let delivery_catalog_repository: Arc<dyn DeliveryCatalogRepository> =
@@ -331,6 +407,7 @@ fn build_app(
 
     let state = AppState::new(
         AppFeatureStates {
+            auth: auth_state,
             delivery: delivery_state,
             category: category_state,
             attribute: attribute_state,
